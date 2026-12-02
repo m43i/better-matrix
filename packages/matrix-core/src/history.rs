@@ -74,12 +74,13 @@ pub struct MessagePreview {
 
 /// Latest text or attachment content, without the source's relations. An edit's replacement
 /// is nested under `m.new_content`; forwarding must never send an edit of the source event.
-pub(crate) fn forward_content(event: &Value) -> Option<RoomMessageEventContent> {
+pub(crate) fn forward_content(event: &Value) -> Option<Value> {
     if event["type"] != "m.room.message" {
         return None;
     }
     let content = &event["content"];
     let mut content = content.get("m.new_content").unwrap_or(content).clone();
+    let source = crate::typst::source(&content).map(str::to_owned);
     let object = content.as_object_mut()?;
     let reply = object.get("m.relates_to").is_some_and(|relation| relation["m.in_reply_to"].is_object());
     object.remove("m.mentions");
@@ -89,6 +90,10 @@ pub(crate) fn forward_content(event: &Value) -> Option<RoomMessageEventContent> 
     if reply {
         use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback};
         content.msgtype.sanitize(HtmlSanitizerMode::Compat, RemoveReplyFallback::Yes);
+    }
+    let mut content = serde_json::to_value(content).ok()?;
+    if let Some(source) = source {
+        content[crate::typst::SOURCE] = source.into();
     }
     Some(content)
 }
@@ -101,8 +106,9 @@ impl Account {
     }
 
     /// Send forwarded content through the destination room, retaining its encryption policy.
-    pub async fn forward_message(&self, room_id: &str, content: RoomMessageEventContent) -> Result<(), Error> {
-        self.room(room_id)?.send(content).await?;
+    pub(crate) async fn forward_message(&self, room_id: &str, event: &Value) -> Result<(), Error> {
+        let content = forward_content(event).ok_or(Error::MessageUnavailable)?;
+        self.room(room_id)?.send_raw("m.room.message", &content).await?;
         Ok(())
     }
 
@@ -297,14 +303,14 @@ mod message_action_tests {
     #[test]
     fn forwarding_should_not_carry_mentions_into_the_destination() {
         let event = json!({"type":"m.room.message","content":{"msgtype":"m.text","body":"Hi Alice","m.mentions":{"user_ids":["@alice:example.org"],"room":true}}});
-        let content = serde_json::to_value(forward_content(&event).expect("content")).expect("JSON");
+        let content = forward_content(&event).expect("content");
         assert!(content.get("m.mentions").is_none());
     }
 
     #[test]
     fn forwarding_a_legacy_reply_should_remove_its_quote_fallbacks() {
         let event = json!({"type":"m.room.message","content":{"msgtype":"m.text","body":"> <@a:x> quoted\n> text\n\nA reply","format":"org.matrix.custom.html","formatted_body":"<mx-reply><blockquote>quoted text</blockquote></mx-reply><b>A reply</b>","m.relates_to":{"m.in_reply_to":{"event_id":"$old"}}}});
-        let content = serde_json::to_value(forward_content(&event).expect("content")).expect("JSON");
+        let content = forward_content(&event).expect("content");
         assert_eq!(content["body"], "A reply");
         assert_eq!(content["formatted_body"], "<b>A reply</b>");
     }
@@ -312,7 +318,7 @@ mod message_action_tests {
     #[test]
     fn forwarding_an_edited_reply_should_send_the_replacement_without_relations() {
         let event = json!({"type":"m.room.message","content":{"msgtype":"m.text","body":"* old","m.relates_to":{"rel_type":"m.replace","event_id":"$old"},"m.new_content":{"msgtype":"m.text","body":"new","format":"org.matrix.custom.html","formatted_body":"<b>new</b>","m.relates_to":{"m.in_reply_to":{"event_id":"$reply"}}}}});
-        let content = serde_json::to_value(forward_content(&event).expect("forwardable")).expect("JSON");
+        let content = forward_content(&event).expect("forwardable");
         assert_eq!(
             content,
             json!({"msgtype":"m.text","body":"new","format":"org.matrix.custom.html","formatted_body":"<b>new</b>"})
@@ -322,7 +328,7 @@ mod message_action_tests {
     #[test]
     fn forwarding_an_encrypted_attachment_should_keep_its_file_keys() {
         let event = json!({"type":"m.room.message","content":{"msgtype":"m.file","body":"notes.pdf","file":{"url":"mxc://x/file","key":{"kty":"oct","key_ops":["decrypt","encrypt"],"alg":"A256CTR","k":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ext":true},"iv":"AAAAAAAAAAAAAAAAAAAAAA","hashes":{"sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},"v":"v2"},"m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}});
-        let content = serde_json::to_value(forward_content(&event).expect("attachment")).expect("JSON");
+        let content = forward_content(&event).expect("attachment");
         assert_eq!(content["file"], event["content"]["file"]);
         assert!(content.get("m.relates_to").is_none());
     }
@@ -330,6 +336,19 @@ mod message_action_tests {
     #[test]
     fn forwarding_a_redacted_message_should_fail() {
         assert!(forward_content(&json!({"type":"m.room.message","content":{}})).is_none());
+    }
+
+    #[test]
+    fn forwarding_a_typst_message_should_keep_its_source() {
+        let source = "= Notes\n\n$ x^2 $";
+        let event = json!({"type":"m.room.message","content":{
+            "msgtype":"m.image","body":"typst.png","url":"mxc://x/typst",
+            "chat.bettermatrix.typst_source": source,
+            "m.relates_to":{"rel_type":"m.thread","event_id":"$root"}
+        }});
+        let content = forward_content(&event).expect("image");
+        assert_eq!(content["chat.bettermatrix.typst_source"], source);
+        assert!(content.get("m.relates_to").is_none());
     }
 
     #[tokio::test]

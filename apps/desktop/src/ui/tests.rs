@@ -3341,8 +3341,37 @@ fn the_message_menu_should_offer_the_messages_source() {
             at: Some((600, 280)),
         });
     });
+    assert!(rt.find("message-typst-source").is_none());
     press(&mut rt, "message-source");
     assert!(matches!(rt.state.modal, Some(crate::state::Modal::Source(_))));
+}
+
+#[test]
+fn a_received_typst_messages_menu_should_open_its_source() {
+    let mut rt = runtime(|s| {
+        demo::typst_message(s, (demo::GRACE, "Grace Hopper"));
+        s.popover = Some(crate::state::Popover::MessageMenu {
+            key: TimelineKey::room(demo::DEMO_THREAD.0),
+            event_id: "$attachment".into(),
+            at: Some((600, 280)),
+        });
+    });
+    press(&mut rt, "message-typst-source");
+    assert!(matches!(
+        rt.state.modal.as_ref(),
+        Some(crate::state::Modal::TypstSource(source)) if source == demo::TYPST_SOURCE
+    ));
+    assert!(rt.find("typst-source-copy").is_some());
+}
+
+#[test]
+fn a_sender_should_be_able_to_open_the_typst_source_below_their_image() {
+    let mut rt = runtime(|s| demo::typst_message(s, (demo::ADA, "Ada Lovelace")));
+    press(&mut rt, "typst-source-$attachment");
+    assert!(matches!(
+        rt.state.modal.as_ref(),
+        Some(crate::state::Modal::TypstSource(source)) if source == demo::TYPST_SOURCE
+    ));
 }
 
 #[test]

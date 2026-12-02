@@ -275,9 +275,10 @@ pub(crate) async fn latest_message(room: &Room, events: &[TimelineEvent]) -> Opt
 
 /// The event as a message, if it is one ([`messages`]).
 async fn message(room: &Room, event: &TimelineEvent) -> Option<Message> {
+    let raw = event.raw();
     let Ok(AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncRoomMessageEvent::Original(
         event,
-    )))) = event.raw().deserialize()
+    )))) = raw.deserialize()
     else {
         return None;
     };
@@ -290,9 +291,15 @@ async fn message(room: &Room, event: &TimelineEvent) -> Option<Message> {
         sender_name: member.as_ref().map_or_else(|| event.sender.to_string(), |member| member.name().to_owned()),
         sender_avatar: member.as_ref().and_then(|member| member.avatar_url()).map(ToOwned::to_owned).and_then(avatar),
         content: content(&event.content.msgtype),
+        typst_source: if matches!(event.content.msgtype, MessageType::Image(_)) { typst_source(raw) } else { None },
         timestamp_ms: u64::from(event.origin_server_ts.0),
         ..Message::default()
     })
+}
+
+pub(crate) fn typst_source(raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>) -> Option<String> {
+    let content = raw.get_field::<serde_json::Value>("content").ok().flatten()?;
+    crate::typst::source(content.get("m.new_content").unwrap_or(&content)).map(str::to_owned)
 }
 
 /// A push notification for a room message, if it is one the user should hear about.

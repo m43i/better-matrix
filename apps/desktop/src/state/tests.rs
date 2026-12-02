@@ -5549,6 +5549,49 @@ fn a_poll_should_go_to_the_room_it_was_written_for_after_switching_rooms() {
 }
 
 #[test]
+fn a_typst_preview_should_send_its_image_and_source_as_a_thread_reply() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_thread("$root");
+    let answered = Message { event_id: "$q".into(), sender_name: "Grace".into(), ..Message::default() };
+    s.start_reply(ComposerTarget::Thread, &answered, &mut Tx::default());
+    s.thread_composer.edit.insert("Keep this draft");
+    s.open_typst(ComposerTarget::Thread);
+    let original = "= Rechnung\n\n$ x^2 $\n";
+    s.typst_form.source.insert(original);
+    s.preview_typst();
+    drain(&mut commands);
+
+    s.send_typst(&mut Tx::default());
+
+    assert!(matches!(
+        commands.try_next(),
+        Some((_, Command::Send { key, reply_to: Some(reply), message: Outgoing::Typst {
+            upload: matrix_core::Upload::Bytes { name, bytes }, source
+        }, .. })) if key.thread.as_deref() == Some("$root") && reply == "$q" && name == "typst.png"
+            && bytes.starts_with(b"\x89PNG\r\n\x1a\n") && source == original
+    ));
+    assert_eq!(s.thread_composer.edit.text, "Keep this draft");
+}
+
+#[test]
+fn changing_typst_source_should_prevent_sending_an_old_preview() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ x^2 $");
+    s.preview_typst();
+    s.typst_form.source.insert(" changed");
+    drain(&mut commands);
+
+    s.send_typst(&mut Tx::default());
+
+    assert!(!all_commands(&mut commands).iter().any(|command| matches!(command, Command::Send { .. })));
+}
+
+#[test]
 fn opening_the_emoji_picker_should_clear_its_search() {
     let (mut s, _commands) = state();
     s.emoji_search.insert("old");

@@ -32,7 +32,7 @@ pub fn many_spaces(s: &mut State) {
     apply(s, Event::RoomsUpdated { account: id, list: RoomList { rooms, spaces, ..Default::default() } });
 }
 
-const GRACE: &str = "@grace:example.org";
+pub const GRACE: &str = "@grace:example.org";
 const ALAN: &str = "@alan:example.org";
 pub const ADA: &str = "@ada:example.org";
 
@@ -56,6 +56,23 @@ pub fn attachment_message(s: &mut State) {
 
 /// `file`, a sent picture of the app's icon, as the room's only message.
 pub fn image_message(s: &mut State, file: Attachment) {
+    show_image_message(s, file, (GRACE, "Grace Hopper"), None);
+}
+
+pub const TYPST_SOURCE: &str = "= Sum of the first $n$ integers\n\n$ sum_(k=1)^n k = frac(n(n+1), 2) $";
+
+/// A Typst message and its source in the timeline.
+pub fn typst_message(s: &mut State, sender: (&str, &str)) {
+    let file = Attachment { name: "typst.png".into(), media: None, ..demo_attachment() };
+    show_image_message(s, file, sender, Some(TYPST_SOURCE.into()));
+}
+
+fn show_image_message(
+    s: &mut State,
+    file: Attachment,
+    (sender_id, sender_name): (&str, &str),
+    typst_source: Option<String>,
+) {
     seed(s);
     s.select_room(DEMO_THREAD.0);
     apply(
@@ -67,10 +84,11 @@ pub fn image_message(s: &mut State, file: Attachment) {
                 id: "attachment".into(),
                 kind: EntryKind::Message(Box::new(Message {
                     event_id: "$attachment".into(),
-                    sender_id: GRACE.into(),
-                    sender_name: "Grace Hopper".into(),
+                    sender_id: sender_id.into(),
+                    sender_name: sender_name.into(),
                     timestamp_ms: DEMO_DAY_MS,
                     content: MessageContent::Attachment(file.clone()),
+                    typst_source,
                     ..Message::default()
                 })),
             }])],

@@ -236,6 +236,27 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   accents stack on letters rather than doubling the text, and past 2000 bytes, 32 nested levels
   or 8000 bytes of output a formula shows as its LaTeX. The mobile port runs the same vectors
   (`math.json`).
+- **Typst messages:** the desktop room and thread composers open a separate source editor.
+  Preview compiles the snippet on a worker with the bundled Typst 0.15.1 compiler and fonts.
+  Versioned `@preview` imports use Typst Kit to download packages from Typst Universe on demand.
+  The worker stores complete packages in the app's cache, including dependencies, for offline
+  reuse. The compiler reads files inside those packages and the snippet's source. Imports from
+  the rest of the device and other package namespaces are unavailable. A failed
+  render leaves the source in place, and the preview must match the source before it can
+  be sent. A snippet produces one page at two pixels per point. Larger pages render at a
+  lower resolution when needed to fit 8192 pixels on the longest side and a 64 MiB RGBA buffer.
+  The editor and diagnostics wrap long lines, and the preview fits the dialog's width. The
+  actions stay on one row, with tighter padding and a shorter send label in narrow windows.
+  `Outgoing::Typst` uses the
+  attachment path to send a PNG as a Matrix image message
+  with the exact snippet in `chat.bettermatrix.typst_source`. The source's JSON string is
+  limited to 32 KiB so there is room in the event for encryption and metadata. The attachment
+  config also carries the event being replied to, and the timeline supplies the thread
+  relation. The draft stays in the composer, and any Matrix client that displays images can
+  show the result. Better Matrix reads the source from the decrypted image event, keeps it
+  when forwarding, and offers "Show Typst source" in the message's actions on desktop and
+  phones. The desktop also shows the link below the image for the sender and recipients.
+  The code is selectable and can be copied without compiling it. [Desktop Typst preview](../typst-composer.png)
 - **Custom emoji and stickers** (MSC2545 image packs, `matrix_core::packs`): the user's pack
   (`m.image_pack`), the room's (`m.room.image_pack`, one per state key) and those enabled
   everywhere (`m.image_pack.rooms`), each also under the `im.ponies.*` name clients used before

@@ -188,7 +188,7 @@ pub(super) async fn change(account: &Account, action: MessageAction) -> Result<V
             let latest = super::history::latest_edit(&room, &event, &raw).await?;
             let content =
                 crate::history::forward_content(latest.as_ref().unwrap_or(&raw)).ok_or(Error::MessageUnavailable)?;
-            let sent = destination.send(content).await?;
+            let sent = destination.send_raw("m.room.message", &content).await?;
             finish_backup(&destination).await;
             Ok(sent_event(&destination, &sent.response.event_id))
         }

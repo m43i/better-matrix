@@ -57,6 +57,7 @@ mod slash;
 mod status_message;
 mod suggest;
 mod typing;
+mod typst;
 mod updates;
 mod widgets;
 
@@ -124,6 +125,7 @@ pub use status_message::{
     Expiry as StatusExpiry, ExpiryPicker as StatusExpiryPicker, leading_emoji, suggestions as status_suggestions,
 };
 pub use suggest::{Suggestion, Trigger};
+pub use typst::{TypstForm, TypstPreview};
 pub use updates::Update;
 pub use widgets::{PromptKey, VideoOption, WidgetPermissions, WidgetPrompt};
 
@@ -516,6 +518,14 @@ pub enum Modal {
     SignIn,
     /// Writing a poll (`State::poll_form`).
     Poll,
+    /// Writing a Typst message in a room or thread.
+    Typst {
+        target: ComposerTarget,
+        account: AccountId,
+        key: TimelineKey,
+    },
+    /// Reading the source of a received Typst message.
+    TypstSource(String),
     /// Sharing a place (`State::location`).
     Location,
     /// The places shared in a conversation on one map, resolved again as live fixes arrive.
@@ -1145,6 +1155,8 @@ pub struct State {
     pub status_expiry: status_message::ExpiryDraft,
     /// The poll being written, while [`Modal::Poll`] shows.
     pub poll_form: PollForm,
+    /// The source and preview while the Typst editor is open.
+    pub typst_form: TypstForm,
     /// Edits set aside: refused by the server, or left by navigating away. Each comes back into
     /// its composer once its timeline shows with the composer free (no other edit, no memo).
     set_aside: Vec<composer::Edit>,
@@ -1292,6 +1304,7 @@ impl State {
             status_edit: TextEdit::default(),
             status_expiry: status_message::ExpiryDraft::default(),
             poll_form: PollForm::default(),
+            typst_form: TypstForm::default(),
             set_aside: Vec::new(),
             drafts: HashMap::new(),
             drafts_asked: HashSet::new(),
@@ -5393,6 +5406,7 @@ impl State {
                 }
             }
             Some(Modal::Packs) => self.pack_manager = None,
+            Some(Modal::Typst { .. }) => self.typst_form = TypstForm::default(),
             _ => {}
         }
         // A widget's question waiting behind the dialog shows now.
