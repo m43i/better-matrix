@@ -5797,7 +5797,11 @@ async fn send_in(
             };
             let config = matrix_sdk_ui::timeline::AttachmentConfig {
                 info: crate::account::voice_info(message),
-                in_reply_to: reply_to.map(matrix_sdk::ruma::EventId::parse).transpose()?,
+                in_reply_to: if matches!(message, Outgoing::Typst { .. }) {
+                    reply_to.map(matrix_sdk::ruma::EventId::parse).transpose()?
+                } else {
+                    None
+                },
                 extra_content: crate::typst::extra_content(message)?,
                 ..Default::default()
             };

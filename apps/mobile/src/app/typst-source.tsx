@@ -41,13 +41,6 @@ export default function TypstSourceScreen() {
       contentContainerStyle={styles.sheet}
     >
       <Text style={[font.header, { color: palette.text }]}>{t('typst.source')}</Text>
-      <View
-        style={[styles.code, { backgroundColor: palette.surface, borderColor: palette.divider }]}
-      >
-        <Text selectable style={[font.body, { color: palette.text, fontFamily: MONO }]}>
-          {source}
-        </Text>
-      </View>
       <ListSection>
         <ListRow
           testID="typst-source-copy"
@@ -59,6 +52,13 @@ export default function TypstSourceScreen() {
           }}
         />
       </ListSection>
+      <View
+        style={[styles.code, { backgroundColor: palette.surface, borderColor: palette.divider }]}
+      >
+        <Text selectable style={[font.body, { color: palette.text, fontFamily: MONO }]}>
+          {source}
+        </Text>
+      </View>
     </ScrollView>
   );
 }

@@ -244,7 +244,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   reuse. The compiler reads files inside those packages and the snippet's source. Imports from
   the rest of the device and other package namespaces are unavailable. A failed
   render leaves the source in place, and the preview must match the source before it can
-  be sent. A snippet produces one page at two pixels per point. Larger pages render at a
+  be sent. Only one preview runs at a time. Closing the editor drops its queued work, and
+  a render that has already started skips its remaining steps when it next checks for the editor.
+  A snippet produces one page at two pixels per point. Larger pages render at a
   lower resolution when needed to fit 8192 pixels on the longest side and a 64 MiB RGBA buffer.
   The editor and diagnostics wrap long lines, and the preview fits the dialog's width. The
   actions stay on one row, with tighter padding and a shorter send label in narrow windows.
@@ -253,7 +255,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   with the exact snippet in `chat.bettermatrix.typst_source`. The source's JSON string is
   limited to 32 KiB so there is room in the event for encryption and metadata. The attachment
   config also carries the event being replied to, and the timeline supplies the thread
-  relation. The draft stays in the composer, and any Matrix client that displays images can
+  relation. The editor keeps the source and preview until the upload succeeds so a failed
+  upload can be retried. The draft stays in the composer, and any Matrix client that displays images can
   show the result. Better Matrix reads the source from the decrypted image event, keeps it
   when forwarding, and offers "Show Typst source" in the message's right-click menu on desktop
   and its long-press actions on phones. The code is selectable and can be copied without

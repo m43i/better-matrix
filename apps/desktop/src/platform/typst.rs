@@ -37,9 +37,32 @@ pub enum RenderError {
     Diagnostics(String),
     MultiplePages,
     Image,
+    Cancelled,
 }
 
 pub fn render(source: &str, package_cache: Option<&Path>) -> Result<Rendering, RenderError> {
+    render_current(source, package_cache, || true)
+}
+
+pub(super) fn render_current(
+    source: &str,
+    package_cache: Option<&Path>,
+    current: impl Fn() -> bool,
+) -> Result<Rendering, RenderError> {
+    let result = render_snippet(source, package_cache, current);
+    // Typst retains memoized compiler and renderer values until the caller ages them out.
+    typst::comemo::evict(2);
+    result
+}
+
+fn render_snippet(
+    source: &str,
+    package_cache: Option<&Path>,
+    current: impl Fn() -> bool,
+) -> Result<Rendering, RenderError> {
+    if !current() {
+        return Err(RenderError::Cancelled);
+    }
     if source.trim().is_empty() {
         return Err(RenderError::Empty);
     }
@@ -55,10 +78,16 @@ pub fn render(source: &str, package_cache: Option<&Path>) -> Result<Rendering, R
         let message = errors.iter().take(5).map(|error| error.message.as_str()).collect::<Vec<_>>().join("\n");
         RenderError::Diagnostics(message)
     })?;
+    if !current() {
+        return Err(RenderError::Cancelled);
+    }
     let [page] = document.pages() else { return Err(RenderError::MultiplePages) };
     let pixel_per_pt = raster_scale(page.frame.width().to_pt(), page.frame.height().to_pt())?;
     let options = RenderOptions { pixel_per_pt: pixel_per_pt.into(), ..RenderOptions::default() };
     let pixmap = typst_render::render(page, &options);
+    if !current() {
+        return Err(RenderError::Cancelled);
+    }
     let (width, height) = (pixmap.width(), pixmap.height());
     // Both the preview and PNG use straight alpha. Convert the raster in place once.
     let rgba = pixmap.take_demultiplied();

@@ -2,6 +2,7 @@
 //! [`State::apply`] like real engine events, so the demo exercises the same path.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use matrix_core::{
     AccountId, AccountSummary, Attachment, AttachmentKind, ContactDetail, ContactKind, Contacts, EntryKind, Event,
@@ -56,25 +57,35 @@ pub fn attachment_message(s: &mut State) {
 
 /// `file`, a sent picture of the app's icon, as the room's only message.
 pub fn image_message(s: &mut State, file: Attachment) {
-    show_image_message(s, file, (GRACE, "Grace Hopper"), None);
+    let bytes = include_bytes!("../../../packaging/icons/better-matrix-256.png").as_slice().into();
+    show_image_message(s, file, bytes, (GRACE, "Grace Hopper"), None);
 }
 
 pub const TYPST_SOURCE: &str = "= Sum of the first $n$ integers\n\n$ sum_(k=1)^n k = frac(n(n+1), 2) $";
 
 /// A Typst message and its source in the timeline.
 pub fn typst_message(s: &mut State, sender: (&str, &str)) {
-    let file = Attachment { name: "typst.png".into(), media: None, ..demo_attachment() };
-    show_image_message(s, file, sender, Some(TYPST_SOURCE.into()));
+    let Ok(rendered) = crate::platform::typst::render(TYPST_SOURCE, None) else { return };
+    let file = Attachment {
+        name: "typst.png".into(),
+        media: Some(matrix_core::MediaRef::opaque("demo-typst")),
+        size: Some(rendered.png.len() as u64),
+        dimensions: None,
+        ..demo_attachment()
+    };
+    show_image_message(s, file, rendered.png, sender, Some(TYPST_SOURCE.into()));
 }
 
 fn show_image_message(
     s: &mut State,
     file: Attachment,
+    bytes: Arc<[u8]>,
     (sender_id, sender_name): (&str, &str),
     typst_source: Option<String>,
 ) {
     seed(s);
     s.select_room(DEMO_THREAD.0);
+    let (media, dimensions) = (file.media.clone(), file.dimensions);
     apply(
         s,
         Event::TimelineChanged {
@@ -87,20 +98,16 @@ fn show_image_message(
                     sender_id: sender_id.into(),
                     sender_name: sender_name.into(),
                     timestamp_ms: DEMO_DAY_MS,
-                    content: MessageContent::Attachment(file.clone()),
+                    content: MessageContent::Attachment(file),
                     typst_source,
                     ..Message::default()
                 })),
             }])],
         },
     );
-    s.media.attach(std::sync::Arc::new(|| {}));
-    if let Some(media) = file.media {
-        s.media.loaded(
-            media,
-            include_bytes!("../../../packaging/icons/better-matrix-256.png").as_slice().into(),
-            file.dimensions,
-        );
+    s.media.attach(Arc::new(|| {}));
+    if let Some(media) = media {
+        s.media.loaded(media, bytes, dimensions);
     }
 }
 

@@ -8,6 +8,13 @@ fn a_typst_formula_should_render_as_a_png_with_visible_ink() {
 }
 
 #[test]
+fn a_typst_preview_cancelled_after_compiling_should_skip_rasterization() {
+    let compiling = std::cell::Cell::new(true);
+    let result = render_current("$ x^2 $", None, || compiling.replace(false));
+    assert!(matches!(result, Err(RenderError::Cancelled)));
+}
+
+#[test]
 fn a_typst_snippet_should_report_a_compile_error() {
     assert!(
         matches!(render("#unknown-function()", None), Err(RenderError::Diagnostics(message)) if message.contains("unknown-function"))

@@ -5576,6 +5576,58 @@ fn a_typst_preview_should_send_its_image_and_source_as_a_thread_reply() {
 }
 
 #[test]
+fn a_failed_typst_upload_should_retry_with_its_source_and_reply() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    let replied_to = Message { event_id: "$reply".into(), sender_name: "Grace".into(), ..Message::default() };
+    s.start_reply(ComposerTarget::Room, &replied_to, &mut Tx::default());
+    s.open_typst(ComposerTarget::Room);
+    let original = "= Rechnung\n\n$ x^2 $\n";
+    s.typst_form.source.insert(original);
+    s.preview_typst();
+    drain(&mut commands);
+
+    s.send_typst(&mut Tx::default());
+    let (request, _) = commands.try_next().expect("first upload");
+    assert!(!s.can_send_typst());
+    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+    s.send_typst(&mut Tx::default());
+
+    let (request, retried) = commands.try_next().expect("retried upload");
+    assert!(matches!(
+        retried,
+        Command::Send { reply_to: Some(reply), message: Outgoing::Typst { source, .. }, .. }
+            if reply == "$reply" && source == original
+    ));
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    assert!(s.modal.is_none() && s.composer.reply_to.is_none());
+}
+
+#[test]
+fn a_closed_typst_preview_should_make_way_for_the_latest_editor() {
+    let (mut s, _) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_rendering = true;
+    s.typst_form.source.insert("$ x $");
+    s.preview_typst();
+    let Some(TypstPreview::Rendering(old)) = s.typst_form.preview() else { panic!("old render") };
+    let old = Arc::downgrade(old);
+
+    s.close_modal();
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ y $");
+    s.preview_typst();
+    assert_eq!(old.strong_count(), 0);
+    assert!(!s.can_send_typst());
+    s.typst_rendered(&old, Err(crate::platform::typst::RenderError::Cancelled));
+
+    assert!(s.can_send_typst());
+}
+
+#[test]
 fn previewing_unchanged_typst_source_should_keep_the_same_rendering() {
     let (mut s, _) = state();
     with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());

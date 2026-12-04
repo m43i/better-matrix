@@ -15,6 +15,7 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
     let source = text_input(&form.source, font::BODY.mono())
         .key("typst-source")
         .on_edit(|s: &mut State| &mut s.typst_form.source)
+        .read_only(form.sending())
         .w_full()
         .wrap_anywhere()
         .min_h(114.0)
@@ -68,14 +69,20 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
     let compact = window_width < DIALOG_WIDTH + 16.0;
     let padding = if compact { 8.0 } else { 16.0 };
     let send = t!("typst.send");
-    let visible_send = if compact { t!("composer.send") } else { send };
+    let visible_send = if form.sending() {
+        t!("message.sending")
+    } else if compact {
+        t!("composer.send")
+    } else {
+        send
+    };
     let send_button = button(visible_send, ButtonKind::Primary, s.can_send_typst(), p)
         .px(padding)
         .key("typst-send")
         .label(send)
         .on_press_tx(State::send_typst);
     let actions = row().w_full().min_w(0.0).gap(8.0).justify_end().children([
-        button(t!("common.cancel"), ButtonKind::Secondary, true, p)
+        button(t!("common.cancel"), ButtonKind::Secondary, !form.sending(), p)
             .px(padding)
             .key("typst-cancel")
             .on_press(State::close_modal),
@@ -114,6 +121,6 @@ fn error_message(error: &RenderError) -> String {
         RenderError::TooLong => t!("typst.too_long").to_owned(),
         RenderError::Diagnostics(error) => tf!("typst.diagnostics", error = error),
         RenderError::MultiplePages => t!("typst.one_page").to_owned(),
-        RenderError::Image => t!("typst.failed").to_owned(),
+        RenderError::Image | RenderError::Cancelled => t!("typst.failed").to_owned(),
     }
 }

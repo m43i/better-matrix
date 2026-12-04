@@ -247,12 +247,12 @@ impl Shell {
     pub fn render_typst(
         &self,
         source: String,
-        request: Arc<()>,
+        request: std::sync::Weak<()>,
     ) -> Option<Result<typst::Rendering, typst::RenderError>> {
         let Some(app) = self.app.clone() else { return Some(typst::render(&source, None)) };
         let cache = self.scratch.with_file_name("typst-packages");
         let worker = std::thread::Builder::new().name("typst".into()).spawn(move || {
-            let result = typst::render(&source, Some(&cache));
+            let result = typst::render_current(&source, Some(&cache), || request.strong_count() > 0);
             app.update(move |s, _| s.typst_rendered(&request, result));
         });
         worker.err().map(|_| Err(typst::RenderError::Image))
