@@ -83,13 +83,16 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
         .label(send)
         .on_press_tx(State::send_typst);
     let cancel = if form.failed() {
-        button(t!("drafts.discard"), ButtonKind::Secondary, true, p).on_press(State::discard_failed_typst)
+        button(t!("drafts.discard"), ButtonKind::Secondary, true, p)
+            .key("typst-discard")
+            .on_press(State::discard_failed_typst)
     } else {
         button(if form.sending() { t!("common.close") } else { t!("common.cancel") }, ButtonKind::Secondary, true, p)
+            .key("typst-cancel")
             .on_press(State::close_modal)
     };
     let actions = row().w_full().min_w(0.0).gap(8.0).justify_end().children([
-        cancel.px(padding).key("typst-cancel"),
+        cancel.px(padding),
         button(t!("typst.preview"), ButtonKind::Secondary, form.can_render(), p)
             .px(padding)
             .key("typst-preview")

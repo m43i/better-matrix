@@ -5648,6 +5648,32 @@ fn closing_a_failed_typst_editor_should_keep_the_source_for_retry() {
 }
 
 #[test]
+fn closing_a_failed_typst_editor_should_cancel_its_new_preview() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ x $");
+    s.preview_typst();
+    drain(&mut commands);
+    s.send_typst(&mut Tx::default());
+    let (request, _) = commands.try_next().expect("upload");
+    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+    s.typst_rendering = true;
+    s.typst_form.source.insert(" changed");
+    s.typst_source_changed();
+    s.preview_typst();
+    let Some(TypstPreview::Rendering(queued)) = s.typst_form.preview() else { panic!("queued render") };
+    let queued = Arc::downgrade(queued);
+
+    s.close_modal();
+    s.open_typst(ComposerTarget::Room);
+
+    assert_eq!(queued.strong_count(), 0);
+    assert!(s.typst_form.can_render());
+}
+
+#[test]
 fn signing_out_should_drop_typst_drafts_even_when_a_send_fails_late() {
     for parked in [false, true] {
         let (mut s, mut commands) = state();

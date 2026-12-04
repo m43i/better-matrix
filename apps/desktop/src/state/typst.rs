@@ -117,10 +117,13 @@ impl State {
     }
 
     pub(super) fn keep_typst_draft(&mut self) {
-        let form = std::mem::take(&mut self.typst_form);
+        let mut form = std::mem::take(&mut self.typst_form);
         if !matches!(form.submission, Submission::Draft)
             && let Some(owner) = form.owner.clone()
         {
+            if matches!(form.preview, Some((_, TypstPreview::Rendering(_)))) {
+                form.preview = None;
+            }
             self.typst_drafts.insert(owner, form);
         }
     }

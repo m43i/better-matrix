@@ -3364,6 +3364,34 @@ fn right_clicking_a_typst_image_should_let_the_user_copy_its_source() {
 }
 
 #[test]
+fn a_typst_upload_failing_during_a_close_click_should_keep_the_source() {
+    let (engine, mut commands) = matrix_core::EngineHandle::detached();
+    let mut state = State::new(engine, crate::platform::Shell::headless(), crate::state::Settings::fixed_english());
+    demo::seed(&mut state);
+    state.select_room(demo::DEMO_THREAD.0);
+    state.open_typst(crate::state::ComposerTarget::Room);
+    state.typst_form.source.insert(demo::TYPST_SOURCE);
+    state.preview_typst();
+    state.send_typst(&mut rune::Tx::default());
+    let (request, _) = std::iter::from_fn(|| commands.try_next())
+        .find(|(_, command)| matches!(command, matrix_core::Command::Send { .. }))
+        .expect("upload");
+    let mut rt = Runtime::new(state, super::view, (900.0, 600.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.settle_all();
+    let (x, y) = rt.find("typst-cancel").expect("Close");
+
+    rt.pointer_down(x, y);
+    rt.update(|s, tx| s.apply(Event::Finished { request, result: Err("offline".into()) }, tx));
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.update(|s, _| s.open_typst(crate::state::ComposerTarget::Room));
+
+    assert_eq!(rt.state.typst_form.source.text, demo::TYPST_SOURCE);
+}
+
+#[test]
 fn adding_a_widget_should_ask_for_its_name_and_address() {
     let mut rt = runtime(demo::widgets);
     press(&mut rt, crate::ui::developer::WIDGETS_MENU);
