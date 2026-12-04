@@ -5576,32 +5576,48 @@ fn a_typst_preview_should_send_its_image_and_source_as_a_thread_reply() {
 }
 
 #[test]
-fn a_failed_typst_upload_should_retry_with_its_source_and_reply() {
-    let (mut s, mut commands) = state();
-    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
-    s.select_room("!one:x");
-    let replied_to = Message { event_id: "$reply".into(), sender_name: "Grace".into(), ..Message::default() };
-    s.start_reply(ComposerTarget::Room, &replied_to, &mut Tx::default());
-    s.open_typst(ComposerTarget::Room);
-    let original = "= Rechnung\n\n$ x^2 $\n";
-    s.typst_form.source.insert(original);
-    s.preview_typst();
-    drain(&mut commands);
+fn an_interrupted_typst_upload_should_keep_its_source_and_reply_on_failure() {
+    for verification in [false, true] {
+        let (mut s, mut commands) = state();
+        let account = AccountId::new("@a:example.org");
+        with_rooms(&mut s, &account, &["!one:x"], Vec::new());
+        s.select_room("!one:x");
+        let replied_to = Message { event_id: "$reply".into(), sender_name: "Grace".into(), ..Message::default() };
+        s.start_reply(ComposerTarget::Room, &replied_to, &mut Tx::default());
+        s.open_typst(ComposerTarget::Room);
+        let original = "= Rechnung\n\n$ x^2 $\n";
+        s.typst_form.source.insert(original);
+        s.preview_typst();
+        drain(&mut commands);
 
-    s.send_typst(&mut Tx::default());
-    let (request, _) = commands.try_next().expect("first upload");
-    assert!(!s.can_send_typst());
-    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
-    s.send_typst(&mut Tx::default());
+        s.send_typst(&mut Tx::default());
+        let (request, _) = commands.try_next().expect("first upload");
+        assert!(!s.can_send_typst());
+        if verification {
+            let step = VerificationStep::Incoming { other_device: "Phone".into(), user: None };
+            apply(&mut s, Event::Verification { account, flow_id: "verify".into(), step });
+            assert!(matches!(s.modal, Some(Modal::Verification { .. })));
+        } else {
+            s.close_modal();
+            assert!(s.modal.is_none());
+        }
+        apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+        if verification {
+            s.cancel_verification();
+            drain(&mut commands);
+        }
+        s.open_typst(ComposerTarget::Room);
+        s.send_typst(&mut Tx::default());
 
-    let (request, retried) = commands.try_next().expect("retried upload");
-    assert!(matches!(
-        retried,
-        Command::Send { reply_to: Some(reply), message: Outgoing::Typst { source, .. }, .. }
-            if reply == "$reply" && source == original
-    ));
-    apply(&mut s, Event::Finished { request, result: Ok(()) });
-    assert!(s.modal.is_none() && s.composer.reply_to.is_none());
+        let (request, retried) = commands.try_next().expect("retried upload");
+        assert!(matches!(
+            retried,
+            Command::Send { reply_to: Some(reply), message: Outgoing::Typst { source, .. }, .. }
+                if reply == "$reply" && source == original
+        ));
+        apply(&mut s, Event::Finished { request, result: Ok(()) });
+        assert!(s.modal.is_none() && s.composer.reply_to.is_none());
+    }
 }
 
 #[test]
@@ -5625,6 +5641,25 @@ fn a_closed_typst_preview_should_make_way_for_the_latest_editor() {
     s.typst_rendered(&old, Err(crate::platform::typst::RenderError::Cancelled));
 
     assert!(s.can_send_typst());
+}
+
+#[test]
+fn editing_typst_source_should_cancel_its_queued_preview() {
+    let (mut s, _) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_rendering = true;
+    s.typst_form.source.insert("$ x $");
+    s.preview_typst();
+    let Some(TypstPreview::Rendering(old)) = s.typst_form.preview() else { panic!("queued render") };
+    let old = Arc::downgrade(old);
+
+    s.typst_form.source.insert(" changed");
+    s.typst_source_changed();
+
+    assert_eq!(old.strong_count(), 0);
+    assert!(s.typst_form.can_render());
 }
 
 #[test]

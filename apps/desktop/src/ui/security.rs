@@ -45,7 +45,7 @@ pub fn dialog_for(modal: &Modal, p: &Palette) -> Option<El> {
         | Modal::Invitation { .. }
         | Modal::PublicRooms { .. }
         | Modal::Poll
-        | Modal::Typst { .. }
+        | Modal::Typst
         | Modal::TypstSource(_)
         | Modal::Location
         | Modal::LocationMap(_)

@@ -214,7 +214,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             s.accounts.get(&list.account).map(|account| saved::saved(s, list, account, window, &p))
         }
         Some(Modal::Poll) => Some(poll::form(s, &p)),
-        Some(Modal::Typst { .. }) => {
+        Some(Modal::Typst) => {
             let [width, _] = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
             Some(typst::form(s, width, &p))
         }

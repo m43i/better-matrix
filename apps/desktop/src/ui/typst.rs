@@ -15,6 +15,7 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
     let source = text_input(&form.source, font::BODY.mono())
         .key("typst-source")
         .on_edit(|s: &mut State| &mut s.typst_form.source)
+        .on_input_change(|s: &mut State, _| s.typst_source_changed())
         .read_only(form.sending())
         .w_full()
         .wrap_anywhere()
@@ -82,7 +83,7 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
         .label(send)
         .on_press_tx(State::send_typst);
     let actions = row().w_full().min_w(0.0).gap(8.0).justify_end().children([
-        button(t!("common.cancel"), ButtonKind::Secondary, !form.sending(), p)
+        button(if form.sending() { t!("common.close") } else { t!("common.cancel") }, ButtonKind::Secondary, true, p)
             .px(padding)
             .key("typst-cancel")
             .on_press(State::close_modal),

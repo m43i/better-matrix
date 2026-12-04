@@ -255,9 +255,10 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   with the exact snippet in `chat.bettermatrix.typst_source`. The source's JSON string is
   limited to 32 KiB so there is room in the event for encryption and metadata. The attachment
   config also carries the event being replied to, and the timeline supplies the thread
-  relation. The editor keeps the source and preview until the upload succeeds so a failed
-  upload can be retried. The draft stays in the composer, and any Matrix client that displays images can
-  show the result. Better Matrix reads the source from the decrypted image event, keeps it
+  relation. The source, preview and reply stay available until the upload succeeds, even if the
+  editor closes. A failed upload can be retried by reopening the editor in the same composer.
+  The text draft stays in the composer, and any Matrix client that displays images can show the
+  result. Better Matrix reads the source from the decrypted image event, keeps it
   when forwarding, and offers "Show Typst source" in the message's right-click menu on desktop
   and its long-press actions on phones. The code is selectable and can be copied without
   compiling it. [Desktop Typst preview](../typst-composer.png)

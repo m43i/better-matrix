@@ -519,11 +519,7 @@ pub enum Modal {
     /// Writing a poll (`State::poll_form`).
     Poll,
     /// Writing a Typst message in a room or thread.
-    Typst {
-        target: ComposerTarget,
-        account: AccountId,
-        key: TimelineKey,
-    },
+    Typst,
     /// Reading the source of a received Typst message.
     TypstSource(String),
     /// Sharing a place (`State::location`).
@@ -5387,9 +5383,6 @@ impl State {
 
     /// Closes the open dialog, stopping an identity reset that is waiting for its approval.
     pub fn close_modal(&mut self) {
-        if matches!(self.modal, Some(Modal::Typst { .. })) && self.typst_form.sending() {
-            return;
-        }
         match self.modal.take() {
             Some(Modal::SignIn) => self.change_server(),
             Some(Modal::ResetIdentity { step: ResetStep::Resetting { request, .. }, .. }) => {
@@ -5414,7 +5407,7 @@ impl State {
                 }
             }
             Some(Modal::Packs) => self.pack_manager = None,
-            Some(Modal::Typst { .. }) => self.typst_form = TypstForm::default(),
+            Some(Modal::Typst) => self.close_typst(),
             _ => {}
         }
         // A widget's question waiting behind the dialog shows now.
