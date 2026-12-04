@@ -787,7 +787,7 @@ enum Purpose {
     Discover,
     SignIn,
     Send,
-    SendTypst,
+    SendTypst(drafts::Owner),
     /// A reply typed into a notification, whose failure gives its words back.
     ToastReply(Box<ToastReply>),
     /// Editing one of the user's messages: what was sent, back in the field if it fails.
@@ -1154,6 +1154,8 @@ pub struct State {
     pub poll_form: PollForm,
     /// The source and preview while the Typst editor is open.
     pub typst_form: TypstForm,
+    /// Uploads in progress or available to retry from their original composer.
+    typst_drafts: HashMap<drafts::Owner, TypstForm>,
     typst_rendering: bool,
     /// Edits set aside: refused by the server, or left by navigating away. Each comes back into
     /// its composer once its timeline shows with the composer free (no other edit, no memo).
@@ -1303,6 +1305,7 @@ impl State {
             status_expiry: status_message::ExpiryDraft::default(),
             poll_form: PollForm::default(),
             typst_form: TypstForm::default(),
+            typst_drafts: HashMap::new(),
             typst_rendering: false,
             set_aside: Vec::new(),
             drafts: HashMap::new(),
@@ -2260,7 +2263,7 @@ impl State {
                 }
                 Purpose::Successor { account, from, to } => self.successor_joined(account, from, to),
                 Purpose::RoomText => self.room_text_saved(request, true),
-                Purpose::SendTypst => self.typst_send_finished(request, None),
+                Purpose::SendTypst(owner) => self.typst_send_finished(owner, request, None),
                 Purpose::Recover if matches!(self.modal, Some(Modal::RecoveryKeyEntry { .. })) => self.modal = None,
                 Purpose::KeyFile => self.key_file_done(request),
                 Purpose::Guarded { action: Guarded::ChangePassword { .. }, .. } => self.password_changed(),
@@ -2329,7 +2332,7 @@ impl State {
                 self.schedule_retry();
             }
             Purpose::Send => self.notice = Some(Notice::problem(tf!("notice.not_sent", error = error))),
-            Purpose::SendTypst => self.typst_send_finished(request, Some(error)),
+            Purpose::SendTypst(owner) => self.typst_send_finished(&owner, request, Some(error)),
             Purpose::ToastReply(reply) => self.reply_not_sent(&reply),
             Purpose::Edit(edit) => {
                 self.notice = Some(Notice::problem(tf!("notice.not_changed", error = error)));

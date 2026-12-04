@@ -74,11 +74,12 @@ impl State {
         }
         let owner = (account, key);
         if self.typst_form.owner.as_ref() != Some(&owner) {
-            if self.typst_form.sending() {
-                return;
-            }
-            self.typst_form =
-                TypstForm { owner: Some(owner), source: super::focused(TextEdit::new("")), ..TypstForm::default() };
+            self.keep_typst_draft();
+            self.typst_form = self.typst_drafts.remove(&owner).unwrap_or_else(|| TypstForm {
+                owner: Some(owner),
+                source: super::focused(TextEdit::new("")),
+                ..TypstForm::default()
+            });
         }
         self.popover = None;
         self.modal = Some(Modal::Typst);
@@ -87,6 +88,7 @@ impl State {
 
     pub(super) fn close_typst(&mut self) {
         if self.typst_form.sending() {
+            self.keep_typst_draft();
             return;
         }
         let destination = self.typst_destination().map(|(target, _, _)| target);
@@ -96,6 +98,15 @@ impl State {
             && self.composer(target).reply_to.is_none()
         {
             self.composer_mut(target).reply_to = reply_to;
+        }
+    }
+
+    fn keep_typst_draft(&mut self) {
+        let form = std::mem::take(&mut self.typst_form);
+        if !matches!(form.submission, Submission::Draft)
+            && let Some(owner) = form.owner.clone()
+        {
+            self.typst_drafts.insert(owner, form);
         }
     }
 
@@ -168,26 +179,37 @@ impl State {
             Submission::Failed { reply_to } => reply_to,
             _ => self.composer_mut(target).reply_to.take(),
         };
-        let command =
-            Command::Send { account, key, reply_to: reply_to.as_ref().map(|reply| reply.event_id.clone()), message };
-        let request = self.dispatch(command, Purpose::SendTypst);
+        let command = Command::Send {
+            account: account.clone(),
+            key: key.clone(),
+            reply_to: reply_to.as_ref().map(|reply| reply.event_id.clone()),
+            message,
+        };
+        let request = self.dispatch(command, Purpose::SendTypst((account, key)));
         self.typst_form.submission = Submission::Sending { request, reply_to };
         tx.scroll_to_bottom(timeline_view(target));
     }
 
-    pub(super) fn typst_send_finished(&mut self, request: RequestId, error: Option<String>) {
-        let Submission::Sending { request: pending, reply_to } = &mut self.typst_form.submission else { return };
+    pub(super) fn typst_send_finished(&mut self, owner: &drafts::Owner, request: RequestId, error: Option<String>) {
+        let active = self.typst_form.owner.as_ref() == Some(owner);
+        let form = if active { Some(&mut self.typst_form) } else { self.typst_drafts.get_mut(owner) };
+        let Some(form) = form else { return };
+        let Submission::Sending { request: pending, reply_to } = &mut form.submission else { return };
         if *pending != request {
             return;
         }
         if let Some(error) = error {
-            self.typst_form.submission = Submission::Failed { reply_to: reply_to.take() };
+            form.submission = Submission::Failed { reply_to: reply_to.take() };
             self.notice = Some(Notice::problem(tf!("notice.not_sent", error = error)));
             return;
         }
-        self.typst_form = TypstForm::default();
-        if matches!(self.modal, Some(Modal::Typst)) {
-            self.close_modal();
+        if active {
+            self.typst_form = TypstForm::default();
+            if matches!(self.modal, Some(Modal::Typst)) {
+                self.close_modal();
+            }
+        } else {
+            self.typst_drafts.remove(owner);
         }
     }
 }

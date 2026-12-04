@@ -5580,7 +5580,7 @@ fn an_interrupted_typst_upload_should_keep_its_source_and_reply_on_failure() {
     for verification in [false, true] {
         let (mut s, mut commands) = state();
         let account = AccountId::new("@a:example.org");
-        with_rooms(&mut s, &account, &["!one:x"], Vec::new());
+        with_rooms(&mut s, &account, &["!one:x", "!two:x"], Vec::new());
         s.select_room("!one:x");
         let replied_to = Message { event_id: "$reply".into(), sender_name: "Grace".into(), ..Message::default() };
         s.start_reply(ComposerTarget::Room, &replied_to, &mut Tx::default());
@@ -5597,27 +5597,56 @@ fn an_interrupted_typst_upload_should_keep_its_source_and_reply_on_failure() {
             let step = VerificationStep::Incoming { other_device: "Phone".into(), user: None };
             apply(&mut s, Event::Verification { account, flow_id: "verify".into(), step });
             assert!(matches!(s.modal, Some(Modal::Verification { .. })));
+            apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+            s.cancel_verification();
         } else {
             s.close_modal();
             assert!(s.modal.is_none());
         }
-        apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
-        if verification {
-            s.cancel_verification();
-            drain(&mut commands);
+        s.select_room("!two:x");
+        s.open_typst(ComposerTarget::Room);
+        assert!(s.typst_form.source.text.is_empty());
+        s.typst_form.source.insert("$ y $");
+        if !verification {
+            apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
         }
+        assert!(matches!(s.modal, Some(Modal::Typst)) && s.typst_form.source.text == "$ y $");
+        s.close_modal();
+        s.select_room("!one:x");
+        drain(&mut commands);
         s.open_typst(ComposerTarget::Room);
         s.send_typst(&mut Tx::default());
 
         let (request, retried) = commands.try_next().expect("retried upload");
         assert!(matches!(
             retried,
-            Command::Send { reply_to: Some(reply), message: Outgoing::Typst { source, .. }, .. }
-                if reply == "$reply" && source == original
+            Command::Send { key, reply_to: Some(reply), message: Outgoing::Typst { source, .. }, .. }
+                if key == TimelineKey::room("!one:x") && reply == "$reply" && source == original
         ));
         apply(&mut s, Event::Finished { request, result: Ok(()) });
         assert!(s.modal.is_none() && s.composer.reply_to.is_none());
     }
+}
+
+#[test]
+fn a_sent_typst_draft_should_leave_another_composer_editor_open() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x", "!two:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ x $");
+    s.preview_typst();
+    drain(&mut commands);
+    s.send_typst(&mut Tx::default());
+    let (request, _) = commands.try_next().expect("upload");
+
+    s.close_modal();
+    s.select_room("!two:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ y $");
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+
+    assert!(matches!(s.modal, Some(Modal::Typst)) && s.typst_form.source.text == "$ y $");
 }
 
 #[test]
