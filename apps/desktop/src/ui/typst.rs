@@ -82,18 +82,22 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
         .key("typst-send")
         .label(send)
         .on_press_tx(State::send_typst);
-    let actions = row().w_full().min_w(0.0).gap(8.0).justify_end().children([
+    let cancel = if form.failed() {
+        button(t!("drafts.discard"), ButtonKind::Secondary, true, p).on_press(State::discard_failed_typst)
+    } else {
         button(if form.sending() { t!("common.close") } else { t!("common.cancel") }, ButtonKind::Secondary, true, p)
-            .px(padding)
-            .key("typst-cancel")
-            .on_press(State::close_modal),
+            .on_press(State::close_modal)
+    };
+    let actions = row().w_full().min_w(0.0).gap(8.0).justify_end().children([
+        cancel.px(padding).key("typst-cancel"),
         button(t!("typst.preview"), ButtonKind::Secondary, form.can_render(), p)
             .px(padding)
             .key("typst-preview")
             .on_press(State::preview_typst),
         if compact { send_button.help(send) } else { send_button },
     ]);
-    dialog("typst-dialog", t!("typst.title"), content, vec![actions], p).w(DIALOG_WIDTH)
+    let frame = if form.failed() { closable_dialog } else { dialog };
+    frame("typst-dialog", t!("typst.title"), content, vec![actions], p).w(DIALOG_WIDTH)
 }
 
 pub fn source(source: &str, p: &Palette) -> El {

@@ -5629,6 +5629,52 @@ fn an_interrupted_typst_upload_should_keep_its_source_and_reply_on_failure() {
 }
 
 #[test]
+fn closing_a_failed_typst_editor_should_keep_the_source_for_retry() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ x $");
+    s.preview_typst();
+    drain(&mut commands);
+    s.send_typst(&mut Tx::default());
+    let (request, _) = commands.try_next().expect("upload");
+    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+
+    s.close_modal();
+    s.open_typst(ComposerTarget::Room);
+
+    assert!(s.can_send_typst() && s.typst_form.source.text == "$ x $");
+}
+
+#[test]
+fn signing_out_should_drop_typst_drafts_even_when_a_send_fails_late() {
+    for parked in [false, true] {
+        let (mut s, mut commands) = state();
+        let account = AccountId::new("@a:example.org");
+        with_rooms(&mut s, &account, &["!one:x"], Vec::new());
+        s.select_room("!one:x");
+        s.open_typst(ComposerTarget::Room);
+        s.typst_form.source.insert("$ x $");
+        s.preview_typst();
+        drain(&mut commands);
+        s.send_typst(&mut Tx::default());
+        let (request, _) = commands.try_next().expect("upload");
+        if parked {
+            s.close_modal();
+        }
+
+        apply(&mut s, Event::AccountRemoved(account.clone()));
+        apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+        with_rooms(&mut s, &account, &["!one:x"], Vec::new());
+        s.select_room("!one:x");
+        s.open_typst(ComposerTarget::Room);
+
+        assert!(s.typst_form.source.text.is_empty());
+    }
+}
+
+#[test]
 fn a_sent_typst_draft_should_leave_another_composer_editor_open() {
     let (mut s, mut commands) = state();
     with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x", "!two:x"], Vec::new());

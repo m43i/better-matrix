@@ -42,6 +42,10 @@ impl TypstForm {
         matches!(self.submission, Submission::Sending { .. })
     }
 
+    pub fn failed(&self) -> bool {
+        matches!(self.submission, Submission::Failed { .. })
+    }
+
     pub fn preview(&self) -> Option<&TypstPreview> {
         self.preview.as_ref().filter(|(source, _)| source == &self.source.text).map(|(_, preview)| preview)
     }
@@ -86,9 +90,8 @@ impl State {
         self.render_next_typst();
     }
 
-    pub(super) fn close_typst(&mut self) {
-        if self.typst_form.sending() {
-            self.keep_typst_draft();
+    pub fn discard_failed_typst(&mut self) {
+        if !matches!(self.modal, Some(Modal::Typst)) || !self.typst_form.failed() {
             return;
         }
         let destination = self.typst_destination().map(|(target, _, _)| target);
@@ -99,9 +102,21 @@ impl State {
         {
             self.composer_mut(target).reply_to = reply_to;
         }
+        self.close_modal();
     }
 
-    fn keep_typst_draft(&mut self) {
+    pub(super) fn forget_typst(&mut self, account: &AccountId) {
+        self.typst_drafts.retain(|(owner, _), _| owner != account);
+        self.pending.retain(|_, purpose| !matches!(purpose, Purpose::SendTypst((owner, _)) if owner == account));
+        if self.typst_form.owner.as_ref().is_some_and(|(owner, _)| owner == account) {
+            self.typst_form = TypstForm::default();
+            if matches!(self.modal, Some(Modal::Typst)) {
+                self.close_modal();
+            }
+        }
+    }
+
+    pub(super) fn keep_typst_draft(&mut self) {
         let form = std::mem::take(&mut self.typst_form);
         if !matches!(form.submission, Submission::Draft)
             && let Some(owner) = form.owner.clone()

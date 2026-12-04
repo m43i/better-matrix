@@ -1600,9 +1600,12 @@ impl State {
                 self.drafts.retain(|(account, _), _| *account != id);
                 self.drafts_asked.retain(|(account, _)| *account != id);
                 self.kept_drafts.forget(&id);
-                // Signed out, its rooms leave the jump list's history; suspended, its data stays.
-                if !self.suspended.contains(&id) && self.visits.forget(&id) {
-                    self.shell.save_visits(self.visits.clone());
+                // A suspended account keeps its data so signing back in can resume its work.
+                if !self.suspended.contains(&id) {
+                    self.forget_typst(&id);
+                    if self.visits.forget(&id) {
+                        self.shell.save_visits(self.visits.clone());
+                    }
                 }
                 if matches!(&self.modal, Some(Modal::Saved(list)) if list.account == id) {
                     self.close_modal();
@@ -5410,7 +5413,7 @@ impl State {
                 }
             }
             Some(Modal::Packs) => self.pack_manager = None,
-            Some(Modal::Typst) => self.close_typst(),
+            Some(Modal::Typst) => self.keep_typst_draft(),
             _ => {}
         }
         // A widget's question waiting behind the dialog shows now.
