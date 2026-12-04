@@ -3347,31 +3347,20 @@ fn the_message_menu_should_offer_the_messages_source() {
 }
 
 #[test]
-fn a_received_typst_messages_menu_should_open_its_source() {
-    let mut rt = runtime(|s| {
-        demo::typst_message(s, (demo::GRACE, "Grace Hopper"));
-        s.popover = Some(crate::state::Popover::MessageMenu {
-            key: TimelineKey::room(demo::DEMO_THREAD.0),
-            event_id: "$attachment".into(),
-            at: Some((600, 280)),
-        });
-    });
-    press(&mut rt, "message-typst-source");
-    assert!(matches!(
-        rt.state.modal.as_ref(),
-        Some(crate::state::Modal::TypstSource(source)) if source == demo::TYPST_SOURCE
-    ));
-    assert!(rt.find("typst-source-copy").is_some());
-}
-
-#[test]
-fn a_sender_should_be_able_to_open_the_typst_source_below_their_image() {
-    let mut rt = runtime(|s| demo::typst_message(s, (demo::ADA, "Ada Lovelace")));
-    press(&mut rt, "typst-source-$attachment");
-    assert!(matches!(
-        rt.state.modal.as_ref(),
-        Some(crate::state::Modal::TypstSource(source)) if source == demo::TYPST_SOURCE
-    ));
+fn right_clicking_a_typst_image_should_let_the_user_copy_its_source() {
+    for sender in [(demo::ADA, "Ada Lovelace"), (demo::GRACE, "Grace Hopper")] {
+        let mut rt = runtime(|s| demo::typst_message(s, sender));
+        let clipboard = rune::clipboard::memory();
+        rt.use_clipboard(&clipboard);
+        assert!(rt.find("typst-source-$attachment").is_none());
+        let (x, y) = rt.find("image-typst.png").expect("the Typst image");
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(0.1);
+        press(&mut rt, "message-typst-source");
+        press(&mut rt, "typst-source-copy");
+        assert_eq!(clipboard.content().expect("copied text").text(), demo::TYPST_SOURCE);
+    }
 }
 
 #[test]

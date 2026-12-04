@@ -1,6 +1,6 @@
 //! The composer, for the room and for the open thread, laid out like Slack's: a "replying to"
 //! bar, the formatting toolbar while Aa is on, the rich text field, pending attachments, and a
-//! bottom bar with attach, emoji, Aa and a voice memo, and send at the right. Presses on the
+//! bottom bar with attach, emoji, Aa, Typst and a voice memo, and send at the right. Presses on the
 //! bars leave the field focused, so formatting and emoji go where the caret is. Keys carry the
 //! composer's prefix, so both can be on screen at once.
 
@@ -649,6 +649,12 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
         );
     if !editing {
         tools = tools
+            .child(
+                bar_button(&icons::TYPST, t!("typst.title"), false, p)
+                    .key(key(target, "typst"))
+                    .help(t!("typst.title"))
+                    .on_press(move |s: &mut State| s.open_typst(target)),
+            )
             .child(separator())
             .child(voice)
             .child(
@@ -662,20 +668,6 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
                     .key(key(target, "location"))
                     .help(t!("composer.location"))
                     .on_press(move |s: &mut State| s.open_location(target)),
-            )
-            .child(
-                el().key(key(target, "typst"))
-                    .size(42.0, 28.0)
-                    .radius(6.0)
-                    .center()
-                    .hover(p.hover.alpha(p.hover.a * 2.0))
-                    .role("button")
-                    .cursor(rune::Cursor::Pointer)
-                    .focusable(false)
-                    .label(t!("typst.title"))
-                    .help(t!("typst.title"))
-                    .child(text(t!("typst.button")).font(font::META).color(p.text_muted))
-                    .on_press(move |s: &mut State| s.open_typst(target)),
             );
     }
     row()

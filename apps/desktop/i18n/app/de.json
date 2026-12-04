@@ -112,7 +112,6 @@
   "composer.link_cancel": "Link verwerfen",
   "composer.placeholder": "Nachricht an {{room}}",
   "composer.poll": "Umfrage erstellen",
-  "typst.button": "Typst",
   "typst.title": "Typst-Nachricht",
   "typst.source": "Typst-Quelltext",
   "typst.view_source": "Typst-Quelltext anzeigen",

@@ -190,7 +190,7 @@ pub(crate) fn message(event: &EventTimelineItem, me: &UserId) -> Option<Message>
         && matches!(kind, MsgLikeKind::Message(message) if matches!(message.msgtype(), MessageType::Text(_)));
     let typst_source = if matches!(kind, MsgLikeKind::Message(message) if matches!(message.msgtype(), MessageType::Image(_)))
     {
-        event.latest_json().and_then(convert::typst_source)
+        event.latest_json().and_then(crate::typst::source_from_event)
     } else {
         None
     };

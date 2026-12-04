@@ -44,6 +44,17 @@ fn the_composers_typst_button_should_open_the_source_editor() {
 }
 
 #[test]
+fn the_typst_icon_should_follow_formatting_in_each_composer() {
+    for target in [ComposerTarget::Room, ComposerTarget::Thread] {
+        let rt = draft(target, "A message");
+        let [aa, typst] =
+            ["formatting", "typst"].map(|action| rt.presented(&key(target, action)).expect("composer button").0);
+        assert_eq!(typst[1], aa[1]);
+        assert!((typst[0] - (aa[0] + aa[2] + 2.0)).abs() < 0.1);
+    }
+}
+
+#[test]
 fn a_narrow_thread_composer_should_fit_typst_and_send() {
     let target = ComposerTarget::Thread;
     let mut rt = draft(target, "A message");

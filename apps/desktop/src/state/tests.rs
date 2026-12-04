@@ -5576,6 +5576,23 @@ fn a_typst_preview_should_send_its_image_and_source_as_a_thread_reply() {
 }
 
 #[test]
+fn previewing_unchanged_typst_source_should_keep_the_same_rendering() {
+    let (mut s, _) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.open_typst(ComposerTarget::Room);
+    s.typst_form.source.insert("$ x^2 $");
+    s.preview_typst();
+    let Some(TypstPreview::Ready(rendering)) = s.typst_form.preview() else { panic!("ready preview") };
+    let png = rendering.png.clone();
+
+    s.preview_typst();
+
+    let Some(TypstPreview::Ready(rendering)) = s.typst_form.preview() else { panic!("ready preview") };
+    assert!(Arc::ptr_eq(&rendering.png, &png));
+}
+
+#[test]
 fn changing_typst_source_should_prevent_sending_an_old_preview() {
     let (mut s, mut commands) = state();
     with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());

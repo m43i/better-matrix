@@ -236,7 +236,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   accents stack on letters rather than doubling the text, and past 2000 bytes, 32 nested levels
   or 8000 bytes of output a formula shows as its LaTeX. The mobile port runs the same vectors
   (`math.json`).
-- **Typst messages:** the desktop room and thread composers open a separate source editor.
+- **Typst messages:** the Typst icon beside Aa in the desktop room and thread composers opens
+  a separate source editor.
   Preview compiles the snippet on a worker with the bundled Typst 0.15.1 compiler and fonts.
   Versioned `@preview` imports use Typst Kit to download packages from Typst Universe on demand.
   The worker stores complete packages in the app's cache, including dependencies, for offline
@@ -254,9 +255,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   config also carries the event being replied to, and the timeline supplies the thread
   relation. The draft stays in the composer, and any Matrix client that displays images can
   show the result. Better Matrix reads the source from the decrypted image event, keeps it
-  when forwarding, and offers "Show Typst source" in the message's actions on desktop and
-  phones. The desktop also shows the link below the image for the sender and recipients.
-  The code is selectable and can be copied without compiling it. [Desktop Typst preview](../typst-composer.png)
+  when forwarding, and offers "Show Typst source" in the message's right-click menu on desktop
+  and its long-press actions on phones. The code is selectable and can be copied without
+  compiling it. [Desktop Typst preview](../typst-composer.png)
 - **Custom emoji and stickers** (MSC2545 image packs, `matrix_core::packs`): the user's pack
   (`m.image_pack`), the room's (`m.room.image_pack`, one per state key) and those enabled
   everywhere (`m.image_pack.rooms`), each also under the `im.ponies.*` name clients used before

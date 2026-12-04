@@ -112,7 +112,6 @@
   "composer.link_cancel": "Cancel link",
   "composer.placeholder": "Message {{room}}",
   "composer.poll": "Create a poll",
-  "typst.button": "Typst",
   "typst.title": "Typst message",
   "typst.source": "Typst source",
   "typst.view_source": "Show Typst source",

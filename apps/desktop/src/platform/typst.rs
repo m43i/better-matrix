@@ -5,6 +5,7 @@ mod packages;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
+use image::{ExtendedColorType, ImageEncoder, codecs::png};
 use typst::diag::FileResult;
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, Source};
@@ -55,33 +56,31 @@ pub fn render(source: &str, package_cache: Option<&Path>) -> Result<Rendering, R
         RenderError::Diagnostics(message)
     })?;
     let [page] = document.pages() else { return Err(RenderError::MultiplePages) };
-    let pixel_per_pt = raster_scale(page.frame.width().to_pt() as f32, page.frame.height().to_pt() as f32)?;
+    let pixel_per_pt = raster_scale(page.frame.width().to_pt(), page.frame.height().to_pt())?;
     let options = RenderOptions { pixel_per_pt: pixel_per_pt.into(), ..RenderOptions::default() };
     let pixmap = typst_render::render(page, &options);
-    let png = pixmap.encode_png().map_err(|_| RenderError::Image)?;
+    let (width, height) = (pixmap.width(), pixmap.height());
+    // Both the preview and PNG use straight alpha. Convert the raster in place once.
+    let rgba = pixmap.take_demultiplied();
+    let mut png_bytes = Vec::new();
+    png::PngEncoder::new_with_quality(&mut png_bytes, png::CompressionType::Default, png::FilterType::Adaptive)
+        .write_image(&rgba, width, height, ExtendedColorType::Rgba8)
+        .map_err(|_| RenderError::Image)?;
     let pixels = rune::Pixels::new();
-    let rgba = pixmap
-        .pixels()
-        .iter()
-        .flat_map(|pixel| {
-            let color = pixel.demultiply();
-            [color.red(), color.green(), color.blue(), color.alpha()]
-        })
-        .collect();
-    pixels.set(pixmap.width(), pixmap.height(), rgba);
+    pixels.set(width, height, rgba);
     Ok(Rendering {
-        png: png.into(),
+        png: png_bytes.into(),
         pixels,
-        width: pixmap.width() as f32 / PIXELS_PER_POINT,
-        height: pixmap.height() as f32 / PIXELS_PER_POINT,
+        width: width as f32 / PIXELS_PER_POINT,
+        height: height as f32 / PIXELS_PER_POINT,
     })
 }
 
-fn raster_scale(width: f32, height: f32) -> Result<f64, RenderError> {
+fn raster_scale(width: f64, height: f64) -> Result<f64, RenderError> {
     if [width, height].iter().any(|side| !side.is_finite() || *side < 0.0) {
         return Err(RenderError::Image);
     }
-    let (width, height) = (f64::from(width).max(0.5), f64::from(height).max(0.5));
+    let (width, height) = (width.max(0.5), height.max(0.5));
     // Typst rounds each side to the nearest pixel, with a minimum of one.
     let area_before_rounding = MAX_PIXELS - 2.0 * MAX_SIDE_PX - 1.0;
     Ok(f64::from(PIXELS_PER_POINT)

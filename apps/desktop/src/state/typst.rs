@@ -25,12 +25,13 @@ impl TypstForm {
     pub fn preview(&self) -> Option<&TypstPreview> {
         self.preview
             .as_ref()
-            .filter(|(source, preview)| source == &self.source.text || matches!(preview, TypstPreview::Rendering(_)))
+            .filter(|(source, preview)| matches!(preview, TypstPreview::Rendering(_)) || source == &self.source.text)
             .map(|(_, preview)| preview)
     }
 
     pub fn can_render(&self) -> bool {
-        !self.source.text.trim().is_empty() && !matches!(self.preview, Some((_, TypstPreview::Rendering(_))))
+        !self.source.text.trim().is_empty()
+            && !matches!(self.preview(), Some(TypstPreview::Rendering(_) | TypstPreview::Ready(_)))
     }
 }
 

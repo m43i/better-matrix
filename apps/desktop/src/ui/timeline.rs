@@ -909,15 +909,6 @@ fn message_parts(
         }
         None => inside.push(message_body(item, cx, latest_call, said)),
     }
-    if message.typst_source.is_some() {
-        let (key, id) = (cx.key.clone(), message.event_id.clone());
-        inside.push(
-            button(t!("typst.view_source"), ButtonKind::Link, true, said)
-                .key(cx.key(&format!("typst-source-{id}")))
-                .self_start()
-                .on_press(move |s: &mut State| s.show_typst_source(&key, &id)),
-        );
-    }
     if notice {
         let ruled = col()
             .key(cx.key(&format!("notice-{}", message.event_id)))

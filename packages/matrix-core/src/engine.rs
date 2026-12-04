@@ -3251,7 +3251,7 @@ impl State {
                     let raw = item.latest_json().ok_or(Error::MessageUnavailable)?;
                     let event: serde_json::Value =
                         raw.deserialize_as_unchecked().map_err(|_| Error::MessageUnavailable)?;
-                    account?.forward_message(&room_id, &event).await?;
+                    account?.forward_message(&room_id, event).await?;
                     Ok(Outcome::Done)
                 })
             }
