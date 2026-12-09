@@ -319,8 +319,8 @@ impl RoomTimeline {
     }
 
     /// Moves the reached "New" divider on: its stay starts, its fade starts once the stay is
-    /// over, and its row closes once the fade ends. `hold` keeps a fade from starting in a frame
-    /// whose change lands at once, which would land the fade too: it starts the next frame.
+    /// over, and its row closes once the fade ends. `hold` keeps a fade from starting, or the
+    /// row from closing, in a frame whose change lands at once: that waits for the next frame.
     fn poll_read_marker(&mut self, tx: &mut Tx, reduced_motion: bool, hold: bool) -> bool {
         let Some(fade) = self.read_marker_fade.take() else { return false };
         let now = tx.clock();
@@ -335,7 +335,10 @@ impl RoomTimeline {
                 let duration = if reduced_motion { 0.15 } else { f64::from(READ_MARKER_FADE) };
                 (Some(ReadMarkerFade::Running { marker, until: now + duration }), true)
             }
-            running @ ReadMarkerFade::Running { until, .. } if now < until => (Some(running), false),
+            // Closing in a frame whose change lands at once would jump the messages: next frame.
+            ReadMarkerFade::Running { marker, until } if now < until || hold => {
+                (Some(ReadMarkerFade::Running { marker, until: until.max(now) }), false)
+            }
             ReadMarkerFade::Running { .. } => (None, true),
         };
         if changed {

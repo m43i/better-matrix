@@ -280,8 +280,8 @@ pub(crate) fn changed_in(account_data: &[Raw<AnyGlobalAccountDataEvent>]) -> boo
 
 /// The choices in the four account data events' contents (absent ones are `Null`). An absent
 /// MSC4278 field shows (the default); any other value this app doesn't know, `null` included,
-/// hides, as MSC4278 asks. Read receipts go out unless Element's setting is `false`, as Element
-/// reads it.
+/// hides, as MSC4278 asks. Read receipts go out only when Element's setting is `true`: unlike
+/// Element, this app keeps them private while nothing is saved.
 fn read(ignored: &Value, media: &Value, invites: &Value, settings: &Value) -> Safety {
     let mut ignored: Vec<String> =
         ignored["ignored_users"].as_object().map(|users| users.keys().cloned().collect()).unwrap_or_default();

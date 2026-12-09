@@ -404,6 +404,8 @@ async fn an_opt_out_synced_from_another_session_should_win_over_the_servers_answ
 async fn a_read_before_the_choice_syncs_here_should_follow_the_servers_copy() {
     let server = Homeserver::new(json!([]));
     let account = server.synced_account().await;
+    // This device's copy lets them go: only the server's copy can keep the read private.
+    sync_here(&account, json!({ "sendReadReceipts": true })).await;
     account.save_account_data(ELEMENT_SETTINGS, &json!({ "sendReadReceipts": false })).await.unwrap();
     assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
 }
@@ -437,6 +439,8 @@ async fn a_read_should_go_out_private_while_the_server_cant_say_what_the_user_ch
         crate::test_server::thread_response(request)
     });
     let account = Account::for_test(&server.url()).await;
+    // This device's copy lets them go: only the server's silence can keep the read private.
+    sync_here(&account, json!({ "sendReadReceipts": true })).await;
     assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
 }
 
@@ -515,6 +519,8 @@ async fn an_older_answer_should_not_replace_an_opt_out_saved_after_it_was_asked(
 async fn an_opt_out_whose_answer_was_lost_should_make_the_next_read_ask_the_server() {
     let server = HeldSettings::new(json!({ "sendReadReceipts": false }));
     let account = Account::for_test(&server.server.url()).await;
+    // This device's copy lets them go: only asking the server again can keep the read private.
+    sync_here(&account, json!({ "sendReadReceipts": true })).await;
     server.release.send(()).unwrap();
     account.receipts.saved(true);
     assert!(account.change_safety(&SafetyChange::SendReadReceipts(false)).await.is_err());

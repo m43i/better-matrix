@@ -11069,7 +11069,9 @@ fn a_custom_deadline_should_not_bring_back_how_long_the_message_lasted_before() 
     let id = writing_status(&mut s);
     s.recent_status_messages.used(&id, "Lunch", StatusExpiry::Hour);
     s.status_edit = rune::TextEdit::new("Lunch");
-    s.status_expiry.choice = StatusExpiry::At(crate::state::now_ms() + 7_200_000);
+    s.choose_status_expiry(StatusExpiry::Custom);
+    s.status_expiry.time = rune::TextEdit::new("12:00");
+    s.close_status_expiry();
     s.save_status_message();
     let [(request, _)] = drain(&mut commands)[..] else { panic!("one command") };
     apply(&mut s, Event::Finished { request, result: Ok(()) });

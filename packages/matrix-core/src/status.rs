@@ -79,6 +79,9 @@ pub(crate) struct Known {
     saved: Option<Content>,
     /// What this session last announced as presence, if that went through.
     announced: Option<Status>,
+    /// Away was announced again and the server still shows online: another session is online,
+    /// and the server shows the most present one. No more corrections until it shows otherwise.
+    outvoted: bool,
     /// Whether a sync has brought the status yet: until then `saved` may be stale.
     synced: bool,
     /// The number of the latest status message set ([`Account::set_status_message`]).
@@ -290,15 +293,30 @@ impl Account {
     /// saved meanwhile. Read without the status's lock, which syncs wait for; a message saved
     /// while reading reported itself, so the read is then dropped. Nothing when the server
     /// can't be read.
+    ///
+    /// Synapse turns Away back into online whenever the user sends, types or reads: when the
+    /// user chose Away and this session announced it, it announces Away again (with saves held,
+    /// outside the status's lock) and reports what the server shows after.
     pub(crate) async fn report_own_presence(&self, report: impl Fn(crate::PersonPresence)) {
         let Ok(me) = self.user_id() else { return };
         let before = self.known().await.messages_saved;
-        let read = self.client().send(get_presence::v3::Request::new(me.clone()));
-        let current = match tokio::time::timeout(ANNOUNCE_WAIT, read).await {
-            Ok(Ok(current)) => current,
-            Ok(Err(error)) => return eprintln!("matrix-engine: could not read the presence of {}: {error}", self.id()),
-            Err(_) => return eprintln!("matrix-engine: reading the presence of {} took too long", self.id()),
-        };
+        let Some(mut current) = self.read_own_presence(&me).await else { return };
+        if current.presence == PresenceState::Online && self.away_overridden().await {
+            let _one_at_a_time = self.status_saves.lock().await;
+            if self.away_overridden().await && self.announce_status(Status::Away).await {
+                let mut known = self.known().await;
+                // Another status synced in meanwhile: the next sync announces it again.
+                if known.saved.map(|saved| saved.status) != Some(Status::Away) {
+                    known.announced = None;
+                }
+                drop(known);
+                let Some(again) = self.read_own_presence(&me).await else { return };
+                current = again;
+                self.known().await.outvoted = current.presence == PresenceState::Online;
+            }
+        } else if current.presence != PresenceState::Online {
+            self.known().await.outvoted = false;
+        }
         let presence = crate::people::presence(&current.presence);
         let status_message = match presence {
             crate::Presence::Unknown => None,
@@ -308,29 +326,42 @@ impl Account {
         self.report_read_presence(before, shown, report).await;
     }
 
+    /// The user's own presence as the server says now; `None` when it can't be read.
+    async fn read_own_presence(&self, me: &matrix_sdk::ruma::UserId) -> Option<get_presence::v3::Response> {
+        let read = self.client().send(get_presence::v3::Request::new(me.to_owned()));
+        match tokio::time::timeout(ANNOUNCE_WAIT, read).await {
+            Ok(Ok(current)) => Some(current),
+            Ok(Err(error)) => {
+                eprintln!("matrix-engine: could not read the presence of {}: {error}", self.id());
+                None
+            }
+            Err(_) => {
+                eprintln!("matrix-engine: reading the presence of {} took too long", self.id());
+                None
+            }
+        }
+    }
+
+    /// Whether the user chose Away, this session announced it, and no other session outvotes it.
+    async fn away_overridden(&self) -> bool {
+        let known = self.known().await;
+        let away = known.saved.is_some_and(|saved| saved.status == Status::Away);
+        away && known.announced == Some(Status::Away) && !known.outvoted
+    }
+
     /// `report`s the user's own presence as read when `before` status messages had been saved,
     /// unless one was saved since; under the status's lock, so no save reports in between.
-    /// Synapse turns Away back into online whenever the user sends, types or reads: a session
-    /// that announced Away announces it again, so the user's choice holds.
     async fn report_read_presence(
         &self,
         before: u64,
-        mut shown: crate::PersonPresence,
+        shown: crate::PersonPresence,
         report: impl Fn(crate::PersonPresence),
     ) {
-        let mut known = self.known().await;
-        if known.messages_saved != before {
-            return;
+        let known = self.known().await;
+        if known.messages_saved == before {
+            report(shown);
         }
-        let away =
-            known.announced == Some(Status::Away) && known.saved.is_some_and(|saved| saved.status == Status::Away);
-        if away && shown.presence == crate::Presence::Online {
-            self.settle(&mut known, true).await;
-            if known.announced == Some(Status::Away) {
-                shown.presence = crate::Presence::Away;
-            }
-        }
-        report(shown);
+        drop(known);
     }
 
     /// `report`s the status known now, if any: at start, in turn with saves and syncs.
@@ -387,6 +418,7 @@ impl Account {
         let Some(saved) = known.saved else { return };
         if again || known.announced != Some(saved.status) {
             known.announced = self.announce_status(saved.status).await.then_some(saved.status);
+            known.outvoted = false;
         }
     }
 
@@ -859,17 +891,81 @@ mod tests {
         assert!(status.is_ok(), "a sync could read the status while presence was being read");
     }
 
+    /// A homeserver whose presence is what was last put (online at first), with `message`;
+    /// `presence` sets it as another request would, Synapse's bump after a message say.
+    fn following_presence(message: &'static str) -> (crate::test_server::Server, Arc<Mutex<Vec<String>>>) {
+        let presence = Arc::new(Mutex::new(vec!["online".to_owned()]));
+        let state = presence.clone();
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains("/presence/") && request.starts_with("PUT") {
+                let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap_or_default()).unwrap();
+                state.lock().unwrap().push(body["presence"].as_str().unwrap().to_owned());
+                return json!({});
+            }
+            if request.contains("/presence/") {
+                return json!({ "presence": state.lock().unwrap().last().unwrap(), "status_msg": message });
+            }
+            if request.starts_with("PUT") {
+                return json!({});
+            }
+            crate::test_server::thread_response(request)
+        });
+        (server, presence)
+    }
+
     #[tokio::test]
     async fn away_the_server_turned_online_should_be_announced_again() {
-        // The server answers every presence read with online, as Synapse does after a message.
+        let (server, presence) = following_presence("Lunch");
+        let account = Account::for_test(&server.url()).await;
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        presence.lock().unwrap().push("online".to_owned());
+        let (heard, report) = shown();
+        account.report_own_presence(report).await;
+        assert_eq!(presence.lock().unwrap().last().map(String::as_str), Some("unavailable"));
+        let me = heard.lock().unwrap().pop().unwrap();
+        assert_eq!((me.presence, me.status_message.as_deref()), (crate::Presence::Away, Some("Lunch")));
+    }
+
+    #[tokio::test]
+    async fn away_another_session_keeps_online_should_be_announced_again_only_once() {
+        // Every read says online, as Synapse does while another of the user's sessions is.
         let server = Homeserver::new(Value::Null, Some("Lunch"), || true);
         let account = server.account().await;
         account.set_status(Status::Away, 10, |_| {}).await.unwrap();
         let (heard, report) = shown();
-        account.report_own_presence(report).await;
+        account.report_own_presence(&report).await;
+        account.report_own_presence(&report).await;
         assert_eq!(server.presence(), [json!("unavailable"), json!("unavailable")]);
-        assert_eq!(server.sent("/presence/")[1]["status_msg"], "Lunch");
-        assert_eq!(heard.lock().unwrap().pop().map(|me| me.presence), Some(crate::Presence::Away));
+        let shown: Vec<_> = heard.lock().unwrap().iter().map(|me| me.presence).collect();
+        assert_eq!(shown, [crate::Presence::Online, crate::Presence::Online], "what others see");
+    }
+
+    #[tokio::test]
+    async fn announcing_away_again_should_not_hold_the_status_for_syncs() {
+        // The third presence read (the one announcing Away again) waits until told to answer.
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        let (arrived, arrival) = std::sync::mpsc::channel::<()>();
+        let (answer, answered) = std::sync::mpsc::channel::<()>();
+        let (arrived, answered) = (Mutex::new(arrived), Mutex::new(answered));
+        let server = Homeserver::new(Value::Null, Some("Lunch"), move || {
+            if reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 2 {
+                let _ = arrived.lock().unwrap().send(());
+                return answered.lock().unwrap().recv_timeout(std::time::Duration::from_secs(5)).is_ok();
+            }
+            true
+        });
+        let account = Arc::new(server.account().await);
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        let reading = {
+            let account = Arc::clone(&account);
+            tokio::spawn(async move { account.report_own_presence(|_| {}).await })
+        };
+        let wait = std::time::Duration::from_secs(5);
+        tokio::task::spawn_blocking(move || arrival.recv_timeout(wait)).await.unwrap().unwrap();
+        let status = tokio::time::timeout(std::time::Duration::from_secs(1), account.status()).await;
+        answer.send(()).unwrap();
+        reading.await.unwrap();
+        assert!(status.is_ok(), "a sync could read the status while Away was announced again");
     }
 
     #[tokio::test]

@@ -102,6 +102,8 @@ pub enum ExpiryPicker {
 #[derive(Debug, Default)]
 pub struct ExpiryDraft {
     pub choice: Expiry,
+    /// Whether `choice` was entered under Custom here, rather than kept from the message set.
+    pub custom: bool,
     pub picker: ExpiryPicker,
     pub time: TextEdit,
     pub date: TextEdit,
@@ -296,14 +298,9 @@ impl State {
         if expiry.picker == ExpiryPicker::Custom && clear_at.is_none() {
             return;
         }
+        let custom = expiry.custom || expiry.picker == ExpiryPicker::Custom;
+        let choice = if custom { Expiry::Custom } else { expiry.choice };
         let Some(account) = self.status_draft.take() else { return };
-        // A deadline other than the one the message had was chosen here, not kept.
-        let kept = self.accounts.get(&account).and_then(super::AccountData::status_message_clear_at);
-        let choice = match expiry.choice {
-            _ if expiry.picker == ExpiryPicker::Custom => Expiry::Custom,
-            Expiry::At(at) if Some(at) != kept => Expiry::Custom,
-            choice => choice,
-        };
         let message = self.status_draft_message();
         self.status_edit = TextEdit::default();
         self.status_emoji = None;
@@ -352,6 +349,7 @@ impl State {
             && let Some(at) = expiry.deadline(&Local::now())
         {
             expiry.choice = Expiry::At(at);
+            expiry.custom = true;
         }
         expiry.picker = ExpiryPicker::Closed;
         self.status_edit.focused = true;
@@ -363,6 +361,7 @@ impl State {
             self.status_expiry.time.focused = true;
         } else {
             self.status_expiry.choice = expiry;
+            self.status_expiry.custom = false;
             self.close_status_expiry();
         }
     }

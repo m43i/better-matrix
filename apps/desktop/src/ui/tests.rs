@@ -2842,6 +2842,22 @@ fn history_landing_as_the_new_marker_starts_fading_should_keep_the_fade() {
 }
 
 #[test]
+fn history_landing_as_the_new_marker_fade_ends_should_keep_its_row_a_frame() {
+    let mut rt = window_runtime(unread_timeline);
+    rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
+    // Just short of the fade's end; the history lands in the frame the row is due to close.
+    rt.frame(f64::from(crate::state::READ_MARKER_FADE) - 1.0 / 120.0);
+    rt.update(|s, tx| marker_changed(s, tx, vec![TimelineDiff::PushFront(short_message("older", 0))]));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("new-marker").is_some(), "the row closes after the landing, not with it");
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("new-marker").is_none(), "the row closes the frame after");
+}
+
+#[test]
 fn the_presence_dots_overhang_should_open_the_profile() {
     let mut rt = runtime(|s| short_room(s, 1));
     let face = element_rect(&rt, "msg-short-0-sender-face");
