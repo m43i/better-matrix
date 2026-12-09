@@ -835,6 +835,11 @@ fn spec() -> AppSpec<State> {
                 s.open_call_layout();
             }),
             ("demo-call-shares", demo::call_shares),
+            ("demo-call-phones", demo::call_phones),
+            ("demo-call-phones-focus", |s| {
+                demo::call_phones(s);
+                s.set_call_layout(state::CallLayout::Focus(None));
+            }),
             ("demo-call-focus", |s| {
                 demo::call_gallery(s, 6);
                 s.set_call_layout(state::CallLayout::Focus(None));
@@ -2523,8 +2528,23 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_in_its_feeds_shape_should_offer_no_fit_button() {
+        let rt = runtime(|s| demo::call(s, true));
+        assert!(rt.find("call-tile-alan").is_some() && rt.find("call-tile-alan-fit").is_none());
+    }
+
+    /// The demo call with Alan's camera taller than any tile may be, so his tile crops it.
+    fn oddly_shaped_camera(s: &mut State) {
+        demo::call(s, true);
+        if let Some(call) = s.call.as_mut() {
+            call.videos[&matrix_core::VideoId(3)].set(16, 64, vec![0; 16 * 64 * 4]);
+            call.measure_videos();
+        }
+    }
+
+    #[test]
     fn showing_the_full_video_should_not_pin_the_tile() {
-        let mut rt = runtime(|s| demo::call(s, true));
+        let mut rt = runtime(oddly_shaped_camera);
         press(&mut rt, "call-tile-alan-fit");
         let call = rt.state.call.as_ref().unwrap();
         assert!(

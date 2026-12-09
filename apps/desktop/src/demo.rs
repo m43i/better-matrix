@@ -769,15 +769,26 @@ pub fn call_shares(s: &mut State) {
     paint_call(s);
 }
 
+/// A video call from phones and desks: portrait phone cameras beside landscape webcams.
+pub fn call_phones(s: &mut State) {
+    call_gallery(s, 6);
+    paint_videos(s, |id| if id % 2 == 1 { (180, 320) } else { (320, 180) });
+}
+
 fn paint_call(s: &mut State) {
+    paint_videos(s, |id| match id {
+        2 => (640, 400),
+        5 => (180, 320),
+        _ => (320, 180),
+    });
+}
+
+/// Painted frames in place of cameras, each video `size(id)` large: a soft gradient in each
+/// tile's own hue.
+fn paint_videos(s: &mut State, size: impl Fn(u64) -> (u32, u32)) {
     if let Some(call) = s.call.as_mut() {
-        // Painted frames in place of cameras: a soft gradient in each tile's own hue.
         for (id, pixels) in &call.videos {
-            let (w, h) = match id.0 {
-                2 => (640u32, 400u32),
-                5 => (180, 320),
-                _ => (320, 180),
-            };
+            let (w, h) = size(id.0);
             let hue = (id.0 as f32 * 0.23).fract();
             let mut rgba = Vec::with_capacity((w * h * 4) as usize);
             for y in 0..h {

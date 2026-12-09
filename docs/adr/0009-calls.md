@@ -273,11 +273,18 @@ Date: 2026-11-16
     with a call under way shows Join instead.
   - **Call layout:** a pure desktop planner (`state::call_layout`) takes the tile viewport,
     tile identities and source aspects, layout choice, speaker, page and strip proportion. Its
-    rectangles both place the tiles and select video watches. Grid candidates maximize equally
-    sized 16:9 cells in the available rectangle, centre incomplete rows, and page before cells
-    drop below 160×90 points (one tile remains possible in smaller viewports). At most 25 tiles
-    occupy a gallery page. Voice calls use compact avatars and speaking rings, with a smaller
-    104×80-point minimum so several faces fit above chat.
+    rectangles both place the tiles and select video watches. Each tile takes its **tile
+    shape**: its feed's aspect, clamped to 9:21–21:9 so one odd feed can't squeeze the rest,
+    and 16:9 without video (camera off, or before the first frame). The gallery is a justified
+    grid, as FaceTime and Google Meet lay out phones beside webcams: the tiles, in the call's
+    order, wrap into rows at one shared height, the tallest at which every row fits the stage;
+    the rows are then evened out (so the last isn't left near empty) and each centred. One
+    shared height rather than one per row keeps everyone's face the same size. Pages break
+    before a tile drops below the 160×90-point cell fitted to its shape (a portrait tile stays
+    at least 90 points tall; one tile remains possible in smaller viewports), with at most 25
+    tiles on a page; page sizes may differ when shapes do. Voice calls use compact avatars and
+    speaking rings in one 1.2:1 shape, with a smaller 104×80-point minimum so several faces fit
+    above chat.
   - The call stage's top-right layout icon opens a dropdown for Auto, Grid and Focus, with
     the current choice checked. This control appears only on the call stage, not other rooms.
   - **Auto, Grid and Focus:** Auto uses a gallery for groups, a large remote view and small
@@ -296,12 +303,16 @@ Date: 2026-11-16
     video still resizes. A drag never counts as pressing it (which pins it). The
     remote tile moves its fit button and name clear of the corner the self-view covers. Both
     last for the call.
-  - Screens always show their full image. The main focused surface takes its native aspect;
-    portrait cameras default to showing the full frame. Every camera offers Full video / Fill
-    tile. Hiding self-view stops its local watch without changing the published camera or screen.
+  - Screens always show their full image. The main focused surface takes its native aspect,
+    and grid and strip tiles their tile shape, so a video is neither letterboxed nor cropped.
+    Only a camera whose feed was clamped offers Full video / Fill tile (full by default). Hiding
+    self-view stops its local watch without changing the published camera or screen.
   - A participant strip goes beside focused content when the viewport is at least 640 points
-    wide and 1.5 times as wide as tall, otherwise below. Its divider supports dragging and arrow
-    keys, within 18–40% of the relevant dimension; strip participants page too.
+    wide and 1.5 times as wide as tall, otherwise below. It is a justified grid of its own:
+    below the main view that is mostly one row at the strip's height; beside it, portrait tiles
+    pair up in a row rather than each taking the strip's whole width (a single file of portraits
+    paged after two or three people). Its divider supports dragging and arrow keys, within
+    18–40% of the relevant dimension; strip participants page by the same minimum.
   - The stage draws over the animated call glow (`state::call_glow`, drawn into `Pixels` like
     the voice memo's water; still under reduced motion or in an unfocused window). Each video
     streams into its own `Pixels` from the engine's media threads.
@@ -320,12 +331,12 @@ Date: 2026-11-16
     name cut short) and the controls; a notice stacks above them rather than under. Scenes:
     `demo-call-voice`,
     `demo-call-video`, `demo-call-gallery`, `demo-call-many`, `demo-call-direct`, `demo-call-direct-moved`,
-    `demo-call-shares`, `demo-call-focus`, `demo-call-no-sidebar`, `demo-call-layout-menu`, `demo-call-video-chat`,
+    `demo-call-shares`, `demo-call-phones`, `demo-call-phones-focus`, `demo-call-focus`, `demo-call-no-sidebar`, `demo-call-layout-menu`, `demo-call-video-chat`,
     `demo-call-ringing`, `demo-call-chat`.
 
 - **Phones** show calls with the same commands and events and film through a platform camera,
   and lay them out with the same planner, call layouts and speaker focus, ported to
-  TypeScript. The phone's chat shows the call's room under a compact stage, one surface at a
+  TypeScript (the port still lays equal 16:9 cells, not tile shapes). The phone's chat shows the call's room under a compact stage, one surface at a
   time, rather than beside the stage. How their views, layouts and native media work is in
   [0010](0010-mobile.md).
 
