@@ -70,7 +70,9 @@ fn scan(chars: &[(char, Range<usize>)]) -> Vec<Hashtag> {
             continue;
         }
         let rest = &chars[at + 1..];
-        if !rest.first().is_some_and(|(c, _)| c.is_alphabetic()) {
+        // A letter, not a mark Rust counts as alphabetic (a lone Hebrew vowel point).
+        if !rest.first().is_some_and(|(c, _)| c.is_alphabetic() && !unicode_normalization::char::is_combining_mark(*c))
+        {
             continue;
         }
         // A room's address (`#team.ops:example.org`): the word runs on to a `:` and a server.
@@ -122,6 +124,11 @@ mod tests {
     #[test]
     fn an_accent_written_apart_should_stay_in_its_tag() {
         assert_eq!(tags("#cafe\u{301}-team now"), ["#cafe\u{301}-team"]);
+    }
+
+    #[test]
+    fn a_lone_mark_after_a_hash_should_be_no_tag() {
+        assert!(!is_tag("\u{5b0}"));
     }
 
     #[test]
