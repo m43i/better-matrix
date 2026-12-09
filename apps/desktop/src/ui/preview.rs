@@ -184,7 +184,7 @@ fn bar(preview: &Preview) -> El {
     // A held-back file can't be downloaded until shown.
     if !matches!(preview.content, PreviewContent::Held) {
         bar = bar.child(
-            action(&icons::DOWNLOAD, t!("preview.download"), "preview-download").on_press_tx(State::download_preview),
+            action(&icons::DOWNLOAD, t!("preview.download"), "preview-download").on_press(State::download_preview),
         );
     }
     bar.child(action(&icons::CLOSE, t!("preview.close"), "preview-close").on_press(State::close_preview))

@@ -1437,7 +1437,7 @@ fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Pa
         let reply = message.clone();
         bar = bar.child(
             button(&icons::REPLY, t!("actions.reply"), "reply")
-                .on_press_tx(move |s: &mut State, tx| s.start_reply(target, &reply, tx)),
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.start_reply(target, &reply, tx)),
         );
     }
     if thread {
@@ -1465,7 +1465,7 @@ fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Pa
         let edited = message.clone();
         bar = bar.child(
             button(&icons::PENCIL, t!("actions.edit"), "edit")
-                .on_press_tx(move |s: &mut State, tx| s.start_edit(target, &edited, tx)),
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.start_edit(target, &edited, tx)),
         );
     }
     if buttons > 1 {
@@ -1964,7 +1964,7 @@ fn link_card(
         .child(el().w(3.0).h_full().min_h(THUMB.min(40.0)).radius(1.5).fill(p.accent))
         .child(words)
         .children(beside);
-    entry.on_press_tx(move |s: &mut State, tx| s.open_link(&opened, tx))
+    entry.on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_link(&opened, tx))
 }
 
 /// An image or a video's poster, scaled to fit [`PREVIEW_BOX`] and the message's width by the
@@ -2025,7 +2025,7 @@ fn image_preview(event_id: &str, attachment: &Attachment, cx: &Context<'_>, held
         .role("img")
         .label(attachment.name.clone())
         .cursor(rune::Cursor::Pointer)
-        .on_press_tx(move |s: &mut State, tx| s.open_attachment(&key, &id, &opened, tx));
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx));
     let video = attachment.kind == AttachmentKind::Video;
     let frame = match image {
         Some(image) => frame.pixels_fit(image.pixels(), SurfaceFit::Fit).center(),
@@ -2133,7 +2133,7 @@ fn attachment_card(event_id: &str, attachment: &Attachment, cx: &Context<'_>, he
     if !held {
         return card
             .cursor(rune::Cursor::Pointer)
-            .on_press_tx(move |s: &mut State, tx| s.open_attachment(&key, &id, &opened, tx));
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx));
     }
     let account = cx.account.clone();
     card.child(el().grow(1.0)).child(
@@ -2240,7 +2240,8 @@ fn audio_card(message: &Message, attachment: &Attachment, cx: &Context<'_>, p: &
     let card = audio_player(event_id, attachment, &clips, cx.content_width, p);
     // A voice card keeps to its message's side: the right for the user's own bubbles.
     let card = if cx.on_right(message) { card.self_end() } else { card };
-    card.cursor(rune::Cursor::Pointer).on_press_tx(move |s: &mut State, tx| s.open_attachment(&key, &id, &opened, tx))
+    card.cursor(rune::Cursor::Pointer)
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx))
 }
 
 /// What an audio card needs to know of the clips playing and played.

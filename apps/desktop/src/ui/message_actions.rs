@@ -66,8 +66,8 @@ pub fn menu(
                 s.popover = Some(Popover::Emoji(EmojiFor::Reaction { key: react_key.clone(), event_id: id.clone() }));
             }));
         let reply = message.clone();
-        panel = panel.child(action(&icons::REPLY, t!("actions.reply"), "message-reply").on_press_tx(
-            move |s: &mut State, tx| {
+        panel = panel.child(action(&icons::REPLY, t!("actions.reply"), "message-reply").on_press(
+            move |s: &mut State, tx: &mut rune::Tx| {
                 s.popover = None;
                 s.start_reply(target, &reply, tx);
             },
@@ -95,14 +95,14 @@ pub fn menu(
             let edited = message.clone();
             panel = panel.child(
                 action(&icons::PENCIL, t!("actions.edit"), "message-edit")
-                    .on_press_tx(move |s: &mut State, tx| s.start_edit(target, &edited, tx)),
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| s.start_edit(target, &edited, tx)),
             );
         }
     }
     panel = panel.child(divider(p));
     let link = matrix_core::permalinks::message_link(&key.room_id, event_id, account.summary.id.as_str());
-    panel = panel.child(action(&icons::LINK, t!("actions.copy_link"), "message-copy-link").on_press_tx(
-        move |s: &mut State, tx| {
+    panel = panel.child(action(&icons::LINK, t!("actions.copy_link"), "message-copy-link").on_press(
+        move |s: &mut State, tx: &mut rune::Tx| {
             tx.copy(link.clone());
             s.popover = None;
         },
@@ -142,8 +142,8 @@ pub fn menu(
     };
     if let Some(body) = body {
         let copied = body.clone();
-        panel = panel.child(action(&icons::COPY, t!("actions.copy_text"), "message-copy").on_press_tx(
-            move |s: &mut State, tx| {
+        panel = panel.child(action(&icons::COPY, t!("actions.copy_text"), "message-copy").on_press(
+            move |s: &mut State, tx: &mut rune::Tx| {
                 tx.copy(copied.clone());
                 s.popover = None;
             },
@@ -235,7 +235,7 @@ pub fn dialog(s: &State, p: &Palette) -> Option<El> {
                     cancel,
                     button(t!("actions.translate"), ButtonKind::Primary, true, p)
                         .key("message-translate-confirm")
-                        .on_press_tx(move |s: &mut State, tx| {
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                             s.open_link(&url, tx);
                             s.modal = None;
                         }),

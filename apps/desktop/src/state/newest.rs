@@ -87,11 +87,18 @@ impl NewestJump {
 
     /// Counts down the wait after a room switch, a frame at a time, asking `tx` for the next
     /// frame meanwhile. True when the button changed.
+    ///
+    /// A room opens at its newest message: the shared viewport is sent to its bottom as the wait
+    /// starts. Rune pins a `stick_bottom` viewport only while it overflows, so one that showed a
+    /// short room wouldn't follow a longer room's rows down by itself.
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
         let clock = tx.clock();
         let left = match self.hold {
             Hold::None => return false,
-            Hold::Pending => SETTLE_FRAMES,
+            Hold::Pending => {
+                tx.scroll_to_bottom_instant(ROOM_TIMELINE);
+                SETTLE_FRAMES
+            }
             Hold::Frames { left, seen } if clock > seen => left.saturating_sub(1),
             Hold::Frames { left, .. } => left,
         };

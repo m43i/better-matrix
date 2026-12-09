@@ -157,7 +157,7 @@ fn newest_button(s: &State, p: &Palette) -> Option<El> {
         .child(icon(&icons::ARROW_DOWN, 16.0).color(p.on_accent))
         .child(text(label).font(font::BODY_STRONG).color(p.on_accent))
         .child(hide)
-        .on_press_tx(|s: &mut State, tx| s.jump_to_newest(tx));
+        .on_press(|s: &mut State, tx: &mut rune::Tx| s.jump_to_newest(tx));
     Some(row().pin(Some(0.0), Some(12.0), Some(0.0), None).center().child(pill))
 }
 

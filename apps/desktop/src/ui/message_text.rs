@@ -146,7 +146,11 @@ fn build(key: &str, rich: &RichText, look: Look<'_>, color: Color, selection: Se
                     .child(content.copy_prefix(format!("{marker} ")))
             }
             Block::Quote => row().w_full().pl(12.0).border_sides([0.0, 0.0, 0.0, 3.0], p.divider).child(content),
-            Block::Paragraph | Block::Code => {
+            Block::Rule => {
+                numbers.fill(0);
+                row().w_full().py(6.0).child(row().w_full().h(1.0).fill(p.divider))
+            }
+            Block::Paragraph | Block::Heading(_) | Block::Code => {
                 numbers.fill(0);
                 content
             }
@@ -183,7 +187,7 @@ fn code_card(key: &str, language: Option<&str>, code: String, lines: El, opens: 
 fn code_header(key: &str, language: Option<&str>, code: String, p: &Palette) -> El {
     let copy = super::components::icon_button(&super::icons::COPY, t!("actions.copy_code"), false, p.text_muted, p)
         .key(format!("{key}-copy"))
-        .on_press_tx(move |_: &mut State, tx| tx.copy(code.clone()));
+        .on_press(move |_: &mut State, tx: &mut rune::Tx| tx.copy(code.clone()));
     let language = language.filter(|language| !language.is_empty()).unwrap_or(t!("message.code"));
     row()
         .key(format!("{key}-header"))
@@ -527,7 +531,7 @@ fn code_colors(rich: &RichText, placed: &[PlacedCode<'_>], p: &Palette) -> HashM
         let Some(language) = block.language else { continue };
         let (start, end) = (lines[block.first].range.start, lines[block.last].range.end);
         let Some(code) = rich.edit.text.get(start..end) else { continue };
-        let found = rune_kit::syntax::highlight(Some(language), code);
+        let found = rune_kit::syntax::Highlighter::builtin().highlight(Some(language), code);
         let mut next = 0;
         for line in &lines[block.first..=block.last] {
             let (from, to) = (line.range.start - start, line.range.end - start);

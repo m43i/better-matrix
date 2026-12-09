@@ -646,7 +646,7 @@ pub enum ButtonKind {
     Link,
 }
 
-/// A labelled button; the caller adds `key` and `on_press`/`on_press_tx`.
+/// A labelled button; the caller adds `key` and `on_press`/`on_press`.
 pub fn button(label: &str, kind: ButtonKind, enabled: bool, p: &Palette) -> El {
     let (fill, color, border) = match kind {
         ButtonKind::Primary => (p.accent, p.on_accent, Color::TRANSPARENT),

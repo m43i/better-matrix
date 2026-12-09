@@ -360,7 +360,7 @@ fn giphy_key(s: &State, p: &Palette) -> El {
         return col().w_full().gap(8.0).child(super::stickers::gif_key_field(s, "settings-giphy-key", p)).child(
             button(t!("picker.get_key"), ButtonKind::Link, true, p)
                 .key("settings-giphy-get")
-                .on_press_tx(|s: &mut State, tx| s.open_giphy_keys(tx)),
+                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_giphy_keys(tx)),
         );
     }
     row()
@@ -862,7 +862,7 @@ fn profile(s: &State, p: &Palette) -> El {
                             p,
                         )
                         .key("avatar-upload")
-                        .on_press_tx(State::pick_avatar),
+                        .on_press(State::pick_avatar),
                     )
                     .children(has_picture.then(|| {
                         button(t!("profile.remove_picture"), ButtonKind::Secondary, !form.saving_avatar, p)
@@ -1138,12 +1138,12 @@ fn account(s: &State, p: &Palette) -> El {
         .child(
             button(t!("keys.export_button"), ButtonKind::Secondary, true, p)
                 .key("keys-export")
-                .on_press_tx(State::export_room_keys),
+                .on_press(State::export_room_keys),
         )
         .child(
             button(t!("keys.import_button"), ButtonKind::Secondary, true, p)
                 .key("keys-import")
-                .on_press_tx(State::import_room_keys),
+                .on_press(State::import_room_keys),
         );
     let (password_hint, password_label) = if oauth {
         (t!("password.hint_oauth"), t!("password.change_on_page"))

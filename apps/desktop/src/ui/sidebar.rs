@@ -75,7 +75,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
                 .role("button")
                 .cursor(rune::Cursor::Pointer)
                 .label(t!("overview.show"))
-                .on_press_tx(crate::state::navigate(State::show_overview))
+                .on_press(crate::state::navigate(State::show_overview))
                 .child(text(title).font(font::WORKSPACE).color(p.sidebar_text).truncate()),
         )
         .child(filter_button)
@@ -307,7 +307,7 @@ fn drafts_row(s: &State, account: &AccountData, p: &Palette) -> Option<El> {
     Some(
         nav_row(leading, t!("drafts.title"), emphasis, shown, p)
             .key(DRAFTS_ROW)
-            .on_press_tx(crate::state::navigate(State::open_drafts)),
+            .on_press(crate::state::navigate(State::open_drafts)),
     )
 }
 
@@ -404,7 +404,7 @@ fn build_room_row(
     let row = tagged_nav_row(leading, name, tag, emphasis, status, p)
         .key(format!("room-{}", room.room_id))
         .opacity(if dragged { 0.35 } else { 1.0 })
-        .on_press_tx(crate::state::navigate(move |s| s.select_room(&open)))
+        .on_press(crate::state::navigate(move |s| s.select_room(&open)))
         .on_secondary_press(move |s: &mut State, _, _| s.toggle_room_menu(&menu));
     // The note to self keeps its place above the sections: it is not dragged into one.
     if room.note_to_self {

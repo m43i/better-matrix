@@ -44,8 +44,8 @@ fn shown(source: &EventSource, p: &Palette) -> El {
 
 fn copy_button(source: &EventSource, p: &Palette) -> El {
     let json = source.json.clone();
-    button(t!("source.copy"), ButtonKind::Secondary, true, p).key("source-copy").on_press_tx(
-        move |s: &mut State, tx| {
+    button(t!("source.copy"), ButtonKind::Secondary, true, p).key("source-copy").on_press(
+        move |s: &mut State, tx: &mut rune::Tx| {
             tx.copy(json.clone());
             s.notice = Some(crate::state::Notice::done(t!("source.copied").to_owned()));
         },

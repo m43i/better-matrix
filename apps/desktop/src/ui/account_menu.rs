@@ -51,7 +51,7 @@ pub fn account_menu(s: &State, window: [f32; 2], p: &Palette) -> El {
             p,
         );
         panel = panel
-            .child(row.key(format!("switch-{id}")).on_press_tx(crate::state::navigate(move |s| s.switch_account(&id))));
+            .child(row.key(format!("switch-{id}")).on_press(crate::state::navigate(move |s| s.switch_account(&id))));
     }
     // Accounts signed out softly: their data waits here; pressing one signs in again.
     for id in &s.suspended {
@@ -62,14 +62,14 @@ pub fn account_menu(s: &State, window: [f32; 2], p: &Palette) -> El {
         panel = panel.child(
             menu_row(menu_icon(&icons::USER, p), id.as_str(), Some(t!("accounts.signed_out")), Some(remove), p)
                 .key(format!("resume-{id}"))
-                .on_press_tx(crate::state::navigate(move |s| s.sign_in_as(&resume))),
+                .on_press(crate::state::navigate(move |s| s.sign_in_as(&resume))),
         );
     }
     panel = panel
         .child(
             menu_row(menu_icon(&icons::PLUS, p), t!("accounts.add"), None, None, p)
                 .key("menu-add-account")
-                .on_press_tx(crate::state::navigate(State::start_adding_account)),
+                .on_press(crate::state::navigate(State::start_adding_account)),
         )
         .child(divider(p))
         .children(s.active_account().map(|_| {

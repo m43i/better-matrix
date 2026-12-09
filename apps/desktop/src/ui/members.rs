@@ -444,9 +444,8 @@ fn person_actions(account: &AccountData, user_id: &str, me: bool, p: &Palette) -
             (true, &icons::VIDEO, t!("call.start_video"), "person-video"),
         ] {
             let id = id.clone();
-            actions = actions.child(
-                square(glyph, label, key).on_press_tx(crate::state::navigate(move |s| s.call_person(&id, video))),
-            );
+            actions = actions
+                .child(square(glyph, label, key).on_press(crate::state::navigate(move |s| s.call_person(&id, video))));
         }
     }
     actions.child(
@@ -549,7 +548,7 @@ pub fn menu(
             panel = panel.child(
                 menu_action(glyph, label, Tone::Normal, p)
                     .key(key)
-                    .on_press_tx(crate::state::navigate(move |s| s.call_person(&id, video))),
+                    .on_press(crate::state::navigate(move |s| s.call_person(&id, video))),
             );
         }
     }
@@ -566,12 +565,12 @@ pub fn menu(
             .child(
                 menu_action(&icons::LINK, t!("share.copy_profile_link"), Tone::Normal, p)
                     .key("member-menu-copy-link")
-                    .on_press_tx(move |s: &mut State, tx| s.copy_shared(&by_link, ShareCopy::Link, tx)),
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&by_link, ShareCopy::Link, tx)),
             )
             .child(
                 menu_action(&icons::COPY, t!("share.copy_id"), Tone::Normal, p)
                     .key("member-menu-copy-id")
-                    .on_press_tx(move |s: &mut State, tx| s.copy_shared(&by_id, ShareCopy::Address, tx)),
+                    .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&by_id, ShareCopy::Address, tx)),
             )
             .child(
                 menu_action(&icons::QR, t!("share.show_code"), Tone::Normal, p)

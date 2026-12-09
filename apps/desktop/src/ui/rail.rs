@@ -257,7 +257,7 @@ fn scope_slot(
                 }
             }
         })
-        .on_press_tx(crate::state::navigate(move |s| s.select_scope(scope.clone())))
+        .on_press(crate::state::navigate(move |s| s.select_scope(scope.clone())))
 }
 
 /// A space's menu on the rail: rename it (when the user may), or leave it.
@@ -320,14 +320,14 @@ pub fn update_panel(s: &State, p: &Palette) -> Option<El> {
             ),
             button(t!("update.copy"), ButtonKind::Primary, true, p)
                 .key("update-copy")
-                .on_press_tx(State::copy_update_command),
+                .on_press(State::copy_update_command),
         ),
         Upgrade::Page(_) => (
             t!("update.download"),
             None,
             button(t!("update.open_page"), ButtonKind::Primary, true, p)
                 .key("update-page")
-                .on_press_tx(State::open_update_page),
+                .on_press(State::open_update_page),
         ),
     };
     let panel = popover_panel(p)

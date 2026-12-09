@@ -90,7 +90,7 @@ fn sticker_tile(s: &State, target: ComposerTarget, key: String, image: &PackImag
         .help(image.body.clone())
         .cursor(rune::Cursor::Pointer)
         .child(picture)
-        .on_press_tx(move |s: &mut State, tx| s.send_sticker(target, sent.clone(), tx))
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.send_sticker(target, sent.clone(), tx))
 }
 
 fn stickers(s: &State, target: ComposerTarget, p: &Palette) -> El {
@@ -244,7 +244,7 @@ fn gif_tile(s: &State, target: ComposerTarget, gif: &FoundGif, p: &Palette) -> E
     let (sent, hovered) = (gif.clone(), gif.preview.clone());
     frame
         .on_hover_change(move |s: &mut State, inside, _| s.hover_gif(&hovered, inside))
-        .on_press_tx(move |s: &mut State, tx| s.send_gif(target, sent.clone(), tx))
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.send_gif(target, sent.clone(), tx))
 }
 
 /// A field for a GIPHY API key, empty (a key kept is never shown), with Save, and Cancel while
@@ -283,7 +283,7 @@ pub fn gif_key_form(s: &State, key: &str, p: &Palette) -> El {
         .child(
             button(t!("picker.get_key"), ButtonKind::Link, true, p)
                 .key(format!("{key}-get"))
-                .on_press_tx(|s: &mut State, tx| s.open_giphy_keys(tx)),
+                .on_press(|s: &mut State, tx: &mut rune::Tx| s.open_giphy_keys(tx)),
         )
         .child(gif_key_field(s, key, p))
 }

@@ -46,7 +46,7 @@ pub fn address_chip(key: &str, shared: &Shared, address: &str, locked: bool, p: 
                 .wrap_anywhere(),
         )
         .child(icon(&icons::COPY, 13.0).color(p.text_muted))
-        .on_press_tx(move |s: &mut State, tx| s.copy_shared(&copied, ShareCopy::Address, tx))
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&copied, ShareCopy::Address, tx))
 }
 
 /// The share menu below the element keyed `anchor`.
@@ -62,12 +62,12 @@ pub fn menu(shared: &Shared, anchor: &str, p: &Palette) -> El {
         .child(
             menu_action(&icons::LINK, link, Tone::Normal, p)
                 .key("share-copy-link")
-                .on_press_tx(move |s: &mut State, tx| s.copy_shared(&by_link, ShareCopy::Link, tx)),
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&by_link, ShareCopy::Link, tx)),
         )
         .child(
             menu_action(&icons::COPY, address, Tone::Normal, p)
                 .key("share-copy-address")
-                .on_press_tx(move |s: &mut State, tx| s.copy_shared(&by_address, ShareCopy::Address, tx)),
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&by_address, ShareCopy::Address, tx)),
         )
         .child(
             menu_action(&icons::QR, t!("share.show_code"), Tone::Normal, p)
@@ -96,6 +96,6 @@ pub fn code_dialog(shared: &Shared, address: &str, code: &matrix_core::QrImage, 
     let copied = shared.clone();
     let copy = button(t!("share.copy_link"), ButtonKind::Secondary, true, p)
         .key("share-code-copy")
-        .on_press_tx(move |s: &mut State, tx| s.copy_shared(&copied, ShareCopy::Link, tx));
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&copied, ShareCopy::Link, tx));
     closable_dialog("share-code", t!("share.code_title"), content, vec![copy], p).w(380.0)
 }

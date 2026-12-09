@@ -157,10 +157,10 @@ fn share_actions(room: &RoomSummary, p: &Palette) -> Vec<El> {
     vec![
         menu_action(&icons::LINK, link, Tone::Normal, p)
             .key("room-menu-copy-link")
-            .on_press_tx(move |s: &mut State, tx| s.copy_shared(&copied, ShareCopy::Link, tx)),
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&copied, ShareCopy::Link, tx)),
         menu_action(&icons::COPY, address, Tone::Normal, p)
             .key("room-menu-copy-address")
-            .on_press_tx(move |s: &mut State, tx| s.copy_shared(&shared, ShareCopy::Address, tx)),
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.copy_shared(&shared, ShareCopy::Address, tx)),
         divider(p),
     ]
 }

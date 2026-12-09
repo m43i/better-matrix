@@ -236,7 +236,7 @@ fn group_tabs(p: &Palette) -> El {
                 .help(group_title(section.group))
                 .child(text(section.tab).font(rune::TextStyle::new(16.0, 400.0)))
                 // At the grid's top, so the group's emoji show below its title.
-                .on_press_tx(move |_: &mut State, tx| tx.scroll_key_to(section.key(), 0.0)),
+                .on_press(move |_: &mut State, tx: &mut rune::Tx| tx.scroll_key_to(section.key(), 0.0)),
         )
     })
 }
