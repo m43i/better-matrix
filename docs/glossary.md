@@ -66,6 +66,14 @@ the user **added to Home**, each tagged with its space's name.
 : Copying the link to a person or room (a matrix.to link), copying their address (Matrix ID, or
 the room's main alias, else its ID), or showing the link as a QR code (`Shared`, `Popover::Share`).
 
+**Share sheet**
+: The system's own sharing panel (macOS), offered as Share… in the message menu: a message's
+words or its file go to another app (`State::share_message`). Not the share menu.
+
+**Shortcut**
+: A window-wide command bound to keys (`Shortcut`: Ctrl+K search, Ctrl+F search in the chat),
+one table read by Rune's keymap and by hints showing the keys. See [ADR 0005](adr/0005-navigation-and-settings.md).
+
 **Space**
 : A Matrix room that groups other rooms and subspaces. Its scope lists its rooms (subspaces
 included) and the direct chats with its members.
@@ -591,6 +599,10 @@ interface size and themes.
 : The colours one mode paints with: a preset (Default, Claude, T3 Chat, Vercel), Omarchy's on
 Omarchy, or one the user made in the theme editor (`ThemeId`, `CustomTheme`). Light and dark mode
 each choose their own. Desktop only. See [ADR 0005](adr/0005-navigation-and-settings.md).
+
+**System look**
+: What the system asks of the app's look, read from the window each frame (`SystemLook`): its
+accent colour, which the Default theme takes, more contrast, and its text size.
 
 **Theme editor**
 : The dialog for making or changing a theme (`Modal::Theme`, `ThemeEditor`): name, base theme,

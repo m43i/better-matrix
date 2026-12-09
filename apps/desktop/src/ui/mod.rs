@@ -57,16 +57,32 @@ mod tests;
 use crate::i18n::t;
 use rune::{Color, Cx, El, col, el, row, text};
 
-use crate::state::{EmojiFor, Modal, Pane, Popover, Screen, SidePanel, State, WidgetPrompt};
+use crate::state::{EmojiFor, Modal, Pane, Popover, Screen, Shortcut, SidePanel, State, SystemLook, WidgetPrompt};
 use theme::{Palette, font};
 
 const UNVERIFIED_BAR: &str = "unverified-bar";
 
+/// What the system asks of the app's look, as the window reports it.
+fn system_look(cx: &Cx<State>) -> SystemLook {
+    // Where the system has no accent of its own, Rune reports macOS's default blue: the
+    // Default theme keeps its own then.
+    let fallback = rune::SystemAccent::DEFAULT.accent(cx.system_dark());
+    let accent = cx.accent();
+    let own = [accent.r - fallback.r, accent.g - fallback.g, accent.b - fallback.b].iter().any(|d| d.abs() > 0.01);
+    SystemLook {
+        accent: own.then_some(accent),
+        more_contrast: cx.system_increased_contrast(),
+        text_scale: cx.system_text_scale(),
+    }
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    cx.zoom(s.settings.zoom.factor());
+    let look = system_look(cx);
+    // The interface size the user picked, on top of the system's text size.
+    cx.zoom(s.settings.zoom.factor() * look.text_scale);
     // What the state's own animations (the backdrop) read when they step.
     s.reduced_motion.set(cx.is_reduced_motion());
-    let p = Palette::new(&s.theme_colors(cx.system_dark()));
+    let p = Palette::new(&s.theme_colors(cx.system_dark(), &look));
     let account = s.active_account();
     let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
     let right = account.and_then(|account| {
@@ -110,6 +126,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let banner_height = if unverified { cx.layout_size(UNVERIFIED_BAR).map_or(0.0, |size| size[1]) } else { 0.0 };
     let mut root = el().key("root").w_full().h_full().child(base.child(body.child(content)));
+    // The keymap's shortcuts, wherever focus is: bubbled up from it to here.
+    for shortcut in Shortcut::ALL {
+        root = root.on_action_id(shortcut.id(), move |s: &mut State, _| s.shortcut(shortcut));
+    }
     let panels = match (&s.popover, account) {
         (Some(Popover::AccountSwitcher), _) => {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
@@ -202,7 +222,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         Some(Modal::Settings(section)) => {
             // The window's size, from the root's last layout; a guess until the first one.
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
-            Some(settings::settings(s, *section, window, &p))
+            Some(settings::settings(s, *section, window, &look, &p))
         }
         Some(Modal::Theme(editor)) => Some(themes::editor(s, editor, &p)),
         Some(Modal::Confirm(action)) => Some(confirm::confirm(action, &p)),
@@ -289,6 +309,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 s,
                 crate::state::SettingsSection::Appearance,
                 window,
+                &look,
                 &p,
             ))
         });

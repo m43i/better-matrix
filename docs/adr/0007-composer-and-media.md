@@ -302,7 +302,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   the account may change it and whether the user uses it everywhere. The emoji picker
   leads with the room's custom emoji. The composer's sticker button opens the sticker and GIF
   picker: its Stickers tab filters by short code or description as one types, leads with the
-  16 stickers sent last on this device (`RecentStickers`, saved in the prefs), then each pack's;
+  16 stickers sent last on this device (`RecentStickers`, saved in the prefs), then each pack's.
+  Its sticker and GIF grids take Rune's `directional_focus`: from a tile reached with Tab, the
+  arrows move to the nearest tile that way as laid out, across packs and the GIFs' uneven rows;
   a press sends `Outgoing::Sticker` (`m.sticker`), as a reply and into a thread like any message
   (the SDK relates only room messages itself, so the engine writes the relation for stickers
   and polls).

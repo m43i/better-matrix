@@ -107,6 +107,17 @@ pub fn menu(
             s.popover = None;
         },
     ));
+    // macOS's share sheet takes the message's words or file, as it shows them: not a file held
+    // back (ADR 0011).
+    let held = matches!(&message.content, MessageContent::Attachment(file)
+        if account.hides_listed_media(&key.room_id, event_id, file, &s.revealed_media));
+    if crate::state::SHARE_SHEET && crate::state::shareable(&message.content) && !held {
+        let (key, id) = (key.clone(), event_id.to_owned());
+        panel = panel.child(
+            action(&icons::SHARE, t!("actions.share"), "message-share")
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| s.share_message(&key, &id, tx)),
+        );
+    }
     if let Some(room) = account.room(&key.room_id)
         && room.can_pin
         && readable

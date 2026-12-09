@@ -52,8 +52,10 @@ mod scheduled;
 mod search;
 mod sections;
 mod share;
-pub use share::{ShareCopy, Shared};
+pub use share::{SHARE_SHEET, ShareCopy, ShareSheet, Shared, shareable};
 mod settings;
+pub mod shortcuts;
+pub use shortcuts::Shortcut;
 mod sign_in;
 mod slash;
 mod status_message;
@@ -134,7 +136,7 @@ pub use suggest::{Suggestion, Trigger};
 #[cfg(test)]
 pub use themes::default_colors;
 pub use themes::{
-    Colors, CustomTheme, EditMode, Preset, Role, SavedTheme, ThemeEditor, ThemeField, ThemeId, colors_of,
+    Colors, CustomTheme, EditMode, Preset, Role, SavedTheme, SystemLook, ThemeEditor, ThemeField, ThemeId, colors_of,
     omarchy_colors,
 };
 pub use typst::{TypstForm, TypstPreview};
@@ -936,6 +938,8 @@ enum Purpose {
     CopyImage,
     /// Saving an attachment in scratch before opening it with the default application.
     OpenFile(PathBuf),
+    /// Saving an attachment in scratch before handing it to the system's share sheet.
+    ShareFile(ShareSheet),
     /// Reading a room's members.
     Members {
         account: AccountId,
@@ -1128,6 +1132,8 @@ pub struct State {
     /// file is played again as it is, so one played again never writes its file over while it
     /// is read.
     scratch_files: HashMap<MediaRef, ScratchFile>,
+    /// A message's file saved for the share sheet, which the next `poll` shows.
+    share_sheet: Option<ShareSheet>,
     /// The [`AudioClip::id`] of the clip picked last.
     last_audio_id: u64,
     /// The [`Preview::visit`] of the item shown last.
@@ -1326,6 +1332,7 @@ impl State {
             audio: None,
             decoded_audio: Vec::new(),
             scratch_files: HashMap::new(),
+            share_sheet: None,
             last_audio_id: 0,
             preview_visits: 0,
             visits: shell.visits(),
@@ -1498,20 +1505,38 @@ impl State {
         }
     }
 
-    /// The colours the app paints with: the theme chosen for the mode showing.
-    pub fn theme_colors(&self, system_dark: bool) -> Colors {
-        self.mode_colors(self.dark(system_dark))
+    /// The colours the app paints with: the theme chosen for the mode showing, in the system's
+    /// look.
+    pub fn theme_colors(&self, system_dark: bool, look: &SystemLook) -> Colors {
+        self.mode_colors(self.dark(system_dark), look)
     }
 
-    /// The colours of the theme chosen for light or dark mode.
-    pub fn mode_colors(&self, dark: bool) -> Colors {
+    /// The colours of the theme chosen for light or dark mode, in the system's look.
+    pub fn mode_colors(&self, dark: bool, look: &SystemLook) -> Colors {
         let id = if dark { self.settings.dark_theme } else { self.settings.light_theme };
-        self.colors_of(id, dark)
+        self.look_of(id, dark, look)
     }
 
     /// The colours `id` paints with in light or dark mode.
     pub fn colors_of(&self, id: ThemeId, dark: bool) -> Colors {
         colors_of(id, dark, self.omarchy.as_ref(), &self.settings.themes)
+    }
+
+    /// The colours `id` paints with in light or dark mode in the system's look: the Default
+    /// theme in the system's accent while the user lets it follow one, and any theme with more
+    /// contrast when the system asks for it.
+    pub fn look_of(&self, id: ThemeId, dark: bool, look: &SystemLook) -> Colors {
+        let mut colors = self.colors_of(id, dark);
+        if let (ThemeId::Preset(Preset::Default), Some(accent), true) = (id, look.accent, self.settings.system_accent) {
+            colors = colors.with_accent(accent);
+        }
+        if look.more_contrast { colors.with_more_contrast() } else { colors }
+    }
+
+    /// Lets the Default theme follow the system's accent colour, or keeps its own.
+    pub fn set_system_accent(&mut self, on: bool) {
+        self.settings.system_accent = on;
+        self.shell.save_settings(self.settings.clone());
     }
 
     // ----- engine --------------------------------------------------------------------------
@@ -2386,6 +2411,8 @@ impl State {
                     self.pack_edited(request, account, added, None);
                 }
                 Purpose::OpenFile(path) => self.shell.open_file(path.clone()),
+                // The sheet shows from the next frame's `poll`, which has the `Tx` it needs.
+                Purpose::ShareFile(sheet) => self.share_sheet = Some(sheet.clone()),
                 Purpose::Layout(account) => self.save_layout_again(account.clone()),
                 // Something saved while this list was on its way is listed now.
                 Purpose::Saved(account) => self.saved_changed(&account.clone()),
@@ -2569,6 +2596,7 @@ impl State {
             Purpose::Save => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
             Purpose::CopyImage => self.notice = Some(Notice::problem(tf!("notice.copy_image", error = error))),
             Purpose::OpenFile(_) => self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error))),
+            Purpose::ShareFile(_) => self.notice = Some(Notice::problem(tf!("notice.share", error = error))),
             Purpose::RecoveryKey | Purpose::Security => self.notice = Some(Notice::problem(error)),
             Purpose::Verification => self.verification_failed(request, error),
             Purpose::Identity => {}
@@ -2902,6 +2930,7 @@ impl State {
             tx.scroll_into_view_in("preview-strip", format!("preview-thumb-{}", preview.index));
         }
         changed |= self.call.as_mut().is_some_and(Call::measure_videos);
+        self.show_share_sheet(tx);
         self.retry_due(now, tx);
         self.search_people(now);
         self.search_gifs(now);
