@@ -89,6 +89,11 @@ fn sticker_tile(s: &State, target: ComposerTarget, key: String, image: &PackImag
         .label(image.body.clone())
         .help(image.body.clone())
         .cursor(rune::Cursor::Pointer)
+        // Reached with Tab, moved between with the arrows (the grid's `directional_focus`),
+        // sent with Enter or Space.
+        .focusable(true)
+        .press_on_return()
+        .focus_ring(2.0, 0.0, p.accent)
         .child(picture)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.send_sticker(target, sent.clone(), tx))
 }
@@ -132,7 +137,14 @@ fn stickers(s: &State, target: ComposerTarget, p: &Palette) -> El {
         grid = grid.child(section(&pack_name(pack), p)).child(set);
     }
     col().w_full().child(el().w_full().px(8.0).pb(6.0).child(search)).child(
-        col().key("sticker-grid").w_full().max_h(CONTENT_HEIGHT).scroll(ScrollSpec { stick_bottom: false }).child(grid),
+        // The arrows move between stickers as they lie, rows and all.
+        col()
+            .key("sticker-grid")
+            .w_full()
+            .max_h(CONTENT_HEIGHT)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .directional_focus()
+            .child(grid),
     )
 }
 
@@ -194,7 +206,14 @@ fn gifs(s: &State, target: ComposerTarget, p: &Palette) -> El {
         .w_full()
         .child(el().w_full().px(8.0).pb(6.0).child(field))
         .child(
-            col().key("gif-grid").w_full().h(CONTENT_HEIGHT).scroll(ScrollSpec { stick_bottom: false }).child(content),
+            // The arrows move between GIFs as they lie, across rows of uneven height too.
+            col()
+                .key("gif-grid")
+                .w_full()
+                .h(CONTENT_HEIGHT)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .directional_focus()
+                .child(content),
         )
         .child(giphy_credit(s, p))
 }
@@ -236,6 +255,10 @@ fn gif_tile(s: &State, target: ComposerTarget, gif: &FoundGif, p: &Palette) -> E
         .label(gif.title.clone())
         .help(gif.title.clone())
         .cursor(rune::Cursor::Pointer)
+        .focusable(true)
+        .press_on_return()
+        // Inside the tile: its rounded clip would hide a ring around it.
+        .focus_ring(2.0, -2.0, p.accent)
         .instant_changes();
     let frame = match s.picker.players.player(&gif.preview) {
         Some(player) => frame.pixels_fit(player.pixels(), rune::SurfaceFit::Fill),
@@ -287,3 +310,6 @@ pub fn gif_key_form(s: &State, key: &str, p: &Palette) -> El {
         )
         .child(gif_key_field(s, key, p))
 }
+
+#[cfg(test)]
+mod tests;

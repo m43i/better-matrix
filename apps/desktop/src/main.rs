@@ -97,6 +97,11 @@ fn spec() -> AppSpec<State> {
                 s.popover = Some(Popover::Stickers(state::ComposerTarget::Room));
             }),
             ("demo-gifs", demo::gif_picker),
+            // A GIF reached from the keyboard, its ring showing: the arrows move from it.
+            ("demo-gifs-focus", |s| {
+                demo::gif_picker(s);
+                rune::scene_focus("gif-demo2", true);
+            }),
             ("demo-gif-key", demo::gif_key),
             ("demo-packs", |s| demo::pack_manager(s, false)),
             ("demo-pack-image", |s| demo::pack_manager(s, true)),
