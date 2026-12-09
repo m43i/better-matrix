@@ -573,6 +573,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     chips.
   - Pastes reach the field through `on_input_paste`. A pasted image joins the draft as
     `image.png`, `image-2.png` and so on; pasted files are attached; text pastes as text.
+  - Text dragged in from another app and dropped on the composer (`El::on_drop_text`) goes
+    where it was dropped, the field's byte under the drop point (`Tx::text_offset_at`), else at
+    the caret, as a paste of that text would (`State::drop_text_into_composer`), and the field
+    takes focus. The composer takes dropped files too, attaching them as the conversation
+    around it does, so a drag carrying both files and text (a file manager's) still attaches.
 - **Voice and audio:**
   - Sound the app plays and records itself goes through `platform::sound`, on every desktop:
     cpal for the device (its PulseAudio host on Linux, which PipeWire serves, so device names

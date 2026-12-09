@@ -6268,6 +6268,31 @@ impl State {
         self.drop_hover = false;
     }
 
+    /// Plain text dropped onto a composer from another app: it goes where it was dropped (the
+    /// field's byte under the drop point), else at the caret, as a paste of it would, and the
+    /// field takes focus.
+    pub fn drop_text_into_composer(&mut self, target: ComposerTarget, text: &str, tx: &mut Tx) {
+        let text = text.to_owned();
+        let place = move |s: &mut State, at: Option<usize>, tx: &mut Tx| {
+            s.insert_dropped_text(target, at, &text);
+            tx.focus(composer_field(target), false);
+        };
+        match tx.drop_point() {
+            Some(point) => tx.text_offset_at(composer_field(target), point.window_x, point.window_y, place),
+            None => place(self, None, tx),
+        }
+    }
+
+    /// Inserts dropped `text` into a composer at byte `at` (else at the caret), as pasted.
+    pub fn insert_dropped_text(&mut self, target: ComposerTarget, at: Option<usize>, text: &str) {
+        if let Some(at) = at {
+            self.composer_mut(target).edit.set_caret(at);
+        }
+        if !self.paste_into_composer(target, &rune::clipboard::ClipboardContent::new(text)) {
+            self.composer_mut(target).edit.paste(text);
+        }
+    }
+
     pub fn set_zoom(&mut self, zoom: Zoom) {
         self.settings.zoom = zoom;
         self.shell.save_settings(self.settings.clone());
