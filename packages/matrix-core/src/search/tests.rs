@@ -446,3 +446,14 @@ fn a_hashtag_only_in_the_body_should_still_be_found_past_the_formatted_text() {
 fn an_escaped_hashtag_in_a_plain_body_should_be_found_as_it_shows() {
     assert_eq!(found(&[message("$escaped", "\\#ops")], "#ops"), ["$escaped"]);
 }
+
+#[test]
+fn each_hashtag_searched_should_need_its_own_whole_hashtag() {
+    assert!(found(&[message("$team", "see #ops-team")], "#ops #ops-team").is_empty());
+}
+
+#[test]
+fn a_hash_that_starts_no_hashtag_should_still_be_found_beside_a_hashtag() {
+    assert_eq!(found(&[message("$issue", "fix #42 for #ops")], "#ops #42"), ["$issue"]);
+    assert_eq!(found(&[message("$lang", "#ops writes C#")], "#ops C#"), ["$lang"]);
+}

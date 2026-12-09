@@ -206,8 +206,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   and `_`; and link marks in `rich_body` for text drawn without Markdown) to `HASHTAG_LINK`.
   A search word that is a hashtag, quoted or not, matches only where that whole hashtag stands
   (`#ops`, not `#ops-team` or the room `#ops:example.org`; compared folded as search folds,
-  `#cafe` finding `#café`): in each text a message is tried in, every other `#` is hidden from
-  the matcher (`search::searched_hashtags_only`), so its rank and highlight fall on the tag.
+  `#cafe` finding `#café`): the matcher takes a place for the term only where each hashtag in
+  it lands on the `#` of a whole hashtag with that tag (`search::tag_match`), so its rank and
+  highlight fall on the tag, and every other `#` (`#42`, `C#`) still matches as written.
   Pressing one opens the top bar's search for it across the account's chats, messages alone
   (the people and room directories would send an encrypted chat's words to the server), the
   caret after it so it is searched rather than offering rooms. Ctrl+F then keeps the words and
