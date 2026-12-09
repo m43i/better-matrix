@@ -162,8 +162,12 @@ impl State {
         };
         let (account, user_id) = (account.clone(), person.id.clone());
         self.modal = None;
-        self.select_account(&account);
-        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key() };
+        // A room window keeps its room until the chat is there: switching it now would leave it
+        // with none, and close it.
+        if !self.in_room_window() {
+            self.select_account(&account);
+        }
+        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen: true };
         self.dispatch(Command::OpenDirectChat { account, user_id }, purpose);
     }
 
@@ -194,7 +198,14 @@ impl State {
     /// Opens a linked room, or a linked space as the account's scope: known as one, or
     /// `space` by its preview while the room list doesn't say yet.
     fn open_linked(&mut self, account: &AccountId, room_id: &str, space: bool) {
-        if space || self.accounts.get(account).is_some_and(|data| data.space(room_id).is_some()) {
+        let space = space || self.accounts.get(account).is_some_and(|data| data.space(room_id).is_some());
+        // A room window shows a room alone: a space opens in the main window.
+        if space && self.in_room_window() {
+            self.within(None, |s| s.open_linked(account, room_id, true));
+            self.focus_main_window();
+            return;
+        }
+        if space {
             self.select_account(account);
             self.select_scope(Scope::Space(room_id.to_owned()));
         } else {
@@ -232,10 +243,13 @@ impl State {
         };
         if let Some(account) = opens {
             self.modal = None;
-            self.open_linked(&account, &preview.room_id, preview.space);
-            if let Some(event) = event {
-                self.jump_to_message(&account, &preview.room_id, &event);
-            }
+            // Where the dialog showed: the answer comes in the main window's turn.
+            self.in_dialogs_window(|s| {
+                s.open_linked(&account, &preview.room_id, preview.space);
+                if let Some(event) = event {
+                    s.jump_to_message(&account, &preview.room_id, &event);
+                }
+            });
             return;
         }
         if let Some(Modal::Link(dialog)) = &mut self.modal {
@@ -271,10 +285,12 @@ impl State {
         let space = preview.as_ref().is_some_and(|preview| preview.space);
         let (account, event) = (dialog.account.clone(), linked_event(&dialog.link));
         self.modal = None;
-        self.open_linked(&account, room_id, space);
-        if let Some(event) = event {
-            self.jump_to_message(&account, room_id, &event);
-        }
+        self.in_dialogs_window(|s| {
+            s.open_linked(&account, room_id, space);
+            if let Some(event) = event {
+                s.jump_to_message(&account, room_id, &event);
+            }
+        });
     }
 
     /// A lookup or join of the dialog failed: a preview that couldn't load still offers to join;

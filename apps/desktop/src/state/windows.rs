@@ -15,7 +15,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use matrix_core::{AccountId, TimelineKey};
+use matrix_core::{AccountId, RequestId, TimelineKey};
 use rune::{TextEdit, Tx};
 
 use super::{Composer, Nav, NewestJump, Popover, Screen, SidePanel, State, jump, search, typing};
@@ -48,6 +48,7 @@ pub struct WindowState {
     newest_jump: NewestJump,
     flash: Option<jump::Flash>,
     message_jump: Option<search::MessageJump>,
+    locating: Option<(RequestId, AccountId, String)>,
     drop_hover: bool,
     window_focused: bool,
     window_visible: bool,
@@ -81,6 +82,7 @@ impl WindowState {
         swap(&mut self.newest_jump, &mut s.newest_jump);
         swap(&mut self.flash, &mut s.flash);
         swap(&mut self.message_jump, &mut s.message_jump);
+        swap(&mut self.locating, &mut s.locating);
         swap(&mut self.drop_hover, &mut s.drop_hover);
         swap(&mut self.window_focused, &mut s.window_focused);
         swap(&mut self.window_visible, &mut s.window_visible);
@@ -185,6 +187,31 @@ impl State {
     /// shows. Watched only while a room window is open.
     pub(super) fn modal_seen(&mut self) {
         self.windows.modal_seen = (!self.windows.open.is_empty()).then(|| self.modal.clone());
+    }
+
+    /// The dialog just opened shows in the window whose turn it is, even when it equals the one
+    /// shown before: a form whose fields live beside it (a poll, Settings) replaced.
+    pub(super) fn dialog_here(&mut self) {
+        self.windows.modal_window = None;
+        self.windows.modal_seen = None;
+    }
+
+    /// Runs `run` in the window the dialog shows in (here while it shows here or nowhere yet).
+    pub(super) fn in_dialogs_window(&mut self, run: impl FnOnce(&mut State)) {
+        match self.windows.modal_window.clone() {
+            Some(window) => self.within(window.as_deref(), run),
+            None => run(self),
+        }
+    }
+
+    /// The other window whose message lookup `request` is, if any: `Some(None)` for the main
+    /// window.
+    pub(super) fn window_locating(&self, request: RequestId) -> Option<Option<String>> {
+        let asked = |own: &WindowState| own.locating.as_ref().is_some_and(|(asked, _, _)| *asked == request);
+        if self.windows.main.as_deref().is_some_and(asked) {
+            return Some(None);
+        }
+        self.windows.stashed.iter().find(|(_, own)| asked(own)).map(|(key, _)| Some(key.clone()))
     }
 
     /// Brings the main window forward.
@@ -424,8 +451,9 @@ impl State {
         }
         if self.modal.is_some() && self.windows.modal_window == mine {
             self.close_modal();
+            // Seen as it is now, even with no room window left: it stays in the main window.
             self.windows.modal_window = Some(None);
-            self.modal_seen();
+            self.windows.modal_seen = Some(self.modal.clone());
         }
         self.nav = Nav::default();
         self.sync_timeline();

@@ -37,6 +37,8 @@ pub struct Tray {
     attention: std::cell::Cell<bool>,
     /// Set by the watcher once no host shows the icon; it wakes the app then.
     lost: Arc<AtomicBool>,
+    /// What Rune last said of the host.
+    shown: Arc<AtomicU8>,
     /// Stops the watcher when the tray goes.
     _stop: Option<std::sync::mpsc::Sender<()>>,
 }
@@ -76,8 +78,14 @@ impl Tray {
         }
         let lost = Arc::new(AtomicBool::new(false));
         // macOS shows a menu-bar item from the start and never loses it.
-        let stop = if cfg!(target_os = "macos") { None } else { watch(app, shown, Arc::clone(&lost)) };
-        Some(Self { tray, attention: std::cell::Cell::new(attention), lost, _stop: stop })
+        let stop = if cfg!(target_os = "macos") { None } else { watch(app, Arc::clone(&shown), Arc::clone(&lost)) };
+        Some(Self { tray, attention: std::cell::Cell::new(attention), lost, shown, _stop: stop })
+    }
+
+    /// Whether a host was seen showing the icon (macOS's menu bar always does): until then the
+    /// window closed to it may be closed to nothing.
+    pub fn seen(&self) -> bool {
+        cfg!(target_os = "macos") || self.shown.load(Ordering::Relaxed) == SHOWN
     }
 
     /// No host shows the icon any more.

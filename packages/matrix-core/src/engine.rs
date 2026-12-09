@@ -3690,10 +3690,13 @@ impl State {
                     Ok(Outcome::Done)
                 })
             }
-            Command::OpenDirectChat { account, user_id } => {
-                let account = self.account(&account);
+            Command::OpenDirectChat { account: id, user_id } => {
+                let (account, feed) = (self.account(&id), self.feed(&id));
                 Box::pin(async move {
-                    let room_id = account?.direct_chat(&user_id).await?;
+                    let (account, feed) = (account?, feed?);
+                    let room_id = account.direct_chat(&user_id).await?;
+                    // The app opens the chat at once: the list it reads must have it already.
+                    feed.refresh(Some(&HashSet::from([room_id.clone()]))).await;
                     sink.emit(Event::DirectChat { request, room_id });
                     Ok(Outcome::Done)
                 })

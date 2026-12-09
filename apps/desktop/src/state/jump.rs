@@ -55,6 +55,11 @@ impl State {
         key: &TimelineKey,
         event_id: &str,
     ) {
+        // Asked in another window, it is answered there: each window's latest jump goes.
+        if let Some(window) = self.window_locating(request) {
+            self.within(window.as_deref(), |s| s.message_located(request, account, key, event_id));
+            return;
+        }
         // Only the latest jump goes: an earlier one answering late would undo it.
         if self.locating.as_ref().is_none_or(|(asked, _, _)| *asked != request) {
             return;
@@ -68,6 +73,22 @@ impl State {
             return;
         }
         self.open_message(key, event_id);
+    }
+
+    /// The engine found no such message: only the latest jump of the window that asked says so,
+    /// and only while its room shows.
+    pub(super) fn locate_failed(&mut self, request: matrix_core::RequestId) {
+        if let Some(window) = self.window_locating(request) {
+            self.within(window.as_deref(), |s| s.locate_failed(request));
+            return;
+        }
+        if self.locating.as_ref().is_some_and(|(asked, _, _)| *asked == request)
+            && let Some((_, account, room)) = self.locating.take()
+            && self.nav.account.as_ref() == Some(&account)
+            && self.active_room_id() == Some(room.as_str())
+        {
+            self.notice = Some(super::Notice::problem(crate::i18n::t!("search.message_unavailable").to_owned()));
+        }
     }
 
     /// Lights the message jumped to; `poll` lets it go once its time is up.

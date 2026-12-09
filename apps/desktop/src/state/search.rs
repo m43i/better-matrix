@@ -482,11 +482,15 @@ impl super::State {
         // A room window has no top bar: the main window searches, as the room's account.
         if self.in_room_window() {
             let Some(account) = self.nav.account.clone() else { return };
+            self.focus_main_window();
+            // A dialog open there (another window's) comes first: nothing changes under it.
+            if self.modal.is_some() {
+                return;
+            }
             self.within(None, |s| {
                 s.select_account(&account);
                 s.search_hashtag(tag);
             });
-            self.focus_main_window();
             return;
         }
         self.reset_search();

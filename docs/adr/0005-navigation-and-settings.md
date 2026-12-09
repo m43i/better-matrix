@@ -192,7 +192,11 @@ Date: 2026-11-22
     way; each shows (and takes Escape) only in the window whose turn opened it. A dialog the
     user opens or changes in a turn (compared with how the turn found it, engine events'
     changes included) shows in that turn's window, even in place of another window's; so does
-    a new preview. The
+    a new preview. A form whose fields live beside the dialog (a poll, Typst, a location,
+    sticker packs, Settings, sign-in) claims its window when it opens (`dialog_here`), as
+    replacing it may leave the dialog's value unchanged. What answers the link dialog (a
+    preview finding a joined room, a join) navigates the window it showed in. Each window keeps
+    its own message lookup, so jumps asked in two windows don't cancel each other. The
     top bar's and the new chat's people searches run in the main window only; the invite
     dialog searches as the account it invites into. The GIF picker's search and previews run
     while any window shows it, the call's layout follows the room showing it, and a share
@@ -204,7 +208,9 @@ Date: 2026-11-22
     files picked for its composer, a call to someone whose chat it is) runs there
     (`in_window_showing`, `open_room_and`). A direct chat asked for answers in the window that
     asked. A hashtag pressed in a room window searches in the main window, as the room's
-    account. A link to another room followed in a room window opens that room
+    account; with a dialog open, only the main window comes forward. A chat with a person
+    picked from a link in a room window keeps the window's room until the chat exists, then
+    opens there in the account picked. A space link followed there opens in the main window. A link to another room followed in a room window opens that room
     there, as it would in the main window. An account coming back to a room another window
     shows now leaves it there and shows its overview, so two composers never write one draft.
   - **Closing:** a room window whose room is gone (left, its account signed out) closes itself;

@@ -443,15 +443,15 @@ impl Shell {
         }
     }
 
-    /// Whether closing the window leaves the app reachable through the tray: it shows, or
-    /// showing it now works.
+    /// Whether closing the window leaves the app reachable through the tray: a host shows it
+    /// (showing it first if it isn't up).
     pub fn tray_ready(&mut self) -> bool {
         #[cfg(test)]
         if self.app.is_none() {
             return self.tray_stub;
         }
         self.show_tray();
-        !self.tray_lost()
+        !self.tray_lost() && self.tray.as_ref().is_some_and(tray::Tray::seen)
     }
 
     /// Headless, a tray shows from now on.

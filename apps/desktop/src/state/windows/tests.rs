@@ -437,7 +437,7 @@ fn a_message_located_for_a_room_window_should_open_there() {
     s.open_room_window("!one:x");
     in_window(&mut s, |s| s.jump_to_message(&AccountId::new(ACCOUNT), "!one:x", "$far"));
     let asked = drain(&mut commands).into_iter().any(|command| matches!(command, Command::LocateMessage { .. }));
-    let request = s.locating.as_ref().map(|(request, _, _)| *request).expect("a lookup");
+    let request = in_window(&mut s, |s| s.locating.as_ref().map(|(request, _, _)| *request)).expect("a lookup");
     let key = TimelineKey::thread("!one:x", "$root");
     let account = AccountId::new(ACCOUNT);
     apply(&mut s, Event::MessageLocated { request, account, key, event_id: "$far".into() });
@@ -467,4 +467,98 @@ fn an_invite_search_left_by_its_closed_dialog_should_not_keep_waking_the_app() {
     let later = now + std::time::Duration::from_secs(5);
     s.search_people(later);
     assert_eq!(s.invite_search.wait(later), None);
+}
+
+#[test]
+fn a_poll_started_in_another_window_should_show_there_and_go_to_its_room() {
+    let (mut s, mut commands) = state();
+    s.open_room_window("!one:x");
+    s.select_room("!two:x");
+    in_window(&mut s, |s| s.open_poll_form(crate::state::ComposerTarget::Room));
+    s.enter_window(Some(MAIN_WINDOW));
+    s.open_poll_form(crate::state::ComposerTarget::Room);
+    s.leave_window(Some(MAIN_WINDOW));
+    assert!(s.modal_here().is_some() && in_window(&mut s, |s| s.modal_here().is_none()));
+    s.poll_form.question.insert("Lunch?");
+    s.poll_form.answers[0].insert("Yes");
+    s.poll_form.answers[1].insert("No");
+    drain(&mut commands);
+    s.send_poll(&mut Tx::default());
+    let sent: Vec<String> = drain(&mut commands)
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::Send { key, .. } => Some(key.room_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, ["!two:x"]);
+}
+
+#[test]
+fn a_hashtag_pressed_in_a_room_window_should_leave_a_dialog_open_elsewhere_alone() {
+    let (mut s, _) = state();
+    let other = second_account(&mut s);
+    s.open_room_window("!one:x");
+    s.select_account(&other);
+    s.show_settings_section(crate::state::SettingsSection::Profile);
+    in_window(&mut s, |s| s.search_hashtag("release"));
+    assert_eq!((s.nav.account.as_ref(), s.popover.as_ref()), (Some(&other), None));
+    assert_eq!(s.windows.focus.as_deref(), Some(MAIN_WINDOW));
+}
+
+#[test]
+fn a_chat_with_a_person_chosen_in_another_account_should_open_in_the_room_window_that_asked() {
+    let (mut s, _) = state();
+    let other = second_account(&mut s);
+    s.open_room_window("!one:x");
+    let purpose = Purpose::DirectChat { account: other.clone(), window: Some(WINDOW.into()), chosen: true };
+    s.pending.insert(RequestId(99), purpose);
+    apply(&mut s, Event::DirectChat { request: RequestId(99), room_id: "!three:x".into() });
+    let shown = in_window(&mut s, |s| (s.nav.account.clone(), s.active_room_id().map(str::to_owned)));
+    assert_eq!(shown, (Some(other), Some("!three:x".into())));
+}
+
+#[test]
+fn a_linked_room_answered_later_should_open_in_the_window_that_followed_the_link() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| s.open_permalink("https://matrix.to/#/#two:x"));
+    let request = match &s.modal {
+        Some(Modal::Link(dialog)) => match dialog.step {
+            crate::state::LinkStep::Previewing(request) => request,
+            ref other => panic!("not looking it up: {other:?}"),
+        },
+        other => panic!("no link dialog: {other:?}"),
+    };
+    let preview = matrix_core::RoomPreview {
+        room_id: "!two:x".into(),
+        alias: Some("#two:x".into()),
+        name: None,
+        topic: None,
+        avatar: None,
+        member_count: 2,
+        join_rule: None,
+        space: false,
+        joined: true,
+        invited: false,
+    };
+    apply(&mut s, Event::RoomPreview { request, preview: Box::new(preview) });
+    assert_eq!(s.active_room_id(), None);
+    assert_eq!(in_window(&mut s, |s| s.active_room_id().map(str::to_owned)), Some("!two:x".into()));
+}
+
+#[test]
+fn each_window_should_keep_its_own_message_lookup() {
+    let (mut s, mut commands) = state();
+    s.open_room_window("!one:x");
+    s.select_room("!two:x");
+    let account = AccountId::new(ACCOUNT);
+    in_window(&mut s, |s| s.jump_to_message(&account, "!one:x", "$there"));
+    s.jump_to_message(&account, "!two:x", "$here");
+    drain(&mut commands);
+    let request = in_window(&mut s, |s| s.locating.as_ref().map(|(request, _, _)| *request)).expect("a lookup");
+    let key = TimelineKey::thread("!one:x", "$root");
+    apply(&mut s, Event::MessageLocated { request, account, key, event_id: "$there".into() });
+    assert_eq!(in_window(&mut s, |s| s.active_thread().map(str::to_owned)), Some("$root".into()));
+    assert!(s.locating.is_some(), "the main window's lookup still waits");
 }

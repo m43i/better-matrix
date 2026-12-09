@@ -39,7 +39,8 @@ Date: 2026-11-16
   During a call the desktop asks before quitting, in the system's own alert (Rune's
   `MessageDialog`, `platform::quit`), since the window may be closed to the tray: the tray's
   Quit, macOS's ⌘Q and Dock Quit (`App::on_quit_request`), and closing the window when the app
-  doesn't stay in the tray (`App::on_close_request`). Closing to a tray that shows asks nothing:
+  doesn't stay in the tray (`App::on_close_request`). Closing to a tray a host was seen showing
+  asks nothing:
   the call goes on. With no tray to close to (none shows, and showing one fails), closing quits,
   so it asks. macOS asks on the main thread, as `NSAlert` must; elsewhere the dialog (zenity or
   kdialog on Linux) waits on a worker, which quits once the user agrees. With no dialog to show,

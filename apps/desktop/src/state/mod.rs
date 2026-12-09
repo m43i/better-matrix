@@ -973,6 +973,8 @@ enum Purpose {
     DirectChat {
         account: AccountId,
         window: Option<String>,
+        /// Picked by the user (a person's link): it opens even if the window shows another.
+        chosen: bool,
     },
     /// Kicking, banning or changing a member's role, or answering a join request.
     Moderate,
@@ -1990,12 +1992,12 @@ impl State {
                 self.request_avatars();
             }
             Event::DirectChat { request, room_id } => match self.pending.get(&request).cloned() {
-                Some(Purpose::DirectChat { account, window }) => {
-                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, None));
+                Some(Purpose::DirectChat { account, window, chosen }) => {
+                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, None, chosen));
                 }
                 // The chat is there: open it and call.
                 Some(Purpose::DirectCall { account, video, window }) => {
-                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, Some(video)));
+                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, Some(video), false));
                 }
                 _ => {}
             },
@@ -2538,15 +2540,7 @@ impl State {
             Purpose::LiveShare(..) => self.notice = Some(Notice::problem(tf!("notice.command", error = error))),
             Purpose::Places => self.places_failed(request, error),
             // Only the latest jump says it found nothing, and only while its room shows.
-            Purpose::Locate if self.locating.as_ref().is_some_and(|(asked, _, _)| *asked == request) => {
-                if let Some((_, account, room)) = self.locating.take()
-                    && self.nav.account.as_ref() == Some(&account)
-                    && self.active_room_id() == Some(room.as_str())
-                {
-                    self.notice = Some(Notice::problem(t!("search.message_unavailable").to_owned()));
-                }
-            }
-            Purpose::Locate => {}
+            Purpose::Locate => self.locate_failed(request),
             Purpose::Schedule => self.notice = Some(Notice::problem(tf!("notice.schedule", error = error))),
             Purpose::Scheduling { owner, draft } => {
                 self.notice = Some(Notice::problem(tf!("notice.schedule", error = error)));
@@ -4071,7 +4065,7 @@ impl State {
         self.popover = None;
         self.reset_search();
         self.chat_search = PeopleSearch::default();
-        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key() };
+        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen: false };
         self.dispatch(command(account), purpose);
     }
 
@@ -4985,9 +4979,9 @@ impl State {
     }
 
     /// The direct chat asked for in this window is ready: it opens, and calls (`Some(video)`),
-    /// while the window still shows the account that asked.
-    fn direct_chat_ready(&mut self, account: &AccountId, room_id: &str, call: Option<bool>) {
-        if self.nav.account.as_ref() != Some(account) {
+    /// while the window still shows the account that asked, or in the account the user `chosen`.
+    fn direct_chat_ready(&mut self, account: &AccountId, room_id: &str, call: Option<bool>, chosen: bool) {
+        if !chosen && self.nav.account.as_ref() != Some(account) {
             return;
         }
         self.open_room_and(account, room_id, |s| {
@@ -5539,6 +5533,7 @@ impl State {
     pub fn open_settings(&mut self) {
         self.popover = None;
         self.modal = Some(Modal::Settings(SettingsSection::default()));
+        self.dialog_here();
         self.third_party_shown = false;
         self.reset_name_format_draft();
         self.read_open_at_login();
@@ -5555,6 +5550,7 @@ impl State {
             self.reset_name_format_draft();
         }
         self.modal = Some(Modal::Settings(section));
+        self.dialog_here();
         match section {
             SettingsSection::Sessions => self.load_sessions(),
             SettingsSection::VoiceVideo => self.list_devices(),
@@ -5574,6 +5570,7 @@ impl State {
         }
         self.popover = None;
         self.modal = Some(Modal::Settings(SettingsSection::Profile));
+        self.dialog_here();
         self.reset_name_format_draft();
         self.load_profile();
     }
@@ -5822,6 +5819,7 @@ impl State {
         self.sign_in.resume = None;
         if !self.accounts.is_empty() {
             self.modal = Some(Modal::SignIn);
+            self.dialog_here();
         }
         self.popover = None;
     }
@@ -6086,6 +6084,7 @@ impl State {
         self.popover = None;
         self.poll_form = PollForm::new(target, account, key);
         self.modal = Some(Modal::Poll);
+        self.dialog_here();
     }
 
     /// Sends the poll being written to the timeline it was opened from, wherever the user is now.
