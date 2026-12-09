@@ -105,7 +105,8 @@ fn tag_match(text: &str, query: &str) -> Option<FuzzyMatch> {
 
 /// Whether `query` holds a hashtag, so its matches need [`tag_match`].
 fn asks_hashtags(query: &str) -> bool {
-    let words = query.split_whitespace().map(|word| word.trim_matches(QUOTES));
+    let terms = phrases(query);
+    let words = terms.iter().flat_map(|term| term.split_whitespace());
     words.filter_map(|word| word.strip_prefix('#')).any(crate::hashtags::is_tag)
 }
 

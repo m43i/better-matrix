@@ -457,3 +457,15 @@ fn a_hash_that_starts_no_hashtag_should_still_be_found_beside_a_hashtag() {
     assert_eq!(found(&[message("$issue", "fix #42 for #ops")], "#ops #42"), ["$issue"]);
     assert_eq!(found(&[message("$lang", "#ops writes C#")], "#ops C#"), ["$lang"]);
 }
+
+#[test]
+fn a_hashtag_quoted_right_after_a_word_should_still_need_the_whole_hashtag() {
+    assert!(found(&[message("$team", "fix #ops-team")], "fix\"#ops\"").is_empty());
+}
+
+#[test]
+fn a_hashtag_with_an_accent_written_apart_should_be_found_whole() {
+    let messages = [message("$team", "see #cafe\u{301}-team")];
+    assert_eq!(found(&messages, "#cafe-team"), ["$team"]);
+    assert!(found(&messages, "#cafe").is_empty());
+}

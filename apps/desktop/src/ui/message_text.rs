@@ -653,6 +653,11 @@ fn inline(
                 Mark::Code => span.mono().bg(p.surface, 2.0),
                 Mark::Link(url) => {
                     links.push(Link::new(start..end, url.clone()));
+                    // A hashtag is a chip, as a mention's pill is ([`pill`]).
+                    if url.starts_with(HASHTAG_LINK) {
+                        pills.push((start..end, PillStyle::new().bg(p.accent.alpha(0.14)).fg(p.accent)));
+                        continue;
+                    }
                     span.color(p.accent).underline(p.accent.alpha(0.65))
                 }
                 Mark::Strike => {

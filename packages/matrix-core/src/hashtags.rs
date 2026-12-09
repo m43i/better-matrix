@@ -89,9 +89,10 @@ fn scan(chars: &[(char, Range<usize>)]) -> Vec<Hashtag> {
     found
 }
 
-/// Whether `c` can be part of a hashtag after its first letter.
+/// Whether `c` can be part of a hashtag after its first letter: an accent written apart from
+/// its letter (`e` and U+0301) is as much the word's as one written together (`é`).
 fn in_tag(c: char) -> bool {
-    c.is_alphanumeric() || c == '_' || c == '-'
+    c.is_alphanumeric() || c == '_' || c == '-' || unicode_normalization::char::is_combining_mark(c)
 }
 
 /// Whether `word` (without `#`) is a whole hashtag: what a typed `#` word may become.
@@ -116,6 +117,11 @@ mod tests {
     #[test]
     fn a_tag_should_take_letters_from_any_language() {
         assert_eq!(tags("heute #Übergabe und #café"), ["#Übergabe", "#café"]);
+    }
+
+    #[test]
+    fn an_accent_written_apart_should_stay_in_its_tag() {
+        assert_eq!(tags("#cafe\u{301}-team now"), ["#cafe\u{301}-team"]);
     }
 
     #[test]

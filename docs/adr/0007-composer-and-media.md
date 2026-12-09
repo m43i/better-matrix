@@ -203,7 +203,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   client sees it and the local message search finds it as written. Messages draw hashtags as
   links outside code, links and spoilers, chips padded as mentions are in Markdown (`markdown::hashtags`, which reads Markdown's escapes
   as the characters they stand for, as other clients' HTML read back as Markdown escapes `#`
-  and `_`; and link marks in `rich_body` for text drawn without Markdown) to `HASHTAG_LINK`.
+  and `_`; and link marks in `rich_body` for text drawn without Markdown, drawn there as mention pills are) to
+  `HASHTAG_LINK`. A hashtag keeps an accent written apart from its letter (`e` and U+0301), as
+  search folds it.
   A search word that is a hashtag, quoted or not, matches only where that whole hashtag stands
   (`#ops`, not `#ops-team` or the room `#ops:example.org`; compared folded as search folds,
   `#cafe` finding `#café`): the matcher takes a place for the term only where each hashtag in
