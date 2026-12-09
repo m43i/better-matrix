@@ -495,6 +495,7 @@
   "room_menu.unfavourite": "Remove from favourites",
   "room_menu.low_priority": "Move to low priority",
   "room_menu.not_low_priority": "Remove from low priority",
+  "room_menu.open_window": "Open in new window",
   "search.public_rooms": "Public rooms",
   "search.public_spaces": "Public spaces",
   "search.directory_failed": "Couldn't search the public directory. Try typing again.",

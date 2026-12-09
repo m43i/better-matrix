@@ -256,6 +256,14 @@ fn header(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette, lay
         .children(super::call::header_buttons(s, room, p))
         .children((room.kind == RoomKind::Group).then(|| super::people::members_button(s, account, room, p)))
         .children(pins)
+        // The main window's room can move to a room window of its own (ADR 0005).
+        .children((!s.in_room_window()).then(|| {
+            let id = room.room_id.clone();
+            icon_button(&icons::WINDOW, t!("room_menu.open_window"), false, p.text_muted, p)
+                .key(OPEN_WINDOW)
+                .help(t!("room_menu.open_window"))
+                .on_press(move |s: &mut State| s.open_room_window(&id))
+        }))
         .child(
             icon_button(&icons::INFO, t!("room.info"), info_open, p.text_muted, p)
                 .key(super::people::INFO)
@@ -265,6 +273,8 @@ fn header(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette, lay
 
 /// The header's pinned-messages button, shown while the room has pins.
 pub const PINS: &str = "room-pins";
+/// The header's button moving the room to a room window.
+pub const OPEN_WINDOW: &str = "room-open-window";
 /// How many widgets the room has, once known.
 pub fn widget_count(account: &AccountData, room: &RoomSummary) -> Option<usize> {
     account.widgets.get(&room.room_id).map(|listed| listed.widgets.len())

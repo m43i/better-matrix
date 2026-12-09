@@ -1018,18 +1018,61 @@ fn spec() -> AppSpec<State> {
                 s.ask_to_leave("!lab:example.org");
             }),
             ("demo-link-preview", demo::link_preview),
+            // The demo's busiest room in a room window (`--window room-window-0`), its thread
+            // open; the main window goes on in another room.
+            ("demo-room-window", |s| {
+                demo::seed(s);
+                s.select_room(demo::DEMO_THREAD.0);
+                s.open_thread(demo::DEMO_THREAD.1);
+                s.open_room_window(demo::DEMO_THREAD.0);
+                s.select_room("!lab:example.org");
+                for state::WindowRequest::Open { key, title } in s.take_window_requests() {
+                    rune::scene_window(room_window(key, title));
+                }
+            }),
             ("demo-link-person", demo::link_person),
         ],
         // Inter for text; the system's monospace font for code, recovery keys and the sign-in backdrop.
         families: ("Inter", "ui-monospace"),
         setup: Some(|s, waker| s.media.attach(waker)),
-        poll: Some(|s, clock, tx| {
-            let moved = s.animate(clock, tx);
-            s.poll(tx) || moved
-        }),
+        poll: Some(poll),
         on_key: Some(on_key),
         ..AppSpec::new("Better Matrix", (1200.0, 760.0), State::detached, ui::view)
     }
+}
+
+/// Every window's poll: the state's, then the room windows it asks to open.
+fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    let moved = s.animate(clock, tx);
+    let changed = s.poll(tx) || moved;
+    for request in s.take_window_requests() {
+        match request {
+            state::WindowRequest::Open { key, title } => {
+                tx.open_shared_window(room_window(key, title));
+            }
+        }
+    }
+    changed
+}
+
+/// A room window (ADR 0005): the main window's view, keys and poll, over the room window's own
+/// state, which its turns swap in ([`window_turns`]).
+fn room_window(key: String, title: String) -> rune::SharedWindowSpec<State> {
+    rune::SharedWindowSpec::new(key, title, (900.0, 720.0), ui::view)
+        .min_size((420.0, 360.0))
+        .poll(poll)
+        .on_key(on_key)
+        .on_focus(|s, focused, _| s.focus_changed(focused))
+        .on_close(|s, _| s.room_window_closed())
+}
+
+/// Each window's own state moves into the shared state for its turns, and out after; the tray
+/// settles at the end of every turn.
+fn window_turns(app: App<State>) -> App<State> {
+    app.turn_scope_with_key(State::enter_window, |s, key| {
+        s.leave_window(key);
+        s.settle_tray();
+    })
 }
 
 /// Window-wide keys the focused element left unhandled.
@@ -1037,6 +1080,7 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     if rune::Keybind::new("mod+k").matches_tx(key, tx)
         && s.screen() == state::Screen::Chat
         && s.nav.account.is_some()
+        && !s.in_room_window()
         && s.modal.is_none()
         && s.preview.is_none()
     {
@@ -1047,6 +1091,7 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     if rune::Keybind::new("mod+f").matches_tx(key, tx)
         && s.screen() == state::Screen::Chat
         && s.nav.account.is_some()
+        && !s.in_room_window()
         && s.modal.is_none()
         && s.preview.is_none()
     {
@@ -1061,25 +1106,25 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
             s.close_popover();
             true
         }
-        Key::Escape if s.preview.is_some() => {
+        Key::Escape if s.preview_here().is_some() => {
             s.close_preview();
             true
         }
         // The preview's batch, round from either end; a focused scrubber took them already.
-        Key::Left | Key::Right if s.popover.is_none() && s.preview.as_ref().is_some_and(|p| p.batch.len() > 1) => {
+        Key::Left | Key::Right if s.popover.is_none() && s.preview_here().is_some_and(|p| p.batch.len() > 1) => {
             s.step_preview(if key.key == Key::Left { -1 } else { 1 });
             true
         }
-        Key::Text(ref typed) if typed == " " && s.popover.is_none() && s.preview.is_some() => {
+        Key::Text(ref typed) if typed == " " && s.popover.is_none() && s.preview_here().is_some() => {
             s.toggle_preview_playback();
             true
         }
         // The saved messages' filter menu goes before its dialog, whatever keys are held.
-        Key::Escape if s.saved_list().is_some_and(|list| list.filters_open) => {
+        Key::Escape if s.modal_here().is_some() && s.saved_list().is_some_and(|list| list.filters_open) => {
             s.close_saved_filters();
             true
         }
-        Key::Escape if s.modal.is_some() => {
+        Key::Escape if s.modal_here().is_some() => {
             s.close_modal();
             true
         }
@@ -1146,7 +1191,7 @@ fn run_app() {
             // Windows also runs Rune's foreground activation for a later launch.
             cfg!(target_os = "linux") && requested
         });
-    let app = app.turn_scope(|_| {}, State::settle_tray);
+    let app = window_turns(app);
     // Renders, scripts and traces run on the detached demo state: no engine, no keychain, and
     // nothing they change reaches the user's saved settings.
     if rune::is_headless() {
@@ -3049,5 +3094,115 @@ mod tests {
         assert!(rt.find("format-bold").is_none());
         press(&mut rt, "formatting");
         assert!(rt.find("format-bold").is_some());
+    }
+
+    /// The app as it runs, headless, with `scene` set up: each window's turns swap its own state
+    /// in, and room windows open beside the main one.
+    fn windowed(scene: fn(&mut State)) -> Runtime<State> {
+        let mut rt =
+            window_turns(App::new(spec())).headless_runtime((1200.0, 760.0), Env { system_dark: true, scale: 1.0 });
+        scene(&mut rt.state);
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        rt
+    }
+
+    const LAB: &str = "!lab:example.org";
+
+    /// Draws the room window and reads it with `f`.
+    fn in_room_window<R>(rt: &mut Runtime<State>, f: impl FnOnce(&mut Runtime<State>) -> R) -> R {
+        rt.with_window("room-window-0", |window| {
+            window.frame(1.0 / 60.0);
+            f(window)
+        })
+        .unwrap_or_else(|| panic!("no room window"))
+    }
+
+    #[test]
+    fn the_room_menus_open_in_new_window_should_open_the_room_in_a_window_of_its_own() {
+        let mut rt = windowed(|s| {
+            demo::seed(s);
+            s.toggle_room_menu(LAB);
+        });
+        press(&mut rt, "room-menu-open-window");
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.shared_window_keys(), ["room-window-0"]);
+        let shown = in_room_window(&mut rt, |window| {
+            (
+                window.find("room-name").is_some(),
+                window.find("composer").is_some(),
+                window.find("account-button").is_some(),
+            )
+        });
+        assert_eq!(shown, (true, true, false));
+    }
+
+    #[test]
+    fn the_room_headers_open_in_new_window_should_move_the_room_there() {
+        let mut rt = windowed(|s| {
+            demo::seed(s);
+            s.select_room(LAB);
+        });
+        press(&mut rt, "room-open-window");
+        rt.frame(1.0 / 60.0);
+        assert_eq!((rt.find("room-header").is_some(), rt.state.active_room_id()), (false, None));
+        // Its header there offers no window of its own again.
+        let shown = in_room_window(&mut rt, |window| {
+            (window.find("room-header").is_some(), window.find("room-open-window").is_some())
+        });
+        assert_eq!(shown, (true, false));
+    }
+
+    #[test]
+    fn a_room_window_should_close_once_its_room_is_left() {
+        let mut rt = windowed(|s| {
+            demo::seed(s);
+            s.open_room_window(LAB);
+        });
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.shared_window_keys(), ["room-window-0"]);
+        rt.update(|s, tx| {
+            let account = matrix_core::AccountId::new(demo::ADA);
+            let rooms = s.active_account().map(|a| a.rooms.iter().filter(|r| r.room_id != LAB).cloned().collect());
+            let list =
+                matrix_core::RoomList { rooms: rooms.unwrap_or_default(), spaces: Vec::new(), invitations: Vec::new() };
+            s.apply(matrix_core::Event::RoomsUpdated { account, list }, tx);
+        });
+        rt.frame(1.0 / 60.0);
+        in_room_window(&mut rt, |_| {});
+        rt.frame(1.0 / 60.0);
+        assert!(rt.shared_window_keys().is_empty());
+    }
+
+    #[test]
+    fn closing_a_room_window_should_leave_its_draft_for_the_main_window() {
+        let mut rt = windowed(|s| {
+            demo::seed(s);
+            s.select_room(LAB);
+            s.composer.edit.insert("half written");
+            s.open_room_window(LAB);
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.request_close_window("room-window-0"));
+        rt.frame(1.0 / 60.0);
+        rt.update(|s, _| s.select_room(LAB));
+        rt.frame(1.0 / 60.0);
+        assert_eq!((rt.shared_window_keys().len(), rt.state.composer.edit.text.as_str()), (0, "half written"));
+    }
+
+    #[test]
+    fn a_call_should_pop_out_with_its_room_and_keep_its_videos_watched() {
+        let mut rt = windowed(|s| {
+            demo::call(s, true);
+            let room = s.call.as_ref().map(|call| call.info.room_id.clone()).unwrap_or_default();
+            s.open_room_window(&room);
+        });
+        rt.frame(1.0 / 60.0);
+        let stage = in_room_window(&mut rt, |window| window.find("call-stage").is_some());
+        // Neither window's turn takes the other's videos away.
+        let watched = rt.state.call.as_ref().map(|call| call.watched.len()).unwrap_or_default();
+        rt.frame(1.0 / 60.0);
+        let after = rt.state.call.as_ref().map(|call| call.watched.len()).unwrap_or_default();
+        assert_eq!((stage, watched > 0, after), (true, true, watched));
     }
 }

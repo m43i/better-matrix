@@ -670,6 +670,11 @@ private rooms, never) keeps back: a placeholder with Show until pressed.
 : A room's right-click menu: the Notifications submenu, then Leave room, or Delete chat for a
 direct chat.
 
+**Room window**
+: A room in a desktop window of its own beside the main window, opened with Open in new window
+from the room menu or the room header: its header, timeline, thread and composer, without the
+rail, top bar or sidebar. A room shows in one window at a time; it closes once its room is gone.
+
 **Confirmation**
 : The dialog before an action that can't be undone (`Confirm`): leaving a room, deleting a chat.
 
@@ -1038,6 +1043,12 @@ memos), emptied at launch and exit (`Shell::scratch`).
 
 **Purpose**
 : Why the desktop sent a command, so its answer reaches the right place (`Purpose`).
+
+**Window state**
+: What one desktop window keeps of its own (`state::windows::WindowState`): where it is, its
+composers, popover, side panel, scroll flags and focus. Rune's turn scope swaps a room window's
+into `State` for its turns; the dialog and the preview stay shared and show in the window whose
+turn opened them.
 
 **Shell**
 : The desktop's door to the OS: file picker and notifications (`platform::Shell`).

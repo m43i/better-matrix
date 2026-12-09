@@ -68,17 +68,25 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     s.reduced_motion.set(cx.is_reduced_motion());
     let p = Palette::new(&s.theme_colors(cx.system_dark()));
     let account = s.active_account();
+    // A room window (ADR 0005) shows its room alone: no rail, top bar or sidebar.
+    let room_window = s.in_room_window();
+    let (modal, preview) = (s.modal_here(), s.preview_here());
     let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
     let right = account.and_then(|account| {
         s.active_room_id().and_then(|id| account.room(id))?;
         if s.side.is_some() { Some(Pane::SidePanel) } else { s.active_thread().map(|_| Pane::Thread) }
     });
     let layout = s.panes.layout(
-        window[0] - if s.accounts.is_empty() { 0.0 } else { rail::WIDTH },
-        !s.call_here().is_some_and(|call| call.hide_sidebar),
+        window[0] - if s.accounts.is_empty() || room_window { 0.0 } else { rail::WIDTH },
+        !room_window && !s.call_here().is_some_and(|call| call.hide_sidebar),
         right,
     );
     let content = match (s.screen(), account) {
+        // Its room gone, the window closes: nothing shows meanwhile.
+        (Screen::Chat, Some(account)) if room_window => match s.active_room_id().and_then(|id| account.room(id)) {
+            Some(_) => room::room_pane(s, account, &p, cx, &layout),
+            None => el().grow(1.0).h_full(),
+        },
         (Screen::Chat, Some(account)) => row()
             .grow(1.0)
             .h_full()
@@ -95,14 +103,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         (Screen::Restoring, _) => backdrop::behind(s, restoring(&p), p.dark, &p),
     };
     let mut body = row().w_full().grow(1.0).min_h(0.0);
-    if !s.accounts.is_empty() {
+    if !s.accounts.is_empty() && !room_window {
         body = body.child(rail::rail(s, account, &p));
     }
     let mut base = col().w_full().h_full().fill(p.bg);
 
     let unverified = s.screen() == Screen::Chat
+        && !room_window
         && account.and_then(|a| a.security).is_some_and(|security| !security.session_verified);
-    if let (Screen::Chat, Some(account)) = (s.screen(), account) {
+    if let (Screen::Chat, Some(account), false) = (s.screen(), account, room_window) {
         base = base.child(people::top_bar(s, account, &p, cx.chrome_insets()));
     }
     if unverified {
@@ -174,7 +183,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
     // A select's list and the saved messages' filter menu belong to their dialogs, so they go
     // over the modal, below.
-    let select = match (&s.popover, &s.modal) {
+    let select = match (&s.popover, modal) {
         (Some(Popover::Select(of)), _) => Some(settings::select_options(s, of, &p).modal(true, State::close_popover)),
         (_, Some(Modal::Saved(list))) if list.filters_open => {
             saved::filters(s, list, cx.layout_size("root").unwrap_or([1200.0, 760.0]), &p)
@@ -194,7 +203,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         };
         root = root.child(backdrop).children(panels);
     }
-    let dialog = match &s.modal {
+    let dialog = match modal {
         Some(Modal::SignIn) => {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
             Some(sign_in::dialog(s, window, p.dark, &p))
@@ -255,8 +264,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // other so neither hides the other. It belongs to the topmost layer over the window (the
     // preview, a dialog, or the window itself), so it stays in reach while a dialog holds the
     // pointer, and paints over that layer's menus.
-    let notice = s.notice.as_ref().map(|notice| toast(notice, &p));
-    let rings = call::rings(s, &p);
+    let notice = s.notice.as_ref().filter(|_| s.notice_here()).map(|notice| toast(notice, &p));
+    let rings = if room_window { None } else { call::rings(s, &p) };
     let corner = (notice.is_some() || rings.is_some()).then(|| {
         col()
             .key("corner")
@@ -268,7 +277,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .children(rings)
     });
     // The preview goes over everything, dialogs included.
-    let preview = s.preview.as_ref().map(|preview| {
+    let preview = preview.map(|preview| {
         let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
         preview::preview(s, preview, window, &p)
     });
@@ -282,8 +291,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         // The theme editor opens over the themes it is made among, dimmed under it.
         // Inert: Tab and presses stay in the editor, so nothing under it can close it.
         // Its delete confirmation too, which goes back to it.
-        let editing = matches!(s.modal, Some(Modal::Theme(_)));
-        let deleting = matches!(s.modal, Some(Modal::Confirm(crate::state::Confirm::DeleteTheme { .. })));
+        let editing = matches!(modal, Some(Modal::Theme(_)));
+        let deleting = matches!(modal, Some(Modal::Confirm(crate::state::Confirm::DeleteTheme { .. })));
         let behind = (editing || deleting).then(|| {
             el().absolute(0.0, 0.0).w_full().h_full().center().inert().a11y_hidden().child(settings::settings(
                 s,
@@ -319,7 +328,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     if let Some(preview) = preview {
         root = root.child(preview.children(corner.take()));
-        if let (Some(Popover::AttachmentMenu { at }), Some(preview)) = (&s.popover, &s.preview)
+        if let (Some(Popover::AttachmentMenu { at }), Some(preview)) = (&s.popover, s.preview_here())
             && !s.preview_held()
         {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);

@@ -63,6 +63,8 @@ mod typing;
 mod typst;
 mod updates;
 mod widgets;
+mod windows;
+pub use windows::WindowRequest;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -1286,6 +1288,9 @@ pub struct State {
     open_timelines: Vec<(AccountId, TimelineKey)>,
     /// Subscriptions that have delivered their first snapshot; warm UI rows can precede it.
     timelines_ready: HashSet<(AccountId, TimelineKey)>,
+    /// The room windows beside the main one, and each window's own state while it isn't its
+    /// turn.
+    windows: windows::Windows,
     engine: EngineHandle,
     shell: Shell,
     pending: HashMap<RequestId, Purpose>,
@@ -1403,6 +1408,7 @@ impl State {
             thread_near_top: Arc::new(AtomicBool::new(false)),
             open_timelines: Vec::new(),
             timelines_ready: HashSet::new(),
+            windows: windows::Windows::default(),
             engine,
             shell,
             pending: HashMap::new(),
@@ -1706,7 +1712,8 @@ impl State {
                 self.accounts.set_room_list(&account, list);
                 // Its drafts are read once its rooms are known: the store keeps them by room.
                 self.list_drafts(&account);
-                self.cancel_memos_in_replaced_rooms(&account);
+                self.cancel_memos_in_replaced_rooms();
+                self.in_other_windows(State::cancel_memos_in_replaced_rooms);
                 // A room turning public (or private) may hold back (or show) its media: the
                 // preview's, and what its rows on screen load.
                 self.safety_changed();
@@ -1777,7 +1784,8 @@ impl State {
                     .get(&account)
                     .and_then(|data| data.timeline(&key))
                     .map_or(0, |timeline| timeline.entries.len().saturating_sub(1));
-                let incoming_while_away = !self.window_focused && diffs.iter().any(|diff| {
+                let focused = self.focused_on(&account, &key);
+                let incoming_while_away = !focused && diffs.iter().any(|diff| {
                     let other = |entry: &matrix_core::TimelineEntry| matches!(&entry.kind, matrix_core::EntryKind::Message(message) if message.sender_id != account.as_str() && !message.pending);
                     match diff {
                         matrix_core::TimelineDiff::PushBack(entry) => other(entry),
@@ -1786,9 +1794,9 @@ impl State {
                         _ => false,
                     }
                 });
-                let following_live = self.window_focused
+                let following_live = focused
                     && key.thread.is_none()
-                    && self.at_bottom.load(Ordering::Relaxed)
+                    && self.at_bottom_of(&account, &key)
                     && !diffs.iter().any(|diff| matches!(diff, matrix_core::TimelineDiff::Reset(_)))
                     && self
                         .accounts
@@ -1837,7 +1845,7 @@ impl State {
                 // A room's change can name a sender its open thread still shows as an ID.
                 self.fill_known_senders(&account, &key.room_id);
                 self.refresh_message_people();
-                if self.window_focused {
+                if focused {
                     self.mark_timeline_read(account, key);
                 }
                 self.request_timeline_media();
@@ -2064,7 +2072,7 @@ impl State {
                 ));
             }
             Event::IncomingCall(ring) => {
-                if !self.window_focused {
+                if !self.any_window_focused() {
                     self.notify_ring(&ring, tx);
                 }
                 self.rings.retain(|known| !(known.account == ring.account && known.room_id == ring.room_id));
@@ -2181,7 +2189,8 @@ impl State {
         if !layout_menu && self.popover == Some(Popover::CallLayout) {
             self.popover = None;
         }
-        let shows = self.window_visible && self.call_here().is_some();
+        // Whichever window shows the stage: the others work out the same plan.
+        let shows = self.window_visible && self.call_here().is_some() || self.call_shown_elsewhere();
         let Some(call) = self.call.as_mut() else { return };
         // Called every frame: the plan is worked out again only when what it reads changed.
         let key = (shows, call.videos_key());
@@ -2431,6 +2440,7 @@ impl State {
                 // free. (Removing an account forgets its edits on their way.)
                 self.set_edit_aside(*edit);
                 self.resume_edits();
+                self.in_other_windows(State::resume_edits);
             }
             Purpose::MessageAction => self.notice = Some(Notice::problem(tf!("notice.message_action", error = error))),
             Purpose::Command => self.notice = Some(Notice::problem(tf!("notice.command", error = error))),
@@ -2661,18 +2671,13 @@ impl State {
         }
     }
 
-    /// Keeps the engine following exactly the timelines on screen (the room, and its thread when
-    /// one is open): closes the ones no longer shown, opens the new ones. Call after anything that
-    /// changes what is shown.
+    /// Keeps the engine following exactly the timelines on screen in any window (the room, and
+    /// its thread when one is open): closes the ones no longer shown, opens the new ones. Call
+    /// after anything that changes what is shown.
     fn sync_timeline(&mut self) {
-        let mut shown = Vec::new();
-        if let (Some(account), Some(room_id), Screen::Chat) = (&self.nav.account, self.active_room_id(), self.screen())
-        {
-            shown.push((account.clone(), TimelineKey::room(room_id)));
-            if let Some(root) = self.active_thread() {
-                shown.push((account.clone(), TimelineKey::thread(room_id, root)));
-            }
-        }
+        let shown = self.shown_here();
+        // What this window showed until now: what it keeps of a timeline goes with it.
+        let before: Vec<_> = [&self.composer, &self.thread_composer].iter().filter_map(|c| c.owner.clone()).collect();
         let visiting = shown.first().map(|(account, key)| (account.clone(), key.room_id.clone()));
         // Another room (or none) closes the side panel; the same room's timeline opening again
         // after it failed to keeps it.
@@ -2709,13 +2714,15 @@ impl State {
         if !moved.is_empty() {
             self.settle_typing(&moved);
         }
-        let (gone, kept): (Vec<_>, Vec<_>) = self.open_timelines.drain(..).partition(|open| !shown.contains(open));
+        let anywhere = self.shown_anywhere();
+        let (gone, kept): (Vec<_>, Vec<_>) = self.open_timelines.drain(..).partition(|open| !anywhere.contains(open));
         for (account, key) in gone {
-            if key.thread.is_none() {
+            let here = before.contains(&(account.clone(), key.clone()));
+            if here && key.thread.is_none() {
                 self.near_top.store(false, Ordering::Relaxed);
                 self.at_bottom.store(false, Ordering::Relaxed);
                 self.newest_jump.timeline_changed();
-            } else {
+            } else if here {
                 self.thread_near_top.store(false, Ordering::Relaxed);
             }
             self.accounts.timeline_closed(&account, &key);
@@ -2728,13 +2735,13 @@ impl State {
             self.engine.send(Command::CloseTimeline { account, key });
         }
         self.open_timelines = kept;
-        for (account, key) in shown {
+        for (account, key) in anywhere {
             if self.open_timelines.contains(&(account.clone(), key.clone())) {
                 continue;
             }
             self.accounts.timeline_opened(&account, &key);
             // Whatever was shown before (another room, or none), the button waits for this one.
-            if key.thread.is_none() {
+            if key.thread.is_none() && shown.contains(&(account.clone(), key.clone())) {
                 self.newest_jump.timeline_changed();
             }
             // A thread kept from before shows the senders the room has named since.
@@ -2789,6 +2796,10 @@ impl State {
     /// The app is quitting: the read positions still held back go now, and the engine waits a
     /// moment for them, so the rooms just read stay read on the next start.
     pub fn quitting(&mut self) {
+        // What the room windows' composers hold, as their windows don't lose focus first.
+        self.in_other_windows(|s| {
+            s.write_drafts(std::time::Instant::now(), true);
+        });
         for command in self.receipts.flush() {
             self.dispatch(command, Purpose::Read);
         }
@@ -2851,7 +2862,10 @@ impl State {
             return;
         }
         self.breath.ask();
-        for (account, key) in self.open_timelines.clone() {
+        for (account, key) in self.shown_here() {
+            if !self.open_timelines.contains(&(account.clone(), key.clone())) {
+                continue;
+            }
             self.unmark(&account, &key.room_id);
             self.accounts.mark_read(&account, &key.room_id);
             self.conversation_seen(&account, &key.room_id);
@@ -2879,8 +2893,11 @@ impl State {
         {
             changed |= self.poll_location_consent(tx);
         }
-        // Whatever closed or replaced a dialog since, a widget's question shows once none does.
-        changed |= self.settle_widget_prompts();
+        // Whatever closed or replaced a dialog since, a widget's question shows once none does,
+        // in the main window.
+        if !self.in_room_window() {
+            changed |= self.settle_widget_prompts();
+        }
         changed |= self.accounts.poll_timelines(tx, self.reduced_motion.get());
         let now = std::time::Instant::now();
         for command in self.receipts.due(now) {
@@ -2891,9 +2908,10 @@ impl State {
         }
         // Images decoded since the last frame count at their exact size from now on.
         changed |= self.media.measure();
-        changed |= self
-            .upload_thumbnails
-            .sync(&self.media, self.composer.attachments.iter().chain(&self.thread_composer.attachments));
+        // Every window's composers: a thumbnail another window shows stays.
+        let mut thumbnails = std::mem::take(&mut self.upload_thumbnails);
+        changed |= thumbnails.sync(&self.media, self.all_composers().flat_map(|c| c.attachments.iter()));
+        self.upload_thumbnails = thumbnails;
         changed |= self.preview.as_mut().is_some_and(|preview| preview.content.poll());
         // However the preview moved (a key, an arrow, a thumbnail, opening), its thumbnail shows.
         if std::mem::take(&mut self.reveal_thumbnail)
@@ -2950,12 +2968,14 @@ impl State {
             if !flag.swap(false, Ordering::Relaxed) {
                 continue;
             }
-            if let Some((account, key)) =
-                self.open_timelines.iter().find(|(_, key)| key.thread.is_some() == thread).cloned()
+            // This window's timeline: another window's are its own to load.
+            if let Some(open) = self.shown_here().into_iter().find(|(_, key)| key.thread.is_some() == thread)
+                && self.open_timelines.contains(&open)
             {
-                changed |= self.load_older(account, key);
+                changed |= self.load_older(open.0, open.1);
             }
         }
+        self.poll_windows(tx);
         changed
     }
 
@@ -3026,7 +3046,9 @@ impl State {
         // focused window.
         self.sync_watching();
         let stage = self.call_here().is_some();
-        if let Some(call) = self.call.as_mut() {
+        // The window showing the stage moves its glow; the others leave it be.
+        let elsewhere = !stage && self.call_shown_elsewhere();
+        if let Some(call) = self.call.as_mut().filter(|_| !elsewhere) {
             if !stage || !focused || still {
                 call.glow.pause();
             } else {
@@ -4636,6 +4658,10 @@ impl State {
 
     pub fn select_room(&mut self, room_id: &str) {
         let Some(account) = self.nav.account.clone() else { return };
+        // A room shows in one window at a time: the window showing it comes forward instead.
+        if self.focus_room_window(&account, room_id) {
+            return;
+        }
         self.unmark(&account, room_id);
         self.accounts.mark_read(&account, room_id);
         self.conversation_seen(&account, room_id);
@@ -4669,6 +4695,9 @@ impl State {
 
     /// Shows a room of any account in a scope whose sidebar lists it.
     pub fn open_room(&mut self, account: &AccountId, room_id: &str) {
+        if self.focus_room_window(account, room_id) {
+            return;
+        }
         let Some(data) = self.accounts.get(account) else { return };
         let current = self.nav.scopes.get(account).cloned().unwrap_or(Scope::Home);
         let lists = |scope: &Scope| {
