@@ -2937,6 +2937,11 @@ fn keeping_read_receipts_private_should_select_it() {
         let safety = matrix_core::Safety::default();
         s.apply(Event::Safety { account: AccountId::new(demo::ADA), safety }, &mut rune::Tx::default());
     });
+    // Tall enough that the card shows without scrolling.
+    rt.set_viewport((1200.0, 2400.0), 1.0);
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
     press(&mut rt, "safety-read-receipts-false");
     assert!(!rt.state.active_account().unwrap().safety.send_read_receipts);
 }

@@ -81,12 +81,17 @@ Date: 2026-11-22
   failed save keeps the invitation).
 - **Read receipts:** Settings → Safety offers "Send read receipts" or "Keep them private"
   (desktop), a switch (phones); on by default. Off, every read (an open timeline's,
-  `Command::MarkRoomRead`, the command line's `rooms mark-read`) goes out as `m.read.private` beside the
-  fully-read marker, never as `m.read`; others' receipts still show. The engine picks the receipt
-  per read (`Account::read_receipt_type`): it waits for a change being saved, then follows the
-  choices the server last confirmed, or this device's copy before any, and sends private when
-  neither can be read. A public receipt sent before the switch stays where it was. Typing notices
-  are unaffected.
+  `Command::MarkRoomRead`, the command line's `rooms mark-read`) sends its receipt as
+  `m.read.private`, never `m.read`; the fully-read marker moves as ADR 0006 says, and others'
+  receipts still show. The engine decides per read (`Account::read_receipt_type`), apart from the
+  other choices, and errs private: public only when no opt-out is on its way (counted from the
+  moment `SetSafety` arrives, before its turn in the queue), this device's synced copy doesn't
+  turn them off (so another session's opt-out counts as soon as it syncs), and the server's copy
+  lets them go. That copy is read at the first read, kept, set by the user's own save, and read
+  again after any sync that brings `im.vector.web.settings`; while it can't be read (5 s), reads
+  go out private. Turning receipts back on takes effect once the next sync brings the change
+  here. A public receipt sent before the switch stays where it was. Typing notices are
+  unaffected.
 - **Pictures in invitations:** with `invite_pictures` off, invitations show initials for the
   room and the inviter everywhere they appear, and their pictures are never fetched.
 - **Media:** `ShowMedia::{Always, Private, Never}` (MSC4278's `on`, `private`, `off`). `Private`

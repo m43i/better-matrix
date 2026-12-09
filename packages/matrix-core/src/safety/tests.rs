@@ -376,3 +376,51 @@ async fn reads_should_follow_a_choice_another_client_synced_here() {
     let account = server.synced_account().await;
     assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
 }
+
+#[tokio::test]
+async fn an_opt_out_synced_from_another_session_should_win_over_the_servers_answer_read_before() {
+    let server = Homeserver::new(json!([{ "type": ELEMENT_SETTINGS, "content": { "sendReadReceipts": false } }]));
+    let account = server.synced_account().await;
+    account.receipts.saved(true);
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+}
+
+#[tokio::test]
+async fn a_read_before_the_choice_syncs_here_should_follow_the_servers_copy() {
+    let server = Homeserver::new(json!([]));
+    let account = server.synced_account().await;
+    account.save_account_data(ELEMENT_SETTINGS, &json!({ "sendReadReceipts": false })).await.unwrap();
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+}
+
+#[tokio::test]
+async fn a_read_while_an_opt_out_waits_its_turn_should_go_out_private() {
+    let server = Homeserver::new(json!([]));
+    let account = server.synced_account().await;
+    let opting_out = account.opting_out();
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+    drop(opting_out);
+    assert_eq!(account.read_receipt_type().await, ReceiptType::Read);
+}
+
+#[tokio::test]
+async fn a_sync_bringing_elements_settings_should_make_the_next_read_ask_the_server_again() {
+    let server = Homeserver::new(json!([]));
+    let account = server.synced_account().await;
+    assert_eq!(account.read_receipt_type().await, ReceiptType::Read);
+    account.save_account_data(ELEMENT_SETTINGS, &json!({ "sendReadReceipts": false })).await.unwrap();
+    account.receipts.forget();
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+}
+
+#[tokio::test]
+async fn a_read_should_go_out_private_while_the_server_cant_say_what_the_user_chose() {
+    let server = crate::test_server::Server::new(|request| {
+        if request.contains(&format!("/account_data/{ELEMENT_SETTINGS}")) {
+            return json!({ crate::test_server::SERVER_ERROR_STATUS: true });
+        }
+        crate::test_server::thread_response(request)
+    });
+    let account = Account::for_test(&server.url()).await;
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+}

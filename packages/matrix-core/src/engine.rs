@@ -3842,7 +3842,13 @@ impl State {
             Command::SetSafety { account: id, change } => {
                 let changed = self.account(&id).map(|account| {
                     let queue = account.safety_queue.clone();
-                    queue.run(async move { account.change_safety(&change).await })
+                    // Reads asked for from now on go out private, even before the change's turn.
+                    let opting_out =
+                        (change == crate::SafetyChange::SendReadReceipts(false)).then(|| account.opting_out());
+                    queue.run(async move {
+                        let _opting_out = opting_out;
+                        account.change_safety(&change).await
+                    })
                 });
                 Box::pin(async move {
                     let safety = changed?.await?;
@@ -4960,6 +4966,9 @@ async fn sync_until_error(
                 && let Ok(layout) = account.sidebar_layout().await
             {
                 sink.emit(Event::SidebarLayout { account: account.id().clone(), layout });
+            }
+            if crate::safety::receipts_changed_in(&response.account_data) {
+                account.receipts.forget();
             }
             if crate::safety::changed_in(&response.account_data)
                 && let Some(safety) = account.synced_safety().await

@@ -102,7 +102,7 @@ export default function SafetyScreen() {
         <ListRow
           testID="safety-read-receipts"
           icon="check"
-          title={t('mobile.safety.read_receipts')}
+          title={t('safety.read_receipts_send')}
           toggle={{
             value: safety.send_read_receipts,
             onChange: (on) => change(store, id, { type: 'SendReadReceipts', data: on }),

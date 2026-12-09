@@ -93,6 +93,8 @@ pub struct Account {
     /// Safety changes, run in the order they were asked for: two quick choices of one setting
     /// end on the later one (`crate::safety`).
     pub(crate) safety_queue: crate::drafts::DraftQueue,
+    /// Whether reads go out as public receipts (`crate::safety`).
+    pub(crate) receipts: Arc<crate::safety::ReceiptChoice>,
     /// Changes to rooms' and spaces' settings, power levels and rooms, run in the order the
     /// engine got them: each reads the state the one before left, so two edits of the same event
     /// can't undo each other (`crate::admin`).
@@ -490,6 +492,7 @@ impl Account {
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
+            receipts: Arc::default(),
             admin_changes: crate::drafts::DraftQueue::default(),
             drafts: crate::drafts::DraftQueue::default(),
             room_list: Arc::default(),
@@ -535,6 +538,7 @@ impl Account {
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
+            receipts: Arc::default(),
             admin_changes: crate::drafts::DraftQueue::default(),
             drafts: crate::drafts::DraftQueue::default(),
             room_list: Arc::default(),
@@ -697,6 +701,7 @@ impl Account {
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
+            receipts: Arc::default(),
             admin_changes: crate::drafts::DraftQueue::default(),
             drafts: crate::drafts::DraftQueue::default(),
             room_list: Arc::default(),
@@ -1806,6 +1811,7 @@ mod tests {
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
+            receipts: Arc::default(),
             admin_changes: crate::drafts::DraftQueue::default(),
             drafts: crate::drafts::DraftQueue::default(),
             room_list: Arc::default(),

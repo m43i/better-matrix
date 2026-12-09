@@ -17,6 +17,7 @@
 //!   user's own unread counts on every session but show no one else.
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
 use matrix_sdk::ruma::api::client::reporting::report_user;
@@ -194,6 +195,70 @@ pub enum ReportTarget {
     },
 }
 
+/// How long a read waits for the server's copy of the receipt choice before going out private.
+const RECEIPT_CHOICE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// What decides whether reads go out as public receipts, for one account, apart from the other
+/// choices: a read never waits on, or trusts, a refresh of anything but this one setting.
+#[derive(Debug, Default)]
+pub(crate) struct ReceiptChoice {
+    /// Opt-outs asked for and not yet saved or failed ([`Account::opting_out`]).
+    opting_out: AtomicUsize,
+    /// Bumped whenever a sync brings Element's settings: an answer read before is stale.
+    generation: AtomicU64,
+    /// The server's `sendReadReceipts`, as last read or saved, with the generation it holds for.
+    server: std::sync::Mutex<Option<(u64, bool)>>,
+}
+
+impl ReceiptChoice {
+    /// Whether no opt-out is on its way.
+    fn sends(&self) -> bool {
+        self.opting_out.load(Ordering::SeqCst) == 0
+    }
+
+    /// The generation now, and the server's answer if it still holds.
+    fn known(&self) -> (u64, Option<bool>) {
+        let generation = self.generation.load(Ordering::SeqCst);
+        let known = self.server.lock().ok().and_then(|server| *server);
+        (generation, known.filter(|(at, _)| *at == generation).map(|(_, send)| send))
+    }
+
+    /// The server's answer, read at `generation`: kept unless a sync brought the settings since.
+    fn remember(&self, generation: u64, send: bool) {
+        if let Ok(mut server) = self.server.lock()
+            && self.generation.load(Ordering::SeqCst) == generation
+        {
+            *server = Some((generation, send));
+        }
+    }
+
+    /// The user's own choice, just saved: it holds until a sync brings the settings again.
+    fn saved(&self, send: bool) {
+        if let Ok(mut server) = self.server.lock() {
+            *server = Some((self.generation.load(Ordering::SeqCst), send));
+        }
+    }
+
+    /// A sync brought Element's settings: the server is asked again at the next read.
+    pub(crate) fn forget(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// An opt-out on its way ([`Account::opting_out`]); dropping it ends the wait.
+pub(crate) struct OptingOut(std::sync::Arc<ReceiptChoice>);
+
+impl Drop for OptingOut {
+    fn drop(&mut self) {
+        self.0.opting_out.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Whether a sync's account data brings Element's settings, where the receipt choice lives.
+pub(crate) fn receipts_changed_in(account_data: &[Raw<AnyGlobalAccountDataEvent>]) -> bool {
+    account_data.iter().any(|raw| raw.get_field::<String>("type").ok().flatten().as_deref() == Some(ELEMENT_SETTINGS))
+}
+
 /// Whether a sync's account data changes the user's safety choices.
 pub(crate) fn changed_in(account_data: &[Raw<AnyGlobalAccountDataEvent>]) -> bool {
     account_data.iter().any(|raw| {
@@ -276,19 +341,42 @@ impl Account {
         Ok(read(&ignored, &media, &invites, &settings))
     }
 
-    /// The receipt a read goes out as: public `m.read`, or `m.read.private` when the user keeps
-    /// reads to themselves. Waits for a change being saved, then follows the choices the server
-    /// last confirmed, or this device's copy before any; private when neither can be read, as a
-    /// private receipt still counts for the user's own sessions.
+    /// The receipt a read goes out as: public `m.read` only when nothing says the user keeps reads
+    /// to themselves, else `m.read.private`, which still counts for the user's own sessions. Private
+    /// while an opt-out is on its way, when this device's copy says so (another session's choice
+    /// counts as soon as it syncs), and unless the server's copy, as last read, lets them go: it is
+    /// read again after a sync brings Element's settings, and private stands in while it can't be.
     pub(crate) async fn read_receipt_type(&self) -> ReceiptType {
-        let confirmed = self.safety_changes.lock().await.as_ref().map(|safety| safety.send_read_receipts);
-        let send = match confirmed {
-            Some(send) => send,
-            None => {
-                self.local_account_data(ELEMENT_SETTINGS).await.is_ok_and(|settings| sends_read_receipts(&settings))
-            }
-        };
+        let send = self.receipts.sends()
+            && self.local_account_data(ELEMENT_SETTINGS).await.is_ok_and(|settings| sends_read_receipts(&settings))
+            && self.server_sends_read_receipts().await
+            && self.receipts.sends();
         if send { ReceiptType::Read } else { ReceiptType::ReadPrivate }
+    }
+
+    /// Whether the server's copy of Element's settings lets reads go out as public receipts: the
+    /// answer last read, unless a sync brought the settings since; `false` when it can't be read.
+    async fn server_sends_read_receipts(&self) -> bool {
+        let (generation, known) = self.receipts.known();
+        if let Some(send) = known {
+            return send;
+        }
+        let read = tokio::time::timeout(RECEIPT_CHOICE_WAIT, self.server_account_data(ELEMENT_SETTINGS)).await;
+        match read {
+            Ok(Ok(settings)) => {
+                let send = sends_read_receipts(&settings);
+                self.receipts.remember(generation, send);
+                send
+            }
+            _ => false,
+        }
+    }
+
+    /// Notes an opt-out being asked for: reads go out private until the returned guard drops,
+    /// once the change is saved or has failed.
+    pub(crate) fn opting_out(&self) -> OptingOut {
+        self.receipts.opting_out.fetch_add(1, Ordering::SeqCst);
+        OptingOut(self.receipts.clone())
     }
 
     /// The choices as the server has them, at start and after a sync that carried some of their
@@ -334,6 +422,7 @@ impl Account {
                 let settings = self.server_account_data(ELEMENT_SETTINGS).await?;
                 self.save_account_data(ELEMENT_SETTINGS, &with_object(settings, SEND_READ_RECEIPTS, json!(sent)))
                     .await?;
+                self.receipts.saved(*sent);
             }
         }
         // The change is saved: a failure to read the rest back falls back on the choices the
