@@ -150,7 +150,8 @@ fn spec() -> AppSpec<State> {
                     at: Some((600, 280)),
                 });
             }),
-            // A saved message's toolbar, held by the pointer: Save is filled.
+            // A saved message: its toolbar shows Save filled once the pointer is on it (a
+            // `--script` moving onto `msg-<its event ID>`).
             ("demo-saved-toolbar", |s| {
                 demo::seed(s);
                 s.select_room(demo::DEMO_THREAD.0);
@@ -167,10 +168,9 @@ fn spec() -> AppSpec<State> {
                 };
                 let (mut rooms, spaces) = (account.rooms.clone(), account.spaces.clone());
                 if let Some(room) = rooms.iter_mut().find(|room| room.room_id == key.room_id) {
-                    room.saved.push(event_id.clone());
+                    room.saved.push(event_id);
                 }
                 s.accounts.set_room_list(&id, matrix_core::RoomList { rooms, spaces, ..Default::default() });
-                s.message_hover.toolbar(&(key, event_id), true);
             }),
             ("demo-forward", |s| {
                 demo::seed(s);

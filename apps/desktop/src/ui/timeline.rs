@@ -80,10 +80,6 @@ pub struct Context<'a> {
     /// Classic rows or chat bubbles.
     pub layout: MessageLayout,
     pub settings: &'a crate::state::Settings,
-    /// Which message's hover toolbar the pointer is with.
-    pub hover: &'a crate::state::MessageHover,
-    /// Something floats over the timelines (`State::timeline_covered`): its rows don't hover.
-    pub covered: bool,
 }
 
 impl<'a> Context<'a> {
@@ -115,8 +111,6 @@ impl<'a> Context<'a> {
             show_room_changes: s.settings.show_room_changes,
             layout: s.settings.message_layout,
             settings: &s.settings,
-            hover: &s.message_hover,
-            covered: false,
         }
     }
 
@@ -150,11 +144,6 @@ impl<'a> Context<'a> {
     /// Whether `message` sits at the timeline's right: the user's own, in chat bubbles.
     fn on_right(&self, message: &Message) -> bool {
         self.layout == MessageLayout::Bubbles && message.sender_id == self.account.as_str()
-    }
-
-    /// `message` in this timeline, as the hover toolbar's state names it.
-    fn at(&self, message: &Message) -> crate::state::MessageAt {
-        (self.key.clone(), message.event_id.clone())
     }
 
     /// A key unique to this timeline, so the room and a thread can show the same message.
@@ -731,12 +720,7 @@ pub fn timeline(
     if timeline.is_some_and(|t| t.landing != crate::state::Landing::Idle) {
         viewport = viewport.instant_changes();
     }
-    let frame = col().key(format!("{view_key}-frame")).w_full().grow(1.0).min_h(0.0).justify_end().child(viewport);
-    // Rune hovers by rectangle, not by the topmost hit: under a popover (the emoji picker, a
-    // menu, search) or a composer's suggestions the rows would light up and show their toolbars
-    // as the pointer crossed it. Inert, they don't, and the rest of the window keeps its focus
-    // and input.
-    if cx.covered { frame.inert() } else { frame }
+    col().key(format!("{view_key}-frame")).w_full().grow(1.0).min_h(0.0).justify_end().child(viewport)
 }
 
 /// Where the room's visible history begins: its true start, or as far back as its history
@@ -1112,7 +1096,7 @@ fn classic_row(
     let actions = interactive && !message.pending;
     // At the content's top right on every row, so it keeps its place from one row to the next.
     let content = if actions {
-        content.child(toolbar(cx, key, message, ToolbarAt::TopEnd { said: cx.content_width }, p))
+        content.child(toolbar(cx, message, ToolbarAt::TopEnd { said: cx.content_width }, p))
     } else {
         content
     };
@@ -1137,8 +1121,7 @@ fn classic_row(
     } else if message.highlighted && message.sender_id != cx.account.as_str() {
         row = row.fill(p.warning.alpha(0.10)).border_sides([0.0, 0.0, 0.0, 3.0], p.warning);
     }
-    // Under another message's toolbar, which holds the pointer, the row shows no hover.
-    if interactive && !under_held_toolbar(cx, key, message) {
+    if interactive {
         row = row.hover(p.hover);
     }
     if actions { message_actions(row, cx, message) } else { row }
@@ -1254,7 +1237,7 @@ fn bubble_row(cx: &Context<'_>, key: &str, item: &TimelineItem, continues: bool,
         } else {
             ToolbarAt::TopEnd { said: said_width }
         };
-        said.child(toolbar(cx, key, message, at, p))
+        said.child(toolbar(cx, message, at, p))
     } else {
         said
     };
@@ -1369,7 +1352,7 @@ pub(super) fn editable(message: &Message, own: &str) -> bool {
 /// the message is hovered (or its reaction picker or menu is open), placed `at` what the message
 /// says. A timeline too narrow for the whole toolbar keeps only More, whose menu offers the
 /// rest.
-fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Palette) -> El {
+fn toolbar(cx: &Context<'_>, message: &Message, at: ToolbarAt, p: &Palette) -> El {
     let event_id = message.event_id.clone();
     // A call's card keeps no reactions, and a thread has no threads.
     let (react, thread) = (!matches!(message.content, MessageContent::Call(_)), !cx.in_thread());
@@ -1385,9 +1368,6 @@ fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Pa
     let width = toolbar_width(buttons);
     let (left, top, right) = toolbar_pins(cx, message, at, width);
     let open = cx.picking == Some(event_id.as_str());
-    // The pointer on this toolbar, above its row, keeps it shown; on another's, hides it.
-    let at = cx.at(message);
-    let (held, covered) = (cx.hover.holds(&at), under_held_toolbar(cx, key, message) && !open);
     let target = if cx.in_thread() { ComposerTarget::Thread } else { ComposerTarget::Room };
     let button = |glyph: &'static rune::Icon, label: &str, name: &str| {
         el().key(cx.key(&format!("{name}-{event_id}")))
@@ -1403,7 +1383,7 @@ fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Pa
             .child(icon(glyph, 18.0).color(p.text_muted))
     };
     let (key, quoted) = (cx.key.clone(), message.clone());
-    let bar = row()
+    let mut bar = row()
         .key(cx.key(&format!("actions-{event_id}")))
         .w(width)
         .h(TOOLBAR_HEIGHT)
@@ -1414,17 +1394,14 @@ fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Pa
         .fill(p.surface)
         .border(1.0, p.divider)
         .shadow(2.0, 10.0, Color::BLACK.alpha(0.16))
-        .group_opacity(if open || held { 1.0 } else { 0.0 }, if covered { 0.0 } else { 1.0 })
-        // Held or let go, it shows or hides with the pointer, not on a fade of its own.
+        .group_opacity(if open { 1.0 } else { 0.0 }, 1.0)
+        // It shows or hides with the pointer, not on a fade of its own.
         .instant_changes()
-        // Rune hit-tests only what draws: a hidden toolbar never hears the pointer, so it
-        // holds nothing and takes no press, and one shown under the pointer hears it arrive. A
-        // press between its buttons is its own, not the message's under it, and shows no hand.
-        .on_hover_change(move |s: &mut State, inside, _| s.message_hover.toolbar(&at, inside))
+        // Rune hit-tests only what draws: a hidden toolbar takes no press, and the pointer on
+        // a shown one, above its row, keeps its row hovered and the row under it not. A press
+        // between its buttons is its own, not the message's under it, and shows no hand.
         .on_press(|_: &mut State| {})
         .cursor(rune::Cursor::Default);
-    // Under another message's toolbar, its own is out of reach: Tab doesn't stop in it unseen.
-    let mut bar = if covered { bar.inert() } else { bar };
     if react {
         bar = bar.child(button(&icons::SMILE, t!("actions.react"), "react").on_press(move |s: &mut State| {
             s.toggle_popover(Popover::Emoji(EmojiFor::Reaction {
@@ -1477,16 +1454,6 @@ fn toolbar(cx: &Context<'_>, key: &str, message: &Message, at: ToolbarAt, p: &Pa
         s.toggle_popover(Popover::MessageMenu { key: key.clone(), event_id: id.clone(), at: None });
     }));
     el().pin(left, Some(top), right, None).child(bar)
-}
-
-/// Whether the row `key` of `message` lies under another message's toolbar that holds the
-/// pointer, as laid out last frame: the row shows no hover, and its own toolbar hides, out of
-/// reach. Rows elsewhere keep theirs, keyboard focus in them included.
-fn under_held_toolbar(cx: &Context<'_>, key: &str, message: &Message) -> bool {
-    let Some(held) = cx.hover.other_held(&cx.at(message)) else { return false };
-    let bar = rune::memo::layout(&cx.key(&format!("actions-{held}")));
-    let (Some(bar), Some(row)) = (bar, rune::memo::layout(key)) else { return false };
-    bar[0] < row[0] + row[2] && row[0] < bar[0] + bar[2] && bar[1] < row[1] + row[3] && row[1] < bar[1] + bar[3]
 }
 
 /// The message a reply answers: who wrote it and an excerpt, behind a bar. Pressing it goes to

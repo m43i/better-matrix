@@ -5137,7 +5137,8 @@ fn holding_one_toolbar_should_leave_keyboard_focus_in_another_messages() {
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }
-    assert!(rt.state.message_hover.holds(&(TimelineKey::room(demo::DEMO_THREAD.0), "$short-2".to_owned())));
+    let (_, held) = rt.presented("actions-$short-2").expect("the toolbar under the pointer");
+    assert!(held > 0.99, "the toolbar under the pointer hides: {held}");
     let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
     assert_eq!(focused.as_deref(), Some("react-$short-0"), "keyboard focus stays where it was");
     let (_, opacity) = rt.presented("actions-$short-0").expect("its toolbar");

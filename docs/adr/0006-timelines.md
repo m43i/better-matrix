@@ -145,14 +145,11 @@ see who is typing there.
   Under More the menu opens below it, or above it where only that side has room; taller than
   both, it takes the larger and scrolls (Rune's `anchored_fit`) instead of running off the
   window's bottom. The message menu establishes a modal input boundary, so rows behind it cannot hover or
-  reveal their toolbars. Under other popovers (the emoji picker, a menu, search) the timelines
-  go inert, and under a composer's suggestions its own timeline (`State::timeline_covered`):
-  Rune hovers by rectangle, not by the topmost hit, so their rows lit up and showed their
-  toolbars as the pointer crossed the panel. Inert, only the timelines lose the pointer (and
-  their scrolling) meanwhile; the composer, the top bar, the call controls and focus elsewhere
-  are untouched, which a modal boundary on every popover would not leave them. The read
-  receipts' panel, opened from a button inside the timeline, leaves it live so the button keeps
-  the keyboard. Calls keep their own controls.
+  reveal their toolbars. Other popovers (the emoji picker, a menu, search) and a composer's
+  suggestions leave the timelines live: Rune hovers the topmost hit and its hover groups, so
+  the rows under a panel don't light up or show their toolbars as the pointer crosses it, and
+  the timelines keep their scrolling and keyboard focus meanwhile. Calls keep their own
+  controls.
   `Command::Forward` reads the open timeline's latest event JSON (including edits), strips source
   relations, mentions and legacy reply fallbacks, and sends the text or attachment through the
   chosen room on the same account. The destination picker separates Rooms (`#` and name)
@@ -242,17 +239,13 @@ see who is typing there.
     Thread, Save on readable messages (a filled bookmark once saved, as in the menu, where
     pressing it unsaves), Edit on the user's own editable text, a rule, then More; content narrower than the whole toolbar keeps only More. More's
     menu is the right click's, every action the toolbar's included, so the two never differ
-    (Add reaction anchors the picker at More when the toolbar has no React). Rising out of its row, the toolbar can lie over the message above, so the
-    pointer can be over two messages at once. The toolbar shows through its row's hover group;
-    a shown toolbar the pointer is on holds it (`MessageHover`, from the toolbar's
-    `on_hover_change`): it stays shown, and the row it lies over (by last frame's layout) shows
-    no hover and no toolbar, its toolbar out of reach (inert, so Tab doesn't stop in it
-    unseen); other rows keep theirs, keyboard focus in them included. Rune hit-tests only what
-    draws, so a hidden toolbar holds nothing and takes no press or right click, and one shown
-    under the pointer hears it arrive (`on_hover_change` reaches only the topmost hit and its
-    ancestors); a press between a shown toolbar's buttons is its own, with no hand cursor.
-    Rune's hover groups are rectangles: joining the toolbar to its row's group lit the next
-    message's hidden toolbar over the bottom of each message.
+    (Add reaction anchors the picker at More when the toolbar has no React). Rising out of its row, the toolbar can lie over the message above.
+    It shows through its row's hover group, which Rune lights from the topmost hit: the pointer
+    on a shown toolbar keeps its own row hovered and the row it lies over not, so that row
+    shows no hover and no toolbar; other rows keep theirs, keyboard focus in them included.
+    Rune hit-tests only what draws, so a hidden toolbar takes no hover, press or right click
+    (the row under it keeps them); a press between a shown toolbar's buttons is its own, with
+    no hand cursor.
 - **Reactions, replies, threads:**
   - `Command::React` toggles the user's reaction (`toggle_reaction`). Messages carry each
     reaction's count, whether the user is among them, and who used it (`Reaction::senders`,

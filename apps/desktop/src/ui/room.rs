@@ -31,7 +31,7 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
         return super::overview::overview(s, account, width, layout.sidebar.is_some(), p);
     };
     let key = TimelineKey::room(&room.room_id);
-    let cx = Context { covered: s.timeline_covered(ComposerTarget::Room), ..Context::new(s, account, room, &key) };
+    let cx = Context::new(s, account, room, &key);
     let mut main = col()
         .key("room")
         .grow(1.0)

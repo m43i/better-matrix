@@ -98,7 +98,6 @@ pub use link_previews::LinkPreviews;
 pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
 pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
-pub use message_actions::{MessageAt, MessageHover};
 pub use navigation::{navigate, navigate_now};
 pub use newest::{JumpButton, NewestJump, ROOM_TIMELINE};
 pub use pack_manager::{ImageForm, PackField, PackManager};
@@ -1184,8 +1183,6 @@ pub struct State {
     pub popover: Option<Popover>,
     /// Which rooms the sidebar lists.
     pub room_filter: RoomFilter,
-    /// Which message's hover toolbar the pointer is with.
-    pub message_hover: MessageHover,
     pub modal: Option<Modal>,
     /// Running widgets' questions, oldest first, until answered or their run ends; the oldest
     /// shows whenever no other dialog does.
@@ -1353,7 +1350,6 @@ impl State {
             revealed_media: HashSet::new(),
             popover: None,
             room_filter: RoomFilter::All,
-            message_hover: MessageHover::default(),
             modal: None,
             widget_prompts: Vec::new(),
             widget_contexts: HashMap::new(),
@@ -4852,18 +4848,6 @@ impl State {
         if picking {
             self.request_gifs();
         }
-    }
-
-    /// Whether something floats over the timeline that `target`'s composer writes to, which its
-    /// rows must not hover through: a popover, or that composer's suggestions. Two popovers
-    /// open from inside a timeline leave it live, as they always did: the message menu is modal
-    /// already, and a message's people list keeps the keyboard on what opened it.
-    pub fn timeline_covered(&self, target: ComposerTarget) -> bool {
-        let popover = self
-            .popover
-            .as_ref()
-            .is_some_and(|popover| !matches!(popover, Popover::MessageMenu { .. } | Popover::MessagePeople { .. }));
-        popover || self.suggestions(target).is_some()
     }
 
     /// A popover's field must dismiss before the editor consumes Escape to blur itself.
