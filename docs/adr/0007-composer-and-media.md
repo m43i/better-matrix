@@ -42,7 +42,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     field shows as typed, never as markup, as do bare web addresses (`…/__tests__/…` isn't
     emphasis, `&copy` isn't an entity, `markdown::addresses_as_typed`; emphasis closing on an
     address's last characters still closes), and every line break stays one: chat text isn't
-    wrapped by hand the way Markdown files are. Text without formatting goes plain.
+    wrapped by hand the way Markdown files are. A lone `-` under a line is a list item being
+    typed, not a setext underline: the line above stays a line, in the preview and as sent
+    (`---` still makes it a heading). Text without formatting goes plain.
     Code fences are Markdown's: the lines inside go as typed (toolbar marks there don't apply),
     blank lines at a fence's edges go (HTML readers drop a code block's first line break), a toolbar
     list item's marker goes on its first line with words (an item blank throughout goes nowhere),
