@@ -280,7 +280,12 @@ fn markdown(
 
 /// What pads a chip's words inside its link (a narrow no-break space): unlike the chip's painted
 /// padding, it takes room in the line, so the words breathe and neighbouring chips stay apart.
+/// A selection copied by dragging carries it (an accepted limit, until rune-kit pads link chips
+/// itself); Copy text copies the body as sent.
 const CHIP_PAD: char = '\u{202f}';
+/// What ends a chip's words after their padding (a word joiner): not whitespace, so the padding
+/// stays where a block's trailing whitespace is trimmed.
+const CHIP_END: &str = "\u{202f}\u{2060}";
 
 /// `source` with each mention (a matrix.to link, as [`matrix_core::html::to_markdown`] writes
 /// it: `[words](https://matrix.to/#/@id)`) padded as a chip ([`CHIP_PAD`]), a person named as
@@ -313,7 +318,7 @@ fn named_mentions<'a>(source: &'a str, names: &NameFormat) -> std::borrow::Cow<'
             }
             None => out.push_str(written),
         }
-        out.push(CHIP_PAD);
+        out.push_str(CHIP_END);
         at = words.end;
     }
     out.push_str(&source[at..]);
@@ -332,7 +337,7 @@ fn hashtags_as_links(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, 
     for found in tags {
         out.push_str(&source[at..found.range.start]);
         let words = &source[found.range.clone()];
-        out.push_str(&format!("[{CHIP_PAD}{words}{CHIP_PAD}](<{}>)", crate::state::hashtag_link(&found.tag)));
+        out.push_str(&format!("[{CHIP_PAD}{words}{CHIP_END}](<{}>)", crate::state::hashtag_link(&found.tag)));
         at = found.range.end;
     }
     out.push_str(&source[at..]);
@@ -986,7 +991,7 @@ mod tests {
     #[test]
     fn a_hashtag_in_markdown_should_link_to_its_search_outside_code() {
         let linked = hashtags_as_links(std::borrow::Cow::Borrowed("**#news** and `#code`"));
-        assert_eq!(linked, "**[\u{202f}#news\u{202f}](<better-matrix:hashtag/news>)** and `#code`");
+        assert_eq!(linked, "**[\u{202f}#news\u{202f}\u{2060}](<better-matrix:hashtag/news>)** and `#code`");
     }
 
     #[test]
@@ -1051,11 +1056,11 @@ mod tests {
         let source = "hi [Doe, Jane](https://matrix.to/#/@jane:x.org) and [Ops](https://matrix.to/#/#ops:x.org)";
         assert_eq!(
             named_mentions(source, &NameFormat::CommaToSpace),
-            "hi [\u{202f}Jane Doe\u{202f}](https://matrix.to/#/@jane:x.org) and [\u{202f}Ops\u{202f}](https://matrix.to/#/#ops:x.org)"
+            "hi [\u{202f}Jane Doe\u{202f}\u{2060}](https://matrix.to/#/@jane:x.org) and [\u{202f}Ops\u{202f}\u{2060}](https://matrix.to/#/#ops:x.org)"
         );
         assert_eq!(
             named_mentions(source, &NameFormat::AsSet),
-            "hi [\u{202f}Doe, Jane\u{202f}](https://matrix.to/#/@jane:x.org) and [\u{202f}Ops\u{202f}](https://matrix.to/#/#ops:x.org)"
+            "hi [\u{202f}Doe, Jane\u{202f}\u{2060}](https://matrix.to/#/@jane:x.org) and [\u{202f}Ops\u{202f}\u{2060}](https://matrix.to/#/#ops:x.org)"
         );
     }
 

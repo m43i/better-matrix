@@ -198,7 +198,8 @@ pub fn rules(text: &str) -> Vec<Range<usize>> {
 /// assert_eq!(mentions(room), [(5..8, "#ops:x.org".to_owned())]);
 /// ```
 pub fn mentions(text: &str) -> Vec<(Range<usize>, String)> {
-    if !text.contains("matrix.to/#/") {
+    // Both permalink forms: `https://matrix.to/#/…` and `matrix:…`.
+    if !text.contains("matrix") {
         return Vec::new();
     }
     let mut found = Vec::new();

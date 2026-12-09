@@ -324,19 +324,22 @@ impl Account {
     pub(crate) async fn report_own_presence(&self, report: impl Fn(crate::PersonPresence)) -> Option<Duration> {
         let me = self.user_id().ok()?;
         let before = self.known().await.messages_saved;
-        let mut current = self.read_own_presence(&me).await?;
+        let Some(mut current) = self.read_own_presence(&me).await else { return self.read_failed().await };
         if current.presence == PresenceState::Online && self.away_overridden().await {
             let _one_at_a_time = self.status_saves.lock().await;
             if self.away_overridden().await {
                 let announced = self.announce_status(Status::Away).await;
                 let mut known = self.known().await;
-                // Another status synced in meanwhile, or this failed: the next sync announces.
+                // Another status synced in meanwhile, or this failed: the next sync announces, and
+                // no backoff waits on it.
                 if !announced || known.saved.is_none_or(|saved| saved.status != Status::Away) {
                     known.announced = None;
+                    known.outvoted = None;
                 }
                 drop(known);
                 if announced {
-                    current = self.read_own_presence(&me).await?;
+                    let Some(again) = self.read_own_presence(&me).await else { return self.read_failed().await };
+                    current = again;
                     let mut known = self.known().await;
                     let online = current.presence == PresenceState::Online;
                     known.outvoted = online.then(|| Outvoted::after(known.outvoted));
@@ -370,6 +373,15 @@ impl Account {
                 None
             }
         }
+    }
+
+    /// After a presence read failed: while corrections back off, the next wait, longer; else
+    /// none (the next change the server reports reads again).
+    async fn read_failed(&self) -> Option<Duration> {
+        let mut known = self.known().await;
+        let outvoted = Outvoted::after(Some(known.outvoted?));
+        known.outvoted = Some(outvoted);
+        Some(outvoted.backoff)
     }
 
     /// Whether the user chose Away, this session announced it, and no other session outvotes it.
@@ -1011,6 +1023,52 @@ mod tests {
         }
         account.report_own_presence(|_| {}).await;
         assert_eq!(server.presence(), [json!("unavailable"), json!("unavailable"), json!("unavailable")]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_away_announcement_after_a_backoff_should_leave_the_retry_to_the_next_sync() {
+        let puts = Arc::new(Mutex::new(0));
+        let counted = puts.clone();
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains("/presence/") && request.starts_with("PUT") {
+                let mut puts = counted.lock().unwrap();
+                *puts += 1;
+                let refused =
+                    json!({ crate::test_server::NOT_FOUND_STATUS: true, "errcode": "M_NOT_FOUND", "error": "no" });
+                return if *puts == 3 { refused } else { json!({}) };
+            }
+            if request.contains("/presence/") {
+                return json!({ "presence": "online", "status_msg": "Lunch" });
+            }
+            if request.starts_with("PUT") {
+                return json!({});
+            }
+            crate::test_server::thread_response(request)
+        });
+        let account = Account::for_test(&server.url()).await;
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        assert!(account.report_own_presence(|_| {}).await.is_some(), "backing off");
+        if let Some(outvoted) = account.known().await.outvoted.as_mut() {
+            outvoted.retry_at = tokio::time::Instant::now();
+        }
+        assert_eq!(account.report_own_presence(|_| {}).await, None, "no read again at once");
+    }
+
+    #[tokio::test]
+    async fn a_presence_read_failing_while_backing_off_should_wait_longer() {
+        let readable = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let reads = readable.clone();
+        let server =
+            Homeserver::new(Value::Null, Some("Lunch"), move || reads.load(std::sync::atomic::Ordering::SeqCst));
+        let account = server.account().await;
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        let first = account.report_own_presence(|_| {}).await.unwrap();
+        if let Some(outvoted) = account.known().await.outvoted.as_mut() {
+            outvoted.retry_at = tokio::time::Instant::now();
+        }
+        readable.store(false, std::sync::atomic::Ordering::SeqCst);
+        let next = account.report_own_presence(|_| {}).await;
+        assert!(next.is_some_and(|next| next > first), "{first:?} then {next:?}");
     }
 
     #[tokio::test]

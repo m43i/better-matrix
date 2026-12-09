@@ -70,8 +70,9 @@ Date: 2026-11-22
     lock, so syncs don't wait. A status synced in meanwhile, or a failed announcement, is
     announced by the next sync. Still online after it means another session is online
     (Synapse shows the most present) or this one was active meanwhile: it reads and tries again
-    after 30 s, doubling to at most 10 min, sooner when the server shows something else or a
-    status is announced. Only the chosen status does this; a server's own idle
+    after 30 s, doubling to at most 10 min (a read failing meanwhile doubles it too), sooner when
+    the server shows something else or a status is announced; a failed announcement hands the
+    retry to the next sync and drops the backoff. Only the chosen status does this; a server's own idle
     `unavailable` (no status chosen, or Online) still turns online with activity. Hidden is not affected. Servers with presence
     switched off accept the status but show nobody's.
 - **Status message:** what the user says they are up to ("🌴 On vacation"), Matrix presence's

@@ -126,7 +126,10 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     `markdown::html_as_typed`), else its HTML read back as
     Markdown (`matrix_core::html::to_markdown`: mentions as matrix.to links drawn as chips (their
     words padded with a narrow no-break space each side, `CHIP_PAD`, which takes room in the line
-    where the chip's painted padding wouldn't, so chips side by side stay apart), custom
+    where the chip's painted padding wouldn't, so chips side by side stay apart; a word joiner
+    after it keeps a block's trailing trim from taking it. Accepted limit: a selection copied by
+    dragging carries the padding, as rune-kit can't mark a link's bytes uncopied; Copy text
+    copies the body as sent), custom
     emoji as their short code drawn as the picture, tables as pipe tables, code blocks as fences in
     their language, the reply fallback dropped, ☑/☐ list items as tasks, an empty item keeping its
     place). HTML Markdown can't hold keeps the classic layout below: spoilers, formulas,
