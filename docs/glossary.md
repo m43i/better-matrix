@@ -66,6 +66,10 @@ the user **added to Home**, each tagged with its space's name.
 : Copying the link to a person or room (a matrix.to link), copying their address (Matrix ID, or
 the room's main alias, else its ID), or showing the link as a QR code (`Shared`, `Popover::Share`).
 
+**Share sheet**
+: The system's own sharing panel (macOS), offered as Share… in the message menu: a message's
+words or its file go to another app (`State::share_message`). Not the share menu.
+
 **Shortcut**
 : A window-wide command bound to keys (`Shortcut`: Ctrl+K search, Ctrl+F search in the chat),
 one table read by Rune's keymap and by hints showing the keys. See [ADR 0005](adr/0005-navigation-and-settings.md).

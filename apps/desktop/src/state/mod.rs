@@ -52,7 +52,7 @@ mod scheduled;
 mod search;
 mod sections;
 mod share;
-pub use share::{ShareCopy, Shared};
+pub use share::{SHARE_SHEET, ShareCopy, ShareSheet, Shared, shareable};
 mod settings;
 pub mod shortcuts;
 pub use shortcuts::Shortcut;
@@ -938,6 +938,8 @@ enum Purpose {
     CopyImage,
     /// Saving an attachment in scratch before opening it with the default application.
     OpenFile(PathBuf),
+    /// Saving an attachment in scratch before handing it to the system's share sheet.
+    ShareFile(ShareSheet),
     /// Reading a room's members.
     Members {
         account: AccountId,
@@ -1130,6 +1132,8 @@ pub struct State {
     /// file is played again as it is, so one played again never writes its file over while it
     /// is read.
     scratch_files: HashMap<MediaRef, ScratchFile>,
+    /// A message's file saved for the share sheet, which the next `poll` shows.
+    share_sheet: Option<ShareSheet>,
     /// The [`AudioClip::id`] of the clip picked last.
     last_audio_id: u64,
     /// The [`Preview::visit`] of the item shown last.
@@ -1328,6 +1332,7 @@ impl State {
             audio: None,
             decoded_audio: Vec::new(),
             scratch_files: HashMap::new(),
+            share_sheet: None,
             last_audio_id: 0,
             preview_visits: 0,
             visits: shell.visits(),
@@ -2388,6 +2393,8 @@ impl State {
                     self.pack_edited(request, account, added, None);
                 }
                 Purpose::OpenFile(path) => self.shell.open_file(path.clone()),
+                // The sheet shows from the next frame's `poll`, which has the `Tx` it needs.
+                Purpose::ShareFile(sheet) => self.share_sheet = Some(sheet.clone()),
                 Purpose::Layout(account) => self.save_layout_again(account.clone()),
                 // Something saved while this list was on its way is listed now.
                 Purpose::Saved(account) => self.saved_changed(&account.clone()),
@@ -2571,6 +2578,7 @@ impl State {
             Purpose::Save => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
             Purpose::CopyImage => self.notice = Some(Notice::problem(tf!("notice.copy_image", error = error))),
             Purpose::OpenFile(_) => self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error))),
+            Purpose::ShareFile(_) => self.notice = Some(Notice::problem(tf!("notice.share", error = error))),
             Purpose::RecoveryKey | Purpose::Security => self.notice = Some(Notice::problem(error)),
             Purpose::Verification => self.verification_failed(request, error),
             Purpose::Identity => {}
@@ -2904,6 +2912,7 @@ impl State {
             tx.scroll_into_view_in("preview-strip", format!("preview-thumb-{}", preview.index));
         }
         changed |= self.call.as_mut().is_some_and(Call::measure_videos);
+        self.show_share_sheet(tx);
         self.retry_due(now, tx);
         self.search_people(now);
         self.search_gifs(now);

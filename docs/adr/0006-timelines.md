@@ -142,6 +142,12 @@ see who is typing there.
   with the shared file actions (copy image for images, download and open in the default app);
   they offer no copy-text action for their filename. Empty text has no copy action either.
   Phones use the same content rules in their message sheet, with the system share action too.
+  On macOS the desktop menu offers Share… after copy link (`State::share_message`, Rune's
+  `Tx::share`, an `NSSharingServicePicker` beside the message's row): a text message's words as
+  they show, or an attachment's file, saved to scratch first (`Purpose::ShareFile`) and handed
+  over from the next frame's `poll`, which has the `Tx` the sheet needs. Held-back media shares
+  nothing (ADR 0011). Rune has no share sheet on Windows or Linux, so the action is left out
+  there (`state::SHARE_SHEET`); a closed sheet says nothing, a failed one a notice.
   Under More the menu opens below it, or above it where only that side has room; taller than
   both, it takes the larger and scrolls (Rune's `anchored_fit`) instead of running off the
   window's bottom. The message menu establishes a modal input boundary, so rows behind it cannot hover or
