@@ -343,40 +343,46 @@ impl Row {
 }
 
 type Plan = Rc<Vec<(String, Row)>>;
-/// Where a plan has "New" dividers: a fading one and the current, at most.
+/// Where a plan has "New" dividers (a fading one and the current, at most), or date dividers.
 type Markers = Rc<[usize]>;
-/// A view's cached plan: the timeline and revision it is of, the rows and their "New" dividers.
-type CachedPlan = (AccountId, TimelineKey, u64, Plan, Markers);
+/// A view's cached plan: the timeline and revision it is of, the rows, their "New" dividers and
+/// their date dividers.
+type CachedPlan = (AccountId, TimelineKey, u64, Plan, Markers, Markers);
 
 thread_local! {
     /// Each timeline view's last plan, by view key, with the timeline and revision it is of and
-    /// where its "New" dividers are.
+    /// where its "New" and date dividers are.
     static PLANS: std::cell::RefCell<HashMap<String, CachedPlan>> =
         std::cell::RefCell::new(HashMap::new());
 }
 
 /// The plan of a timeline, made again only when it changed since the view last planned it.
-fn cached_plan(view_key: &str, cx: &Context<'_>, timeline: Option<&RoomTimeline>, revision: u64) -> (Plan, Markers) {
+fn cached_plan(
+    view_key: &str,
+    cx: &Context<'_>,
+    timeline: Option<&RoomTimeline>,
+    revision: u64,
+) -> (Plan, Markers, Markers) {
     PLANS.with(|plans| {
         let mut plans = plans.borrow_mut();
         if revision != 0
-            && let Some((account, key, planned, plan, markers)) = plans.get(view_key)
+            && let Some((account, key, planned, plan, markers, days)) = plans.get(view_key)
             && account == cx.account
             && key == cx.key
             && *planned == revision
         {
-            return (Rc::clone(plan), Rc::clone(markers));
+            return (Rc::clone(plan), Rc::clone(markers), Rc::clone(days));
         }
         let plan = Rc::new(plan(cx, timeline));
-        let markers: Markers = plan
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, row))| matches!(row, Row::ReadMarker(_)))
-            .map(|(at, _)| at)
-            .collect();
-        let entry = (cx.account.clone(), cx.key.clone(), revision, Rc::clone(&plan), Rc::clone(&markers));
+        let rows_where = |kind: fn(&Row) -> bool| -> Markers {
+            plan.iter().enumerate().filter(|(_, (_, row))| kind(row)).map(|(at, _)| at).collect()
+        };
+        let markers = rows_where(|row| matches!(row, Row::ReadMarker(_)));
+        let days = rows_where(|row| matches!(row, Row::Divider(_)));
+        let entry =
+            (cx.account.clone(), cx.key.clone(), revision, Rc::clone(&plan), Rc::clone(&markers), Rc::clone(&days));
         plans.insert(view_key.to_owned(), entry);
-        (plan, markers)
+        (plan, markers, days)
     })
 }
 
@@ -552,8 +558,12 @@ fn build_row(cx: &Context<'_>, timeline: &RoomTimeline, key: &str, row: &Row, p:
             _ => el().key(key.to_owned()),
         },
         Row::Divider(entry) => match entries.get(*entry).map(|e| &e.kind) {
+            // The day scrolled into stays at the top, over the messages under it, until the next
+            // day's pushes it out (the list's `virtual_sticky_headers`).
             Some(EntryView::DateDivider(at)) => {
                 rule_with_label(key, &date_label(local_ms(*at), local_ms(now_ms())), p.text_muted, p)
+                    .fill(p.bg)
+                    .sticky_top(0.0)
             }
             _ => el().key(key.to_owned()),
         },
@@ -586,7 +596,7 @@ pub fn timeline(
     // The plan leaves out people the user ignores: it is made again when that list changes too.
     // Everyone left out as ignored (shown, saved or being saved): the rows change with them.
     let version = plan_version(revision, cx.data.ignores_fingerprint());
-    let (plan, markers) = cached_plan(view_key, cx, timeline, version);
+    let (plan, markers, days) = cached_plan(view_key, cx, timeline, version);
     // The "New" divider that stays, if any: following new messages stops before it scrolls away.
     let unread = timeline.and_then(|timeline| {
         markers.iter().find_map(|&at| match plan.get(at) {
@@ -693,6 +703,10 @@ pub fn timeline(
     if revision != 0 {
         list = list.virtual_rows_version(version);
     }
+    // Each day's divider stays at the top while its messages scroll under it.
+    if !days.is_empty() {
+        list = list.virtual_sticky_headers(days.iter().copied());
+    }
 
     let flag = Arc::clone(near_top);
     let bottom = at_bottom.map(Arc::clone);
@@ -704,6 +718,8 @@ pub fn timeline(
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        // A message scrolled into view stays clear of the day's divider stuck at the top.
+        .scroll_margin(RULE_HEIGHT)
         // Hold the reading position when older messages arrive above it.
         .scroll_anchor()
         // Within a screen of the oldest loaded message: ask for the page before it.
@@ -734,6 +750,10 @@ pub fn timeline(
     }
     col().key(format!("{view_key}-frame")).w_full().grow(1.0).min_h(0.0).justify_end().child(viewport)
 }
+
+/// How tall a divider is (a day's, or "New"): the day's stuck at a timeline's top takes as much
+/// of it.
+pub const RULE_HEIGHT: f32 = 36.0;
 
 /// Where the room's visible history begins: its true start, or as far back as its history
 /// visibility lets this user read.
@@ -777,8 +797,8 @@ fn rule_with_label(key: &str, label: &str, color: rune::Color, p: &Palette) -> E
     row()
         .key(key.to_owned())
         .w_full()
+        .h(RULE_HEIGHT)
         .px(20.0)
-        .py(10.0)
         .gap(12.0)
         .center_y()
         .child(line())

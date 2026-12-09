@@ -12,9 +12,9 @@ use rune::Tx;
 
 use super::State;
 
-/// Where the divider lands when the button goes to it: below the button, which sits over the
-/// timeline's top.
-pub const UNREAD_TOP: f32 = 56.0;
+/// Where the divider lands when the button goes to it: below the button, which sits under the
+/// day's divider stuck at the timeline's top.
+pub const UNREAD_TOP: f32 = 88.0;
 
 /// The room timeline's scroll viewport key.
 pub const ROOM_TIMELINE: &str = "timeline";
