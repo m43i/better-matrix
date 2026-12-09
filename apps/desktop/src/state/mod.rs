@@ -2261,8 +2261,10 @@ impl State {
         self.dispatch(Command::SetCallMedia(MediaToggle::Screen(on)), Purpose::Call);
     }
 
-    /// Rings aloud while a call rings (and the user wants the sound), silent otherwise.
+    /// Rings aloud while a call rings (and the user wants the sound), silent otherwise; the
+    /// taskbar button flashes while it rings, either way.
     fn sound_ring(&mut self) {
+        self.shell.show_ringing(!self.rings.is_empty());
         let wanted = self.settings.ring_sound && !self.rings.is_empty();
         if !wanted {
             self.ring_sound = None;

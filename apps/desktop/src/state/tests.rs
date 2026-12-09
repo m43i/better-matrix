@@ -5296,6 +5296,34 @@ fn a_ringing_call_should_count_on_the_taskbar_badge_until_declined() {
 }
 
 #[test]
+fn a_ringing_call_should_flash_the_taskbar_until_answered() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::IncomingCall(Box::new(ring(&id, "!one:x"))));
+    let ringing = s.shell.ringing();
+    s.answer_call(&id, "!one:x", false);
+    assert_eq!((ringing, s.shell.ringing()), (true, false));
+}
+
+#[test]
+fn a_ringing_call_should_stop_flashing_the_taskbar_once_declined() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::IncomingCall(Box::new(ring(&id, "!one:x"))));
+    s.decline_call(&id, "!one:x");
+    assert!(!s.shell.ringing());
+}
+
+#[test]
+fn a_ring_that_ended_elsewhere_should_stop_flashing_the_taskbar() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::IncomingCall(Box::new(ring(&id, "!one:x"))));
+    apply(&mut s, Event::RingEnded { account: id, room_id: "!one:x".into() });
+    assert!(!s.shell.ringing());
+}
+
+#[test]
 fn a_ring_that_ended_should_leave_the_corner() {
     let (mut s, _commands) = state();
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);

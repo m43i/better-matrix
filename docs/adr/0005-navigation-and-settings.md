@@ -268,16 +268,21 @@ Date: 2026-11-22
   - In the sidebar a room that wants attention gets a tinted background (`sidebar_unread`) and
     a bold name; rows carry no counts. A section's header turns bold when any of its rooms
     wants attention and counts their mentions, so both show while it is collapsed.
-- **Taskbar (desktop):** Rune's taskbar calls; Linux shows none of it (Unity's `LauncherEntry`
-  isn't built in Rune).
+- **Taskbar (desktop):** Rune's taskbar calls, on the taskbar button (Windows), the Dock icon
+  (macOS) and the launcher icon (Linux, Unity's `LauncherEntry` on the desktop entry named by
+  the app id: GNOME's Dash to Dock and Ubuntu Dock, Plasma's task manager, Cinnamon, Plank; the
+  AppImage installs no entry, so it shows none).
   - The badge counts the messages that want attention over every account (`attention_count`:
     unread ones, or only mentions for mentions-only and muted rooms; at least one for a room
     marked unread) plus the invitations shown, so it agrees with the dots, plus the calls
-    ringing: Rune has no Dock bounce, so on macOS the badge is what tells of a call. It is worked out
+    ringing. It is worked out
     after every engine event and every local read, mark or mode change; the shell tells the
     window only when the count changes, and again whenever the native window is made.
-  - Every notification also flashes the taskbar button (Windows), which stays lit until the
-    window comes forward; a window in front doesn't flash.
+  - Every notification also flashes the window (`WindowHandle::flash`): the taskbar button on
+    Windows, which stays lit until the window comes forward, one Dock bounce on macOS, urgency
+    on X11 and an activation request on Wayland; a window in front doesn't flash. A ringing call
+    flashes it from its first ring until none rings (answered, declined, lapsed or ended
+    elsewhere: `flash(false)` then), and again on a window made meanwhile (`Taskbar::ring`).
   - The jump list, the Dock icon's menu on macOS, offers the five rooms and five direct chats
     opened most on this device, still joined, under the sidebar's section names, with the
     account's name when several are signed in. Opens are scored in `select_room`: each open adds

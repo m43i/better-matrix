@@ -616,16 +616,16 @@ size. See [ADR 0005](adr/0005-navigation-and-settings.md).
 when it notifies for mentions only or is muted; and any room marked unread.
 
 **Taskbar badge**
-: The count on the app's taskbar button (Windows) or Dock icon (macOS): the messages that want
-attention in every account (at least one per room marked unread), the invitations shown and the
-calls ringing. A
-notification also flashes the taskbar button on Windows. See
+: The count on the app's taskbar button (Windows), Dock icon (macOS) or launcher icon (Linux):
+the messages that want attention in every account (at least one per room marked unread), the
+invitations shown and the calls ringing. A notification, and a call while it rings, also flash
+the window (a Dock bounce on macOS). See
 [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Tray dot**
 : The red dot in the corner of the tray icon (a menu-bar item on macOS, drawn there in the menu
-bar's colour) while the taskbar badge counts anything, as Discord's does: on Linux, where there
-is no badge, it is the one sign outside the window that something waits. See
+bar's colour) while the taskbar badge counts anything, as Discord's does: on Linux docks
+without a launcher badge, it is the one sign outside the window that something waits. See
 [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Jump list**

@@ -557,7 +557,7 @@ impl Shell {
         self.widget_windows.calls()
     }
 
-    /// Shows a notification, and flashes the taskbar button. Its actions come back as
+    /// Shows a notification, and flashes the taskbar button (or launcher or Dock icon). Its actions come back as
     /// [`State::toast_action`].
     pub fn notify(&self, toast: &Toast) {
         self.notifier.post(toast);
@@ -595,6 +595,18 @@ impl Shell {
         if let Some(tray) = &self.tray {
             tray.set_attention(count > 0);
         }
+    }
+
+    /// Flashes the taskbar button (bounces the Dock icon) while a call rings, and stops once
+    /// none does.
+    pub fn show_ringing(&self, ringing: bool) {
+        self.taskbar.ring(ringing);
+    }
+
+    /// Whether the taskbar button flashes for a ringing call.
+    #[cfg(test)]
+    pub fn ringing(&self) -> bool {
+        self.taskbar.ringing()
     }
 
     /// The count the taskbar badge shows.
