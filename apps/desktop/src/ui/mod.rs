@@ -388,7 +388,8 @@ fn unverified_bar(p: &Palette) -> El {
 }
 
 /// A message at the window's top right, under the search bar: what went wrong (or worked), and a
-/// way to close it.
+/// way to close it. Rune's headless toast makes it a live region (an alert for a problem, a
+/// status otherwise) and tells the state while the pointer is over it, which holds its time.
 fn toast(notice: &crate::state::Notice, p: &Palette) -> El {
     use crate::state::NoticeKind;
     let (glyph, color) = match notice.kind {
@@ -396,8 +397,7 @@ fn toast(notice: &crate::state::Notice, p: &Palette) -> El {
         NoticeKind::Info => (&icons::INFO, p.accent),
         NoticeKind::Done => (&icons::CHECK, p.success),
     };
-    row()
-        .key("notice")
+    let surface = row()
         .max_w(420.0)
         .pl(14.0)
         .pr(6.0)
@@ -408,12 +408,16 @@ fn toast(notice: &crate::state::Notice, p: &Palette) -> El {
         .fill(p.surface)
         .border(1.0, p.divider)
         .shadow(4.0, 24.0, Color::BLACK.alpha(0.35))
-        .role(if notice.kind == NoticeKind::Problem { "alert" } else { "status" })
         .child(rune::icon(glyph, 18.0).color(color))
         .child(text(notice.message.clone()).font(font::BODY).color(p.text).shrink().wrap())
         .child(
             components::icon_button(&icons::CLOSE, t!("common.dismiss"), false, p.text_muted, p)
                 .key("dismiss-notice")
                 .on_press(State::dismiss_notice),
-        )
+        );
+    let toast = match notice.kind {
+        NoticeKind::Problem => rune_kit::headless::Toast::alert("notice"),
+        NoticeKind::Info | NoticeKind::Done => rune_kit::headless::Toast::new("notice"),
+    };
+    toast.content(surface).on_hover_change(|s: &mut State, over, tx| s.hover_notice(over, tx)).build()
 }

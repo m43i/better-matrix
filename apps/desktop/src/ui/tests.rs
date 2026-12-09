@@ -5533,6 +5533,43 @@ fn a_notice_should_go_after_six_seconds() {
     assert!(rt.state.notice.is_none());
 }
 
+#[test]
+fn a_notice_should_stay_while_the_pointer_is_over_it() {
+    let mut rt = runtime(|s| s.notice = Some(crate::state::Notice::problem("Saved")));
+    let (x, y) = rt.find("notice").expect("the notice");
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.frame(10.0);
+    assert!(rt.state.notice.is_some(), "it waits under the pointer");
+}
+
+#[test]
+fn a_notice_should_take_the_rest_of_its_time_once_the_pointer_leaves() {
+    // The scene settles for a second first: five are left.
+    let mut rt = runtime(|s| s.notice = Some(crate::state::Notice::problem("Saved")));
+    let (x, y) = rt.find("notice").expect("the notice");
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.frame(10.0);
+    rt.pointer_move(5.0, 700.0);
+    rt.frame(1.0 / 60.0);
+    rt.frame(4.0);
+    assert!(rt.state.notice.is_some());
+    rt.frame(1.5);
+    assert!(rt.state.notice.is_none());
+}
+
+#[test]
+fn another_notice_should_get_its_own_six_seconds() {
+    let mut rt = runtime(|s| s.notice = Some(crate::state::Notice::problem("Saved")));
+    rt.frame(4.0);
+    rt.update(|s, _| s.notice = Some(crate::state::Notice::done("Sent")));
+    rt.frame(4.0);
+    assert_eq!(rt.state.notice.as_deref(), Some("Sent"));
+    rt.frame(2.5);
+    assert!(rt.state.notice.is_none());
+}
+
 /// Drags with the pointer from `from` to `to`, in steps, and lets go.
 fn drag(rt: &mut Runtime<State>, from: (f32, f32), to: (f32, f32)) {
     rt.pointer_down(from.0, from.1);

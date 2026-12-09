@@ -328,7 +328,11 @@ Date: 2026-11-22
   orderly exit so the app can finish the latest settings save, stop the engine and release the
   instance.
 - **Toasts:** one at a time at the window's top right (`State::notice`), gone after six seconds
-  or on its close button. Each says what it reports (`NoticeKind`): a problem (warning icon),
+  or on its close button. The six seconds wait while the pointer is over it, so it never goes
+  from under the pointer: Rune's headless toast stack keeps the time (`ToastStack`, the notice
+  its only toast), and its headless `Toast` makes it a live region (an alert for a problem, a
+  status otherwise). rune-kit's styled `Toast` and `ToastRegion` would bring their own look; a
+  countdown bar would redraw every frame while a notice shows, so there is none. Each says what it reports (`NoticeKind`): a problem (warning icon),
   something to know (info), or that something worked (check), so "Copied" doesn't read as an
   error. It belongs to the topmost full-window layer (the preview, an open dialog, or the window)
   and paints raised, so it shows over dialogs and menus and stays clickable while a dialog holds
