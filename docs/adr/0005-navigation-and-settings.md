@@ -196,7 +196,11 @@ Date: 2026-11-22
     sticker packs, Settings, sign-in) claims its window when it opens (`dialog_here`), as
     replacing it may leave the dialog's value unchanged. What answers the link dialog (a
     preview finding a joined room, a join) navigates the window it showed in. Each window keeps
-    its own message lookup, so jumps asked in two windows don't cancel each other. The
+    its own message lookup, so jumps asked in two windows don't cancel each other; an answer
+    opens only in the window that asked, while it still shows the room. Following a link
+    closes only a dialog shown in the window following it, and a room window opens a linked
+    room only once its account lists it (else the main window does). Only a search result
+    picked clears the top bar's search. The
     top bar's and the new chat's people searches run in the main window only; the invite
     dialog searches as the account it invites into. The GIF picker's search and previews run
     while any window shows it, the call's layout follows the room showing it, and a share

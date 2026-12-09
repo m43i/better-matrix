@@ -65,10 +65,6 @@ impl State {
             return;
         }
         self.locating = None;
-        // Asked from a room window, it lands there: engine answers come in the main window's turns.
-        if self.in_window_showing(account, &key.room_id, |s| s.open_message(key, event_id)) {
-            return;
-        }
         if self.nav.account.as_ref() != Some(account) || self.active_room_id() != Some(key.room_id.as_str()) {
             return;
         }

@@ -37,8 +37,9 @@ pub struct Tray {
     attention: std::cell::Cell<bool>,
     /// Set by the watcher once no host shows the icon; it wakes the app then.
     lost: Arc<AtomicBool>,
-    /// What Rune last said of the host.
-    shown: Arc<AtomicU8>,
+    /// Set by the watcher once its check saw a host show the icon (Rune's word and, on Linux,
+    /// the panel's).
+    confirmed: Arc<AtomicBool>,
     /// Stops the watcher when the tray goes.
     _stop: Option<std::sync::mpsc::Sender<()>>,
 }
@@ -78,14 +79,16 @@ impl Tray {
         }
         let lost = Arc::new(AtomicBool::new(false));
         // macOS shows a menu-bar item from the start and never loses it.
-        let stop = if cfg!(target_os = "macos") { None } else { watch(app, Arc::clone(&shown), Arc::clone(&lost)) };
-        Some(Self { tray, attention: std::cell::Cell::new(attention), lost, shown, _stop: stop })
+        let confirmed = Arc::new(AtomicBool::new(false));
+        let stop =
+            if cfg!(target_os = "macos") { None } else { watch(app, shown, Arc::clone(&lost), Arc::clone(&confirmed)) };
+        Some(Self { tray, attention: std::cell::Cell::new(attention), lost, confirmed, _stop: stop })
     }
 
     /// Whether a host was seen showing the icon (macOS's menu bar always does): until then the
     /// window closed to it may be closed to nothing.
     pub fn seen(&self) -> bool {
-        cfg!(target_os = "macos") || self.shown.load(Ordering::Relaxed) == SHOWN
+        cfg!(target_os = "macos") || self.confirmed.load(Ordering::Relaxed)
     }
 
     /// No host shows the icon any more.
@@ -125,7 +128,12 @@ const HIDDEN: u8 = 2;
 
 /// Starts the watcher: every [`CHECK_INTERVAL`] it asks whether a host shows the icon and,
 /// once [`Watch`] calls it lost, marks it and wakes the app. Dropping the sender stops it.
-fn watch(app: AppHandle<State>, shown: Arc<AtomicU8>, lost: Arc<AtomicBool>) -> Option<std::sync::mpsc::Sender<()>> {
+fn watch(
+    app: AppHandle<State>,
+    shown: Arc<AtomicU8>,
+    lost: Arc<AtomicBool>,
+    confirmed: Arc<AtomicBool>,
+) -> Option<std::sync::mpsc::Sender<()>> {
     let (stop, stopped) = std::sync::mpsc::channel::<()>();
     let spawned = std::thread::Builder::new().name("system-tray".into()).spawn(move || {
         #[cfg(target_os = "linux")]
@@ -141,6 +149,9 @@ fn watch(app: AppHandle<State>, shown: Arc<AtomicU8>, lost: Arc<AtomicBool>) -> 
             let seen = rune.and(host.as_mut().map_or(Seen::Unsure, linux::Host::check));
             #[cfg(not(target_os = "linux"))]
             let seen = rune;
+            if seen == Seen::Shown {
+                confirmed.store(true, Ordering::Relaxed);
+            }
             if watch.lost(seen, Instant::now()) {
                 lost.store(true, Ordering::Relaxed);
                 app.wake();

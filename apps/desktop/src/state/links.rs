@@ -80,7 +80,10 @@ impl State {
         if let LinkTarget::Room { room, event } = &permalink.target
             && let Some(joined) = self.joined_account(room, &account)
         {
-            self.modal = None;
+            // Only a dialog shown here goes: another window's (a poll half written) stays.
+            if self.modal_here().is_some() {
+                self.modal = None;
+            }
             self.open_linked(&joined, room, false);
             // A link to a message goes on to it, wherever it shows (the room, or a thread).
             if let Some(event) = event {
@@ -164,10 +167,11 @@ impl State {
         self.modal = None;
         // A room window keeps its room until the chat is there: switching it now would leave it
         // with none, and close it.
-        if !self.in_room_window() {
+        let chosen = self.in_room_window();
+        if !chosen {
             self.select_account(&account);
         }
-        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen: true };
+        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen };
         self.dispatch(Command::OpenDirectChat { account, user_id }, purpose);
     }
 
@@ -199,9 +203,11 @@ impl State {
     /// `space` by its preview while the room list doesn't say yet.
     fn open_linked(&mut self, account: &AccountId, room_id: &str, space: bool) {
         let space = space || self.accounts.get(account).is_some_and(|data| data.space(room_id).is_some());
-        // A room window shows a room alone: a space opens in the main window.
-        if space && self.in_room_window() {
-            self.within(None, |s| s.open_linked(account, room_id, true));
+        // A room window shows a room alone: a space opens in the main window, and so does a room
+        // its list doesn't have yet, which would empty the window (and close it).
+        let listed = self.accounts.get(account).is_some_and(|data| data.room(room_id).is_some());
+        if (space || !listed) && self.in_room_window() {
+            self.within(None, |s| s.open_linked(account, room_id, space));
             self.focus_main_window();
             return;
         }
