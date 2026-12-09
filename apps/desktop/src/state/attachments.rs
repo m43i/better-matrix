@@ -1,7 +1,13 @@
 //! Actions on an attachment, independent of the timeline or preview that shows it.
 
-use matrix_core::{AccountId, Attachment, AttachmentKind, Command, MediaSize};
-use rune::Tx;
+use std::collections::HashMap;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use matrix_core::{
+    AccountId, Attachment, AttachmentKind, Command, EngineHandle, Event, MediaRef, MediaSize, RequestId,
+};
+use rune::{DragItem, PromisedFile, Tx};
 
 use super::{ImageStatus, PreviewContent, Purpose, State};
 use crate::i18n::{t, tf};
@@ -141,6 +147,73 @@ impl State {
             }
             AttachmentAction::Open => {}
         }
+    }
+}
+
+/// The engine's saves that a drop into another app waits for: dragging an attachment out
+/// promises its file, and the promise is kept only once the drop lands, by the engine saving
+/// the original where the other app asked. The promise waits off the UI thread (on Windows,
+/// for an app that can't take a file late, on it), so its answer is taken from the engine's
+/// events before they reach the UI ([`MediaDrops::claim`]) and never waits on the UI thread.
+#[derive(Clone, Debug, Default)]
+pub struct MediaDrops(Arc<Mutex<HashMap<RequestId, Saved>>>);
+
+/// Where the engine's answer to a drop's save goes: the drop waiting for it.
+type Saved = mpsc::Sender<Result<(), String>>;
+
+impl MediaDrops {
+    /// Asks `engine` to save `media` to `path` as `account` sees it, and waits for it.
+    pub fn save(
+        &self,
+        engine: &EngineHandle,
+        account: AccountId,
+        media: MediaRef,
+        path: std::path::PathBuf,
+    ) -> std::io::Result<()> {
+        let (done, saved) = mpsc::channel();
+        {
+            // Held while sending, so the answer can't be claimed before it is waited for.
+            let mut waiting = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let request = engine.send(Command::SaveMedia { account, media, path });
+            waiting.insert(request, done);
+        }
+        saved.recv().map_err(|_| std::io::Error::other(t!("attachment.drop_stopped")))?.map_err(std::io::Error::other)
+    }
+
+    /// Takes the answer to a drop's save; any other event is handed back, for the UI.
+    pub fn claim(&self, event: Event) -> Option<Event> {
+        let Event::Finished { request, result } = &event else { return Some(event) };
+        let done = self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(request);
+        match done {
+            Some(done) => {
+                // The drop may have given up waiting: nothing is left to tell.
+                let _ = done.send(result.clone());
+                None
+            }
+            None => Some(event),
+        }
+    }
+}
+
+impl State {
+    /// What dragging `file` out of the app carries: a promise of the file, under its own name,
+    /// saved by `account` once the drop lands. `None` (the press stays a press) without media,
+    /// or when the preview holds it back or shows what someone ignored sent (ADR 0011).
+    pub fn drag_attachment(&self, account: &AccountId, file: &Attachment) -> Option<DragItem> {
+        if (self.preview_held() || self.preview_item_ignored())
+            && self.preview.as_ref().is_some_and(|preview| preview.attachment == *file)
+        {
+            return None;
+        }
+        let media = file.media.clone()?;
+        let (engine, drops, account) = (self.engine.clone(), self.media_drops.clone(), account.clone());
+        let mut promise =
+            PromisedFile::new(&file.name, move |path| drops.save(&engine, account, media, path.to_owned()))
+                .on_error(self.shell.drop_failed());
+        if let Some(size) = file.size {
+            promise = promise.size_hint(size);
+        }
+        Some(DragItem::new().promised_file(promise))
     }
 }
 

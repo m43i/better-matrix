@@ -1208,9 +1208,16 @@ fn run_app() {
             return app.run();
         }
     };
+    // Drops into other apps wait for the engine's saves off the UI thread: their answers are
+    // taken before the rest reach the state.
+    let drops = state::MediaDrops::default();
     let sink = {
-        let handle = handle.clone();
-        move |event| handle.update(move |s: &mut State, tx| s.apply(event, tx))
+        let (handle, drops) = (handle.clone(), drops.clone());
+        move |event| {
+            if let Some(event) = drops.claim(event) {
+                handle.update(move |s: &mut State, tx| s.apply(event, tx));
+            }
+        }
     };
     match Engine::start(config, sink) {
         Ok(engine) => {
@@ -1235,6 +1242,7 @@ fn run_app() {
                         .with_secrets(platform::system_keychain());
                     let mut state = State::new(engine, shell, settings);
                     state.omarchy = omarchy;
+                    state.media_drops = drops;
                     // They wait for the first account's rooms.
                     links.iter().for_each(|link| state.open_permalink(link));
                     state

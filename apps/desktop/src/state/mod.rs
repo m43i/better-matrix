@@ -88,7 +88,7 @@ pub use admin::{
     PRESET_LEVELS, RoomFields, RoomFormField, RoomSettingsDialog, RoomSettingsSection, SettingsConfirm, SettingsField,
     SpaceOrder, addable_rooms, joined_children, local_part, server_of,
 };
-pub use attachments::{AttachmentAction, can_open_attachment};
+pub use attachments::{AttachmentAction, MediaDrops, can_open_attachment};
 pub use call::Call;
 pub use call_layout::{CallLayout, CallTile, Corner, SelfView};
 pub use composer::{Composer, EditTarget, Format, ReplyTarget, VoiceMemo, markdown_styles};
@@ -1287,6 +1287,9 @@ pub struct State {
     /// Subscriptions that have delivered their first snapshot; warm UI rows can precede it.
     timelines_ready: HashSet<(AccountId, TimelineKey)>,
     engine: EngineHandle,
+    /// The engine's saves that drops into other apps wait for; the engine's events pass
+    /// through it first.
+    pub media_drops: MediaDrops,
     shell: Shell,
     pending: HashMap<RequestId, Purpose>,
 }
@@ -1404,6 +1407,7 @@ impl State {
             open_timelines: Vec::new(),
             timelines_ready: HashSet::new(),
             engine,
+            media_drops: MediaDrops::default(),
             shell,
             pending: HashMap::new(),
         };

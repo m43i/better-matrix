@@ -42,6 +42,18 @@ impl Shell {
         }
     }
 
+    /// What a drop into another app does when its file couldn't be written: a notice says why.
+    /// Runs off the UI thread.
+    pub fn drop_failed(&self) -> impl FnOnce(&std::io::Error) + Send + 'static {
+        let app = self.app.clone();
+        move |error| {
+            let message = tf!("notice.drop_attachment", error = error);
+            if let Some(app) = app {
+                app.update(move |s, _| s.notice = Some(crate::state::Notice::problem(message)));
+            }
+        }
+    }
+
     /// Opens a downloaded file with the platform's default application.
     pub fn open_file(&self, path: PathBuf) {
         let Some(app) = self.app.clone() else { return };

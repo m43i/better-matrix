@@ -792,6 +792,8 @@
   "notice.open_attachment": "Der Anhang konnte nicht geöffnet werden: {{error}}",
   "notice.room_mark": "Der Raum konnte nicht aktualisiert werden: {{error}}",
   "attachment.copy_too_large": "Das Bild überschreitet die Größenbeschränkung der Zwischenablage.",
+  "notice.drop_attachment": "Die Datei konnte nicht übergeben werden: {{error}}",
+  "attachment.drop_stopped": "Die App wurde beendet, bevor die Datei gespeichert war.",
   "confirm.ignore_body": "Du siehst ihre Nachrichten und Einladungen in keiner deiner Sitzungen mehr. Sie erfahren nichts davon, und du kannst das unter Einstellungen → Sicherheit rückgängig machen.",
   "confirm.ignore_inviter": "Ablehnen und ignorieren",
   "confirm.ignore_inviter_body": "Die Einladung wird abgelehnt, und du siehst ihre Nachrichten und Einladungen in keiner deiner Sitzungen mehr. Sie erfahren nichts davon.",

@@ -6162,3 +6162,10 @@ fn reduced_motion_should_hold_animated_pictures() {
     rt.frame(1.0 / 60.0);
     assert!(rt.animated_images_paused());
 }
+
+#[test]
+fn pressing_an_image_that_drags_out_should_still_open_it() {
+    let mut rt = runtime(demo::attachment_message);
+    press(&mut rt, "image-better-matrix.png");
+    assert!(rt.state.preview.is_some());
+}

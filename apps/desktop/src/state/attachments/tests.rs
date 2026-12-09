@@ -128,3 +128,73 @@ fn a_chosen_download_path_should_save_the_original_to_that_path() {
             if requested == account && Some(&media) == file.media.as_ref() && chosen == path
     ));
 }
+
+#[test]
+fn dragging_an_attachment_out_should_promise_its_file_under_its_own_name() {
+    let (s, _) = state();
+    let item = s.drag_attachment(&AccountId::new("@ada:example.org"), &image()).expect("a drag");
+    let names: Vec<&str> = item.promises().iter().map(rune::PromisedFile::name).collect();
+    assert_eq!(names, ["photo.png"]);
+}
+
+#[test]
+fn an_attachment_without_media_should_not_drag_out() {
+    let (s, _) = state();
+    let file = Attachment { media: None, ..image() };
+    assert!(s.drag_attachment(&AccountId::new("@ada:example.org"), &file).is_none());
+}
+
+/// Drops `file`'s promise at `dest` on a thread of its own, as a drop target would, and returns
+/// the command the engine was asked, with the thread's outcome.
+fn drop_at(
+    s: &State,
+    commands: &mut DetachedCommands,
+    dest: std::path::PathBuf,
+) -> (RequestId, Command, std::thread::JoinHandle<std::io::Result<()>>) {
+    let item = s.drag_attachment(&AccountId::new("@ada:example.org"), &image()).expect("a drag");
+    let promise = item.promises()[0].clone();
+    let dropped = std::thread::spawn(move || promise.fulfill_to(&dest));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some((request, command)) = commands.try_next() {
+            return (request, command, dropped);
+        }
+        assert!(std::time::Instant::now() < deadline, "the drop asked the engine nothing");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_dropped_attachment_should_be_saved_where_the_other_app_asked() {
+    let (s, mut commands) = state();
+    let dest = std::env::temp_dir().join("dropped-photo.png");
+    let (request, command, dropped) = drop_at(&s, &mut commands, dest.clone());
+    s.media_drops.claim(Event::Finished { request, result: Ok(()) });
+    let _ = dropped.join();
+    let Command::SaveMedia { account, media, path } = command else { panic!("a save, not {command:?}") };
+    assert_eq!((account.as_str(), media, path), ("@ada:example.org", MediaRef::opaque("original"), dest));
+}
+
+#[test]
+fn a_drop_should_land_once_the_engine_has_saved_it() {
+    let (s, mut commands) = state();
+    let (request, _, dropped) = drop_at(&s, &mut commands, std::env::temp_dir().join("landed-photo.png"));
+    assert!(s.media_drops.claim(Event::Finished { request, result: Ok(()) }).is_none(), "the drop's answer");
+    assert!(dropped.join().expect("the drop ran").is_ok());
+}
+
+#[test]
+fn a_drop_the_engine_could_not_save_should_fail_with_why() {
+    let (s, mut commands) = state();
+    let (request, _, dropped) = drop_at(&s, &mut commands, std::env::temp_dir().join("failed-photo.png"));
+    s.media_drops.claim(Event::Finished { request, result: Err("offline".into()) });
+    let error = dropped.join().expect("the drop ran").expect_err("no file");
+    assert_eq!(error.to_string(), "offline");
+}
+
+#[test]
+fn answers_to_the_apps_own_commands_should_pass_the_drops_by() {
+    let (s, _) = state();
+    let answer = Event::Finished { request: RequestId(7), result: Ok(()) };
+    assert!(s.media_drops.claim(answer).is_some());
+}

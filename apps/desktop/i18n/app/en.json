@@ -792,6 +792,8 @@
   "notice.open_attachment": "Could not open the attachment: {{error}}",
   "notice.room_mark": "Couldn’t update the room: {{error}}",
   "attachment.copy_too_large": "The image exceeds clipboard limits.",
+  "notice.drop_attachment": "Could not hand the file over: {{error}}",
+  "attachment.drop_stopped": "The app stopped before the file was saved.",
   "confirm.ignore_body": "You won't see their messages or invitations, on any of your sessions. They aren't told, and you can stop ignoring them in Settings → Safety.",
   "confirm.ignore_inviter": "Decline and ignore",
   "confirm.ignore_inviter_body": "The invitation is declined, and you won't see their messages or invitations again, on any of your sessions. They aren't told.",

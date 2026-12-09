@@ -842,6 +842,16 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   Edits made to an opened scratch copy are temporary too: Download is the path for keeping a
   file and edits to it. Download uses the save dialog. Fetch, conversion and open failures
   become notices.
+- **Dragging attachments out:** an image or video preview in the timeline, a file's card and
+  the preview's picture drag out to another app (`El::drag_out`) as a promised file
+  (`State::drag_attachment`, Rune's `PromisedFile`) under the attachment's name; a press
+  released before the drag threshold still opens it. Nothing is fetched until the drop lands:
+  then the promise asks the engine to save the original where the other app asked
+  (`Command::SaveMedia`) and waits for it off the UI thread. Its answer is taken from the
+  engine's events before they reach the state (`MediaDrops::claim`, in the engine's event
+  sink), so the wait never needs the UI thread, which on Windows an app that can't take a file
+  late leaves the promise to run on. A failed save shows a notice. What the account's choice
+  holds back, or what someone ignored sent, doesn't drag (ADR 0011).
 - **Download:** Rune's save dialog returns the chosen path. `Command::SaveMedia` downloads the
   original and writes it in the engine.
 - **Pointer cursors** mark whatever a press acts on: components with a button, menu, radio or

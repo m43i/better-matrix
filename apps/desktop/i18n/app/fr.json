@@ -792,6 +792,8 @@
   "notice.open_attachment": "Impossible d’ouvrir la pièce jointe : {{error}}",
   "notice.room_mark": "Impossible de mettre à jour le salon : {{error}}",
   "attachment.copy_too_large": "L’image dépasse la taille maximale du presse-papiers.",
+  "notice.drop_attachment": "Impossible de transmettre le fichier : {{error}}",
+  "attachment.drop_stopped": "L’app s’est arrêtée avant l’enregistrement du fichier.",
   "confirm.ignore_body": "Vous ne verrez plus leurs messages ni leurs invitations, sur aucune de vos sessions. Elles n'en sont pas informées, et vous pouvez annuler cela dans Réglages → Sécurité.",
   "confirm.ignore_inviter": "Refuser et ignorer",
   "confirm.ignore_inviter_body": "L'invitation est refusée, et vous ne verrez plus leurs messages ni leurs invitations, sur aucune de vos sessions. Elles n'en sont pas informées.",
