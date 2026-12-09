@@ -11045,3 +11045,53 @@ fn backspace_before_the_words_should_take_the_emoji_off() {
     assert!(s.status_message_key(&backspace, &mut Tx::default()));
     assert_eq!(s.status_draft_message(), "On vacation");
 }
+
+#[test]
+fn a_status_message_a_later_one_overtook_should_not_be_remembered() {
+    let (mut s, mut commands) = state();
+    let id = writing_status(&mut s);
+    s.status_edit = rune::TextEdit::new("Lunch");
+    s.save_status_message();
+    s.toggle_popover(Popover::AccountSwitcher);
+    s.edit_status_message();
+    s.status_edit = rune::TextEdit::new("Meeting");
+    s.save_status_message();
+    let [(lunch, _), (meeting, _)] = drain(&mut commands)[..] else { panic!("two commands") };
+    apply(&mut s, Event::Finished { request: meeting, result: Ok(()) });
+    apply(&mut s, Event::Finished { request: lunch, result: Ok(()) });
+    let recent: Vec<&str> = s.recent_status_messages.of(&id).map(|recent| recent.message.as_str()).collect();
+    assert_eq!(recent, ["Meeting"]);
+}
+
+#[test]
+fn a_custom_deadline_should_not_bring_back_how_long_the_message_lasted_before() {
+    let (mut s, mut commands) = state();
+    let id = writing_status(&mut s);
+    s.recent_status_messages.used(&id, "Lunch", StatusExpiry::Hour);
+    s.status_edit = rune::TextEdit::new("Lunch");
+    s.status_expiry.choice = StatusExpiry::At(crate::state::now_ms() + 7_200_000);
+    s.save_status_message();
+    let [(request, _)] = drain(&mut commands)[..] else { panic!("one command") };
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    let lunch = s.recent_status_messages.of(&id).next().map(|recent| recent.expiry());
+    assert_eq!(lunch, Some(StatusExpiry::Never));
+}
+
+#[test]
+fn a_second_emoji_should_stay_in_the_words() {
+    let (mut s, _) = state();
+    writing_status(&mut s);
+    s.choose_status_suggestion("🌴 🏖️ Vacation");
+    s.poll(&mut Tx::default());
+    assert_eq!(s.status_draft_message(), "🌴 🏖️ Vacation");
+}
+
+#[test]
+fn backspace_in_the_deadline_should_keep_the_emoji() {
+    let (mut s, _) = state();
+    writing_status(&mut s);
+    s.choose_status_suggestion("🌴");
+    let backspace = rune::KeyEvent { key: rune::Key::Backspace, mods: rune::Mods::default() };
+    assert!(!s.status_expiry_key(&backspace, &mut Tx::default()));
+    assert_eq!(s.status_emoji.as_deref(), Some("🌴"));
+}

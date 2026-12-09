@@ -14,7 +14,8 @@
 //!   hiding is up to the apps, which never decline for the user;
 //! - read receipts in Element's `im.vector.web.settings` (`sendReadReceipts`), so Element follows
 //!   the same choice: off, reads go out as private `m.read.private` receipts, which keep the
-//!   user's own unread counts on every session but show no one else.
+//!   user's own unread counts on every session but show no one else. Off unless the user turned
+//!   them on: with no choice saved, reads stay private.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -56,7 +57,8 @@ pub struct Safety {
     /// ([`Invitation::stranger`](crate::Invitation::stranger)).
     pub hide_stranger_invites: bool,
     /// Whether others see what the user has read (public `m.read` receipts). Off, reads still
-    /// go out, as private `m.read.private` receipts only the user's own sessions see.
+    /// go out, as private `m.read.private` receipts only the user's own sessions see. Off until
+    /// the user turns it on.
     pub send_read_receipts: bool,
 }
 
@@ -67,7 +69,7 @@ impl Default for Safety {
             media: ShowMedia::Always,
             invite_pictures: true,
             hide_stranger_invites: false,
-            send_read_receipts: true,
+            send_read_receipts: false,
         }
     }
 }
@@ -297,9 +299,10 @@ fn read(ignored: &Value, media: &Value, invites: &Value, settings: &Value) -> Sa
     }
 }
 
-/// Whether Element's settings let reads go out as public receipts.
+/// Whether Element's settings let reads go out as public receipts: only when the user turned
+/// them on. Element sends them when nothing is saved; this app keeps reads private until asked.
 fn sends_read_receipts(settings: &Value) -> bool {
-    settings[SEND_READ_RECEIPTS].as_bool() != Some(false)
+    settings[SEND_READ_RECEIPTS].as_bool() == Some(true)
 }
 
 /// The ignored list's content with `user_id` in it or not, keeping every other field.
@@ -348,8 +351,8 @@ impl Account {
         Ok(read(&ignored, &media, &invites, &settings))
     }
 
-    /// The receipt a read goes out as: public `m.read` only when nothing says the user keeps reads
-    /// to themselves, else `m.read.private`, which still counts for the user's own sessions. Private
+    /// The receipt a read goes out as: public `m.read` only when the user turned receipts on and
+    /// nothing says otherwise, else `m.read.private`, which still counts for the user's own sessions. Private
     /// while an opt-out is on its way, when this device's copy says so (another session's choice
     /// counts as soon as it syncs), and unless the server's copy, as last read, lets them go: it is
     /// read again after a sync brings Element's settings, and private stands in while it can't be.

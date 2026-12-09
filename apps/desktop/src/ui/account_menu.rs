@@ -278,14 +278,14 @@ fn expiry_picker(s: &State, choice: StatusExpiry, ready: bool, p: &Palette) -> E
             .focus_within_ring(1.0, -1.0, p.accent)
             .label(time_label)
             .on_edit(|s: &mut State| &mut s.status_expiry.time)
-            .on_input_key(State::status_message_key)
+            .on_input_key(State::status_expiry_key)
             .on_submit(|s: &mut State, _| s.save_status_message());
         let date = field_input(&expiry.date, t!("status_message.expiry_date_placeholder"), p)
             .key("status-expiry-date")
             .focus_within_ring(1.0, -1.0, p.accent)
             .label(date_label)
             .on_edit(|s: &mut State| &mut s.status_expiry.date)
-            .on_input_key(State::status_message_key)
+            .on_input_key(State::status_expiry_key)
             .on_submit(|s: &mut State, _| s.save_status_message());
         let hint = if !ready && !expiry.time.text.is_empty() {
             t!("status_message.expiry_time_invalid")

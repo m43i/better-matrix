@@ -264,14 +264,19 @@ impl State {
         self.status_draft = None;
     }
 
-    /// Escape closes the deadline choices first, then stops writing.
+    /// The message's own keys: Backspace at the start of the words takes the emoji off the
+    /// button; otherwise as [`Self::status_expiry_key`].
     pub fn status_message_key(&mut self, key: &rune::KeyEvent, tx: &mut Tx) -> bool {
-        // Backspace at the start of the words takes the emoji off the button.
         let edit = &self.status_edit;
         if key.key == rune::Key::Backspace && edit.anchor == 0 && edit.focus == 0 && self.status_emoji.is_some() {
             self.status_emoji = None;
             return true;
         }
+        self.status_expiry_key(key, tx)
+    }
+
+    /// Escape closes the deadline choices first, then stops writing.
+    pub fn status_expiry_key(&mut self, key: &rune::KeyEvent, tx: &mut Tx) -> bool {
         if key.key != rune::Key::Escape {
             return false;
         }
@@ -291,8 +296,14 @@ impl State {
         if expiry.picker == ExpiryPicker::Custom && clear_at.is_none() {
             return;
         }
-        let choice = if expiry.picker == ExpiryPicker::Custom { Expiry::Custom } else { expiry.choice };
         let Some(account) = self.status_draft.take() else { return };
+        // A deadline other than the one the message had was chosen here, not kept.
+        let kept = self.accounts.get(&account).and_then(super::AccountData::status_message_clear_at);
+        let choice = match expiry.choice {
+            _ if expiry.picker == ExpiryPicker::Custom => Expiry::Custom,
+            Expiry::At(at) if Some(at) != kept => Expiry::Custom,
+            choice => choice,
+        };
         let message = self.status_draft_message();
         self.status_edit = TextEdit::default();
         self.status_emoji = None;
@@ -306,9 +317,9 @@ impl State {
     }
 
     /// An emoji typed or pasted at the start of the status message being written goes on the
-    /// field's button, as one picked does; true when one did.
+    /// field's button, as one picked does, while the button has none; true when one did.
     pub(super) fn lift_status_emoji(&mut self) -> bool {
-        if self.status_draft.is_none() {
+        if self.status_draft.is_none() || self.status_emoji.is_some() {
             return false;
         }
         let edit = &mut self.status_edit;

@@ -2934,7 +2934,7 @@ fn choosing_where_media_shows_should_select_it() {
 fn keeping_read_receipts_private_should_select_it() {
     let mut rt = runtime(|s| {
         demo::safety(s);
-        let safety = matrix_core::Safety::default();
+        let safety = matrix_core::Safety { send_read_receipts: true, ..matrix_core::Safety::default() };
         s.apply(Event::Safety { account: AccountId::new(demo::ADA), safety }, &mut rune::Tx::default());
     });
     // Tall enough that the card shows without scrolling.

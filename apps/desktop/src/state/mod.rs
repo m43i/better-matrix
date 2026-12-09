@@ -2359,9 +2359,12 @@ impl State {
                     }
                 }
                 Purpose::ProfileName => self.profile.saving_name = false,
+                // Only the latest choice is remembered: one a later choice overtook (and dropped),
+                // or one finishing after sign-out, isn't.
                 Purpose::StatusMessage { account, remember } => {
-                    self.accounts.status_message_saved(account, request);
-                    if let Some((message, expiry)) = remember {
+                    if self.accounts.status_message_saved(account, request)
+                        && let Some((message, expiry)) = remember
+                    {
                         let (account, message, expiry) = (account.clone(), message.clone(), *expiry);
                         self.remember_status_message(&account, &message, expiry);
                     }

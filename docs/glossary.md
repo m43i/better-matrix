@@ -659,8 +659,8 @@ Their invitations can be hidden: out of the sidebar and pushes, listed in Settin
 
 **Private read receipts**
 : Reads that only the user's own sessions see (`m.read.private`), sent instead of public `m.read`
-receipts when the user turns read receipts off (`Safety::send_read_receipts`): unread counts stay
-right everywhere, and others' read indicators never show the user.
+receipts unless the user turns read receipts on (`Safety::send_read_receipts`, off by default):
+unread counts stay right everywhere, and others' read indicators never show the user.
 
 **Hidden media**
 : A picture, video, linked GIF or link card image the media choice (`ShowMedia`: always, in

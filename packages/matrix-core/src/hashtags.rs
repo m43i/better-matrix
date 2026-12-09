@@ -76,7 +76,8 @@ fn scan(chars: &[(char, Range<usize>)]) -> Vec<Hashtag> {
         // A room's address (`#team.ops:example.org`): the word runs on to a `:` and a server.
         let word = rest.iter().take_while(|(c, _)| !c.is_whitespace());
         let mut word = word.map(|(c, _)| *c).skip_while(|c| *c != ':');
-        if word.next() == Some(':') && word.next().is_some_and(char::is_alphanumeric) {
+        // An IPv6 server is bracketed: `#team.ops:[::1]`.
+        if word.next() == Some(':') && word.next().is_some_and(|c| c.is_alphanumeric() || c == '[') {
             continue;
         }
         let len = rest.iter().take_while(|(c, _)| in_tag(*c)).count();
@@ -129,7 +130,7 @@ mod tests {
 
     #[test]
     fn a_room_address_should_be_no_tag() {
-        assert_eq!(tags("join #rust:matrix.org or #team.ops:example.org."), Vec::<&str>::new());
+        assert_eq!(tags("join #rust:matrix.org, #team.ops:example.org or #lab:[::1]."), Vec::<&str>::new());
     }
 
     #[test]
