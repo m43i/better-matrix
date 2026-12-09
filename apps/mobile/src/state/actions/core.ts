@@ -2,6 +2,7 @@
 
 import type {
   AccountId,
+  Command,
   MediaRef,
   MediaSize,
   TimelineKey,
@@ -246,15 +247,25 @@ export function markRead(
   key: TimelineKey,
   eventId: string | null = null,
   fullyRead: boolean = mayMarkFullyRead(store, account, key),
-): void {
-  store.send(
-    { type: 'MarkRead', data: { account, key, event_id: eventId, fully_read: fullyRead } },
-    { quiet: true },
-  );
+): Promise<void> {
   const root = key.thread;
 
-  // Reading a thread clears its root's unread dot at once.
-  if (root !== null) store.update((s) => threadRead(s, account, key.room_id, root));
+  const command: Command = {
+    type: 'MarkRead',
+    data: { account, key, event_id: eventId, fully_read: fullyRead },
+  };
+
+  if (root === null) {
+    store.send(command, { quiet: true });
+
+    return Promise.resolve();
+  }
+
+  // Read, a thread's root stops showing an unread reply, ahead of the engine converting it
+  // again; a read that fails leaves it so (and rejects, for the timeline to mark it again).
+  return store
+    .run(command)
+    .then(() => store.update((s) => threadRead(s, account, key.room_id, root)));
 }
 
 /** Whether reading to the newest message has passed the room's read boundary. */

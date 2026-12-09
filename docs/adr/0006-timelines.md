@@ -545,8 +545,11 @@ see who is typing there.
     the room, while its dot, the server's count and other clients keep it unread. The desktop
     clears an opened room's counts ahead of sync only when its latest event isn't a thread's
     reply or an edit, which may be of one (`RoomSummary::latest_in_thread`), as the SDK's counts
-    then outlast the opening. Edits count as nothing to read (the default push rules don't
-    notify of them either), in the room-wide read's scan as in the SDK's counts.
+    then outlast the opening. The room-wide read's scan counts what the SDK counts unread and
+    what notified (an edit that mentions the user); each event belongs to its thread, or to the
+    timeline of the event it relates to (an edit, a reaction), and the user's own events show
+    they read along only where that timeline is known. On the phone, a thread's dot clears when
+    its read succeeds; a failed read keeps it and is marked again.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

@@ -66,11 +66,11 @@ describe('markRead', () => {
     expect(sent.at(-1)?.command).toMatchObject({ data: { fully_read: false } });
   });
 
-  it('reading a thread should clear its root unread reply at once', () => {
-    const { store, engine } = setup();
+  const readThread = () => {
+    const app = setup();
     const thread = { replies: 1, latest: null, latest_at: 2, unread: true };
-    openTimeline(store, ADA, room);
-    engine.emit({
+    openTimeline(app.store, ADA, room);
+    app.engine.emit({
       type: 'TimelineChanged',
       data: {
         account: ADA,
@@ -78,9 +78,30 @@ describe('markRead', () => {
         diffs: [{ type: 'Reset', data: [messageEntry('$root', { thread })] }],
       },
     });
-    markRead(store, ADA, { room_id: '!a:x', thread: '$root' }, '$5');
-    const [root] = timeline(store.getState(), ADA, room).entries;
-    expect(root?.kind.type === 'Message' && root.kind.data.thread?.unread).toBe(false);
+    const read = markRead(app.store, ADA, { room_id: '!a:x', thread: '$root' }, '$5');
+    const request = app.sent.at(-1)?.request ?? -1;
+
+    const unread = () => {
+      const [root] = timeline(app.store.getState(), ADA, room).entries;
+
+      return root?.kind.type === 'Message' ? root.kind.data.thread?.unread : undefined;
+    };
+
+    return { ...app, read, request, unread };
+  };
+
+  it('reading a thread should clear its root unread reply once read', async () => {
+    const { engine, read, request, unread } = readThread();
+    engine.emit({ type: 'Finished', data: { request, result: { Ok: null } } });
+    await read;
+    expect(unread()).toBe(false);
+  });
+
+  it('a thread read that failed should keep its root unread reply', async () => {
+    const { engine, read, request, unread } = readThread();
+    engine.emit({ type: 'Finished', data: { request, result: { Err: 'offline' } } });
+    await expect(read).rejects.toBeDefined();
+    expect(unread()).toBe(true);
   });
 });
 

@@ -5579,6 +5579,22 @@ async fn read_room_once_all_read(
     let thread = matrix_sdk::ruma::EventId::parse(root)?;
     marks.entry(read.to_owned()).or_default().push(Some(thread.clone()));
 
+    // The timeline each event belongs to, where known: a thread's reply its thread's, an event
+    // relating to another (an edit, a reaction) that one's, anything else the main one (`None`).
+    // What relates to an event the cache doesn't hold has no known timeline.
+    let mut timeline_of: HashMap<&matrix_sdk::ruma::EventId, Option<matrix_sdk::ruma::OwnedEventId>> = HashMap::new();
+    for event in &events {
+        let Some(event_id) = event.event_id() else { continue };
+        let timeline = match matrix_sdk::serde_helpers::extract_relation(event.raw()) {
+            Some((matrix_sdk::ruma::events::relation::RelationType::Thread, root)) => Some(Some(root)),
+            Some((_, target)) => timeline_of.get(&*target).cloned(),
+            None => Some(None),
+        };
+        if let Some(timeline) = timeline {
+            timeline_of.insert(event_id, timeline);
+        }
+    }
+
     // Only a scan that reaches what the user last read room-wide, or the room's very start, saw
     // every message since: a cache that begins later may hide an unread reply further back.
     let mut read_along = HashSet::new();
@@ -5592,12 +5608,19 @@ async fn read_room_once_all_read(
         if event.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.create") {
             reached = true;
         }
-        let thread = extract_thread_root(event.raw());
+        let timeline = timeline_of.get(event_id);
         read_along.extend(marks.get(event_id).into_iter().flatten().cloned());
-        if event.sender().as_deref() == Some(me) {
-            read_along.insert(thread.clone());
+        // The user's own message shows they were reading along there; only where that is known.
+        if event.sender().as_deref() == Some(me)
+            && let Some(timeline) = timeline
+        {
+            read_along.insert(timeline.clone());
         }
-        if marks_unread(event.raw(), me) && !read_along.contains(&thread) {
+        // What the SDK counts unread, or what notified (an edit that mentions the user).
+        let notified = event.sender().as_deref() != Some(me)
+            && event.push_actions().is_some_and(|actions| actions.iter().any(|action| action.should_notify()));
+        if (marks_unread(event.raw(), me) || notified) && timeline.is_none_or(|timeline| !read_along.contains(timeline))
+        {
             return Ok(());
         }
     }
@@ -6981,6 +7004,15 @@ mod tests {
         read: &str,
         receipt: serde_json::Value,
     ) -> (crate::test_server::Server, std::sync::mpsc::Receiver<String>) {
+        later_server(read, receipt, Vec::new())
+    }
+
+    /// [`receipt_server`] with the events `later` after the replies.
+    fn later_server(
+        read: &str,
+        receipt: serde_json::Value,
+        later: Vec<serde_json::Value>,
+    ) -> (crate::test_server::Server, std::sync::mpsc::Receiver<String>) {
         let (requests, received) = std::sync::mpsc::channel();
         let read = read.to_owned();
         let server = crate::test_server::Server::new(move |request| {
@@ -6994,6 +7026,7 @@ mod tests {
                 room["timeline"]["events"][0]["unsigned"] = serde_json::json!({"m.relations":{"m.thread":{"latest_event":reply("$reply2", 3),"count":2,"current_user_participated":false}}});
                 let events = room["timeline"]["events"].as_array_mut().expect("events");
                 events.extend([reply("$reply", 2), reply("$reply2", 3)]);
+                events.extend(later.iter().cloned());
                 room["ephemeral"] = serde_json::json!({"events":[{"type":"m.receipt","content":{read.as_str():{"m.read":{"@a:example.org":receipt.clone()}}}}]});
             }
             response
@@ -7083,6 +7116,30 @@ mod tests {
         // Everything held is read, the main timeline by its own receipt, but what came before
         // the cache can't be told.
         let (server, received) = receipt_server("$root", serde_json::json!({"ts": 1, "thread_id": "main"}));
+        let (_account, room) = synced_room(&server).await;
+        let read = matrix_sdk::ruma::event_id!("$reply2");
+        read_room_once_all_read(&room, "$root", read, ReceiptType::Read).await.expect("read room");
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
+    }
+
+    #[tokio::test]
+    async fn reacting_in_a_thread_should_not_count_as_reading_the_main_timeline() {
+        let later = vec![
+            serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$main","sender":"@b:example.org","origin_server_ts":4,"content":{"msgtype":"m.text","body":"Unseen"}}),
+            serde_json::json!({"type":"m.reaction","room_id":"!room:example.org","event_id":"$react","sender":"@a:example.org","origin_server_ts":5,"content":{"m.relates_to":{"rel_type":"m.annotation","event_id":"$reply2","key":"👍"}}}),
+        ];
+        let (server, received) = later_server("$root", serde_json::json!({"ts": 1}), later);
+        let (_account, room) = synced_room(&server).await;
+        let read = matrix_sdk::ruma::event_id!("$reply2");
+        read_room_once_all_read(&room, "$root", read, ReceiptType::Read).await.expect("read room");
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
+    }
+
+    #[tokio::test]
+    async fn reading_a_thread_should_leave_the_room_alone_while_an_edit_mentioning_the_user_is_unread() {
+        // An edit of a reply the user read, after their thread's read, now mentions them.
+        let edit = serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$edit","sender":"@b:example.org","origin_server_ts":4,"content":{"msgtype":"m.text","body":"* @a:example.org look","m.mentions":{"user_ids":["@a:example.org"]},"m.new_content":{"msgtype":"m.text","body":"@a:example.org look","m.mentions":{"user_ids":["@a:example.org"]}},"m.relates_to":{"rel_type":"m.replace","event_id":"$reply"}}});
+        let (server, received) = later_server("$root", serde_json::json!({"ts": 1}), vec![edit]);
         let (_account, room) = synced_room(&server).await;
         let read = matrix_sdk::ruma::event_id!("$reply2");
         read_room_once_all_read(&room, "$root", read, ReceiptType::Read).await.expect("read room");

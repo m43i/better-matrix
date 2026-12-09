@@ -344,8 +344,12 @@ export function Timeline({
       return;
 
     if (newest === null) return;
-    lastMarked.current = { eventId: newest, fullyRead };
-    markRead(store, account, timelineKey, newest, fullyRead);
+    const marked = { eventId: newest, fullyRead };
+    lastMarked.current = marked;
+    // A read that failed is marked again, the next time the timeline would mark it.
+    markRead(store, account, timelineKey, newest, fullyRead).catch(() => {
+      if (lastMarked.current === marked) lastMarked.current = null;
+    });
   }, [
     store,
     account,
@@ -375,8 +379,9 @@ export function Timeline({
   // While the reader stays at the start (or nothing draws), the list doesn't say so again: ask
   // for the page before it until one moves the start off screen. Not from behind another screen
   // (room info, the room log): it goes on once the conversation is back.
-  // Judged on the rows planned, not those drawn: a page held back still moves the start away.
-  const pageOlder = onScreen && wantsOlder(planned, timeline, thread, top);
+  // Not while a page is held back: the rows drawn don't show yet how far it moved the start
+  // away, and asking on would fetch page after page before any lands.
+  const pageOlder = onScreen && landed === planned && wantsOlder(planned, timeline, thread, top);
   useEffect(() => {
     if (pageOlder) loadMore();
   }, [pageOlder, planned, loadMore]);
