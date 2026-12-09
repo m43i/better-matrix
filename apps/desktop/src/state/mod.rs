@@ -136,7 +136,7 @@ pub use suggest::{Suggestion, Trigger};
 #[cfg(test)]
 pub use themes::default_colors;
 pub use themes::{
-    Colors, CustomTheme, EditMode, Preset, Role, SavedTheme, ThemeEditor, ThemeField, ThemeId, colors_of,
+    Colors, CustomTheme, EditMode, Preset, Role, SavedTheme, SystemLook, ThemeEditor, ThemeField, ThemeId, colors_of,
     omarchy_colors,
 };
 pub use typst::{TypstForm, TypstPreview};
@@ -1505,20 +1505,38 @@ impl State {
         }
     }
 
-    /// The colours the app paints with: the theme chosen for the mode showing.
-    pub fn theme_colors(&self, system_dark: bool) -> Colors {
-        self.mode_colors(self.dark(system_dark))
+    /// The colours the app paints with: the theme chosen for the mode showing, in the system's
+    /// look.
+    pub fn theme_colors(&self, system_dark: bool, look: &SystemLook) -> Colors {
+        self.mode_colors(self.dark(system_dark), look)
     }
 
-    /// The colours of the theme chosen for light or dark mode.
-    pub fn mode_colors(&self, dark: bool) -> Colors {
+    /// The colours of the theme chosen for light or dark mode, in the system's look.
+    pub fn mode_colors(&self, dark: bool, look: &SystemLook) -> Colors {
         let id = if dark { self.settings.dark_theme } else { self.settings.light_theme };
-        self.colors_of(id, dark)
+        self.look_of(id, dark, look)
     }
 
     /// The colours `id` paints with in light or dark mode.
     pub fn colors_of(&self, id: ThemeId, dark: bool) -> Colors {
         colors_of(id, dark, self.omarchy.as_ref(), &self.settings.themes)
+    }
+
+    /// The colours `id` paints with in light or dark mode in the system's look: the Default
+    /// theme in the system's accent while the user lets it follow one, and any theme with more
+    /// contrast when the system asks for it.
+    pub fn look_of(&self, id: ThemeId, dark: bool, look: &SystemLook) -> Colors {
+        let mut colors = self.colors_of(id, dark);
+        if let (ThemeId::Preset(Preset::Default), Some(accent), true) = (id, look.accent, self.settings.system_accent) {
+            colors = colors.with_accent(accent);
+        }
+        if look.more_contrast { colors.with_more_contrast() } else { colors }
+    }
+
+    /// Lets the Default theme follow the system's accent colour, or keeps its own.
+    pub fn set_system_accent(&mut self, on: bool) {
+        self.settings.system_accent = on;
+        self.shell.save_settings(self.settings.clone());
     }
 
     // ----- engine --------------------------------------------------------------------------

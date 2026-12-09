@@ -14,7 +14,7 @@ use super::theme::{Palette, font};
 use crate::i18n::{Language, t, tf};
 use crate::state::{
     AccountData, ContactStep, Emoticons, GifKey, MessageLayout, NameFormat, Popover, SelectFor, SettingsSection, State,
-    Zoom,
+    SystemLook, Zoom,
 };
 use crate::third_party;
 use matrix_core::{ContactDetail, ContactKind, OfflineDevice, RecoveryStatus, Session, SignInMethod};
@@ -25,7 +25,7 @@ const MAX_BODY: f32 = 840.0;
 /// How much of the whole window (rail and sidebar included) the modal takes, each way.
 const SHARE: f32 = 0.9;
 
-pub fn settings(s: &State, section: SettingsSection, window: [f32; 2], p: &Palette) -> El {
+pub fn settings(s: &State, section: SettingsSection, window: [f32; 2], look: &SystemLook, p: &Palette) -> El {
     let [w, h] = window;
     let nav_width = (w * SHARE * 0.30).clamp(148.0, 220.0);
     let content_width = w * SHARE - nav_width;
@@ -52,7 +52,7 @@ pub fn settings(s: &State, section: SettingsSection, window: [f32; 2], p: &Palet
     let body = match section {
         SettingsSection::General => general(s, p),
         // The page's width inside its padding, for how many theme cards fit side by side.
-        SettingsSection::Appearance => appearance(s, content_width.min(MAX_BODY) - 2.0 * gutter, p),
+        SettingsSection::Appearance => appearance(s, content_width.min(MAX_BODY) - 2.0 * gutter, look, p),
         SettingsSection::MessagesMedia => messages_media(s, p),
         SettingsSection::Profile => profile(s, p),
         SettingsSection::Notifications => notifications(s, p),
@@ -388,7 +388,7 @@ fn giphy_key(s: &State, p: &Palette) -> El {
 }
 
 /// How the app looks: the colour mode and themes, message layout and interface size.
-fn appearance(s: &State, width: f32, p: &Palette) -> El {
+fn appearance(s: &State, width: f32, look: &SystemLook, p: &Palette) -> El {
     let columns = super::themes::columns(width);
     let layouts = MessageLayout::ALL.into_iter().fold(col().w_full().gap(8.0), |list, layout| {
         list.child(
@@ -399,14 +399,15 @@ fn appearance(s: &State, width: f32, p: &Palette) -> El {
     });
     cards()
         .gap(24.0)
-        .child(super::themes::color_mode(s, columns, p))
-        .child(super::themes::themes(s, columns, p))
+        .child(super::themes::color_mode(s, columns, look, p))
+        .child(super::themes::themes(s, columns, look, p))
         .child(setting_card(&icons::THREAD, t!("settings.messages"), t!("settings.messages_hint"), layouts, p))
-        .child(setting_card(&icons::ZOOM, t!("settings.zoom"), t!("settings.zoom_hint"), zoom(s, p), p))
+        .child(setting_card(&icons::ZOOM, t!("settings.zoom"), t!("settings.zoom_hint"), zoom(s, look, p), p))
 }
 
-/// Smaller, the current size, larger, and back to the default.
-fn zoom(s: &State, p: &Palette) -> El {
+/// Smaller, the current size, larger, and back to the default; the system's text size, when it
+/// scales the interface too.
+fn zoom(s: &State, look: &SystemLook, p: &Palette) -> El {
     let zoom = s.settings.zoom;
     row()
         .gap(8.0)
@@ -434,6 +435,14 @@ fn zoom(s: &State, p: &Palette) -> El {
                 .key("zoom-reset")
                 .ml(8.0)
                 .on_press(|s: &mut State| s.set_zoom(Zoom::DEFAULT))
+        }))
+        .children(((look.text_scale - 1.0).abs() > 0.005).then(|| {
+            let percent = (look.text_scale * 100.0).round() as u16;
+            text(tf!("settings.zoom_system", percent = percent))
+                .key("zoom-system")
+                .font(font::META)
+                .color(p.text_muted)
+                .ml(8.0)
         }))
 }
 

@@ -655,6 +655,7 @@ const LINK_PREVIEWS: &str = "link_previews";
 const MAPS: &str = "maps";
 const EMOTICONS: &str = "emoticons";
 const ZOOM: &str = "zoom";
+const SYSTEM_ACCENT: &str = "system_accent";
 const CLOSE_TO_TRAY: &str = "close_to_tray";
 /// Before the name format: on showed "Last, First" names as "First, Last".
 const REVERSE_DISPLAY_NAMES: &str = "reverse_display_names";
@@ -715,6 +716,7 @@ fn write_settings(prefs: &mut Prefs, settings: &Settings) -> Result<(), rune::pr
     prefs.set(DARK_THEME, &settings.dark_theme.id())?;
     prefs.set(MESSAGE_LAYOUT, &settings.message_layout.id())?;
     prefs.set(ZOOM, &settings.zoom.percent())?;
+    prefs.set(SYSTEM_ACCENT, &settings.system_accent)?;
     prefs.set(LINK_GIFS, &settings.show_link_gifs)?;
     prefs.set(LINK_PREVIEWS, &settings.show_link_previews)?;
     prefs.set(MAPS, &settings.show_maps)?;
@@ -766,6 +768,7 @@ pub fn load_settings(prefs: &Prefs) -> Settings {
             .get::<String>(MESSAGE_LAYOUT)
             .map_or_else(MessageLayout::default, |id| MessageLayout::from_id(&id)),
         zoom: prefs.get::<u16>(ZOOM).map_or_else(Zoom::default, Zoom::from_percent),
+        system_accent: prefs.get::<bool>(SYSTEM_ACCENT).unwrap_or(true),
         close_to_tray: prefs.get::<bool>(CLOSE_TO_TRAY).unwrap_or(true),
         name_format: load_name_format(prefs, &custom_names),
         custom_names,

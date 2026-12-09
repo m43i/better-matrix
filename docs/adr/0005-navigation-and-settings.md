@@ -461,9 +461,27 @@ Date: 2026-11-22
     colour a theme changes repaints them.
   - Whether a palette is dark goes by its background, not the mode, so code colours and the
     sign-in backdrop suit a dark theme chosen for light mode. Phones keep their own palette.
+  - The system's look (`SystemLook`, read from Rune's `Cx` each frame, so a change repaints at
+    once): the accent the user chose in the system's settings (`Cx::accent`: macOS, Windows,
+    the XDG portal's `accent-color`) colours the Default theme while Appearance's "Use the
+    system accent color" is on (`Settings::system_accent`, on by default). Rune reports macOS's
+    default blue where the system has none, and the theme keeps its own then. The accent turns
+    the colours made from it (the selected room and its name, the unread tint, the own bubble)
+    to its hue, keeping their lightness (`Colors::with_accent`); presets, the user's themes and
+    Omarchy's keep their own accent, being chosen for their colours. The window's appearance
+    decides which of the system's light or dark accent shows, so the colour-mode cards show it
+    too. When the system asks for more contrast (`Cx::system_increased_contrast`), every theme
+    draws its muted text, a bubble's time and its dividers closer to the text
+    (`Colors::with_more_contrast`). Reduced transparency needs nothing of the app: Rune drops the
+    rail's backdrop blur itself. Text selection keeps Rune's highlight in the text's colour:
+    Rune has no tree-wide selection colour, and `Cx::selection_color` would have to be set on
+    every field and selectable text.
 - **Interface size:** `Cx::zoom(settings.zoom.factor())`, Rune's page zoom, on every run.
   - `Zoom` steps through 67, 75, 80, 90, 100, 110, 125, 150, 175%; 100% is the default.
   - Settings, Appearance has − / + and Reset; no shortcuts.
+  - The system's text size (`Cx::system_text_scale`: Windows' Text size, GNOME's text scaling
+    factor; always 1 on macOS) scales the interface size, since the type ramp is fixed sizes
+    under one zoom; Appearance names it beside the size when it isn't 100%.
 - **Shortcuts** (`state::shortcuts`): one table, `Shortcut`, of window-wide commands, each with
   a command ID and its keys (Ctrl+K search, Ctrl+F search in the open chat; Command on macOS).
   Rune's `Keymap` (`App::keymap`) matches them before the focused field edits, so they work

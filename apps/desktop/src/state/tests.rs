@@ -10694,8 +10694,8 @@ fn a_copied_draft_with_code_pasted_up_to_a_spoiler_should_keep_it_hidden() {
 fn each_mode_should_paint_with_the_theme_chosen_for_it() {
     let (mut s, _) = state();
     s.set_theme(false, ThemeId::Preset(Preset::Vercel));
-    assert_eq!(s.mode_colors(false), Preset::Vercel.colors(false));
-    assert_eq!(s.mode_colors(true), default_colors(true));
+    assert_eq!(s.mode_colors(false, &SystemLook::default()), Preset::Vercel.colors(false));
+    assert_eq!(s.mode_colors(true, &SystemLook::default()), default_colors(true));
 }
 
 #[test]
@@ -10703,7 +10703,39 @@ fn the_colour_mode_should_pick_which_theme_paints() {
     let (mut s, _) = state();
     s.set_theme(true, ThemeId::Preset(Preset::Claude));
     s.set_appearance(Appearance::Dark);
-    assert_eq!(s.theme_colors(false), Preset::Claude.colors(true));
+    assert_eq!(s.theme_colors(false, &SystemLook::default()), Preset::Claude.colors(true));
+}
+
+#[test]
+fn the_default_theme_should_take_the_systems_accent() {
+    let (s, _) = state();
+    let accent = rune::oklch(0.65, 0.2, 145.0);
+    let look = SystemLook { accent: Some(accent), ..SystemLook::default() };
+    assert_eq!(s.mode_colors(false, &look)[Role::Accent], accent);
+}
+
+#[test]
+fn a_preset_should_keep_its_own_accent_beside_the_systems() {
+    let (mut s, _) = state();
+    s.set_theme(false, ThemeId::Preset(Preset::Vercel));
+    let look = SystemLook { accent: Some(rune::oklch(0.65, 0.2, 145.0)), ..SystemLook::default() };
+    assert_eq!(s.mode_colors(false, &look), Preset::Vercel.colors(false));
+}
+
+#[test]
+fn keeping_the_themes_own_accent_should_leave_the_default_theme_as_it_is() {
+    let (mut s, _) = state();
+    s.set_system_accent(false);
+    let look = SystemLook { accent: Some(rune::oklch(0.65, 0.2, 145.0)), ..SystemLook::default() };
+    assert_eq!(s.mode_colors(false, &look), default_colors(false));
+}
+
+#[test]
+fn a_system_asking_for_more_contrast_should_strengthen_every_theme() {
+    let (mut s, _) = state();
+    s.set_theme(true, ThemeId::Preset(Preset::Claude));
+    let look = SystemLook { more_contrast: true, ..SystemLook::default() };
+    assert_eq!(s.mode_colors(true, &look), Preset::Claude.colors(true).with_more_contrast());
 }
 
 #[test]

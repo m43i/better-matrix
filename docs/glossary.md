@@ -600,6 +600,10 @@ interface size and themes.
 Omarchy, or one the user made in the theme editor (`ThemeId`, `CustomTheme`). Light and dark mode
 each choose their own. Desktop only. See [ADR 0005](adr/0005-navigation-and-settings.md).
 
+**System look**
+: What the system asks of the app's look, read from the window each frame (`SystemLook`): its
+accent colour, which the Default theme takes, more contrast, and its text size.
+
 **Theme editor**
 : The dialog for making or changing a theme (`Modal::Theme`, `ThemeEditor`): name, base theme,
 a field per colour in each mode, and custom CSS to paste.
