@@ -945,7 +945,13 @@ page. Both the view and the video watches follow this plan.
 the participant and surface kind, so a camera restarting keeps its pin.
 
 **Participant strip**
-: The smaller call tiles beside or below a focused surface, with a resizable divider and pages.
+: The smaller call tiles beside or below a focused surface, each in its tile shape, with a
+resizable divider and pages.
+
+**Tile shape**
+: The aspect a call tile takes in the gallery and participant strip: its feed's, clamped to
+9:21–21:9, or 16:9 without video. The gallery is a justified grid of rows at one shared height,
+so a phone's portrait camera shows as a portrait tile. See [ADR 0009](adr/0009-calls.md).
 
 **Self-view**
 : The user's own camera preview. Hiding it changes only the local call layout, not what the
