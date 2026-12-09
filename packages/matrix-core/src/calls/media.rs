@@ -19,8 +19,11 @@ use livekit::webrtc::desktop_capturer::{
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use livekit::webrtc::native::yuv_helper;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-use livekit::webrtc::prelude::{I420Buffer, VideoFrame, VideoRotation};
-use livekit::webrtc::prelude::{RtcVideoSource, RtcVideoTrack, VideoBuffer, VideoFormatType, VideoResolution};
+use livekit::webrtc::prelude::VideoFrame;
+use livekit::webrtc::prelude::VideoRotation;
+use livekit::webrtc::prelude::{
+    I420Buffer, RtcVideoSource, RtcVideoTrack, VideoBuffer, VideoFormatType, VideoResolution,
+};
 use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_stream::native::NativeVideoStream;
 
@@ -87,6 +90,11 @@ impl Sinks {
         if let Ok(mut sinks) = self.sinks.lock() {
             sinks.remove(&id);
         }
+    }
+
+    /// Whether the app watches `id`: frames nobody watches aren't worked on.
+    pub(super) fn watched(&self, id: VideoId) -> bool {
+        self.sinks.lock().is_ok_and(|sinks| sinks.contains_key(&id))
     }
 
     fn sink(&self, id: VideoId) -> Option<VideoSink> {
@@ -366,6 +374,9 @@ fn speaker_index(audio: &livekit::PlatformAudio, choice: &super::DeviceChoice) -
 pub(crate) async fn watch_remote(track: RtcVideoTrack, id: VideoId, sinks: Sinks) {
     let mut stream = NativeVideoStream::new(track);
     while let Some(frame) = stream.next().await {
+        if !sinks.watched(id) {
+            continue;
+        }
         match upright(frame.buffer.as_ref(), frame.rotation) {
             Some(turned) => sinks.send(id, &turned, None),
             None => sinks.send(id, frame.buffer.as_ref(), None),

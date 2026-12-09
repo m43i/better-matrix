@@ -146,7 +146,7 @@ function PhoneVideoStage({ info, view }: { info: CallInfo; view: CallView }) {
   const shown = chrome || reader;
 
   const reserve = useMemo<Reserve>(
-    () => ({ top: 0, bottom: shown ? controlsHeight : insets.bottom }),
+    () => ({ top: 0, bottom: shown ? controlsHeight : insets.bottom, paging: shown }),
     [shown, controlsHeight, insets.bottom],
   );
 

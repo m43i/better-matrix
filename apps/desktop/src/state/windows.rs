@@ -198,6 +198,15 @@ impl State {
         self.windows.modal_seen = None;
     }
 
+    /// The dialog just opened answers `request`: it shows in the room window that sent it (the
+    /// main window when that did, or once the room window closed), whichever turn opened it.
+    pub(super) fn dialog_for(&mut self, request: RequestId) {
+        let open = |key: &&String| self.windows.open.iter().any(|window| window.key == **key);
+        let owner = self.windows.asked.get(&request).filter(open).cloned();
+        self.windows.modal_window = Some(owner);
+        self.modal_seen();
+    }
+
     /// Runs `run` in the window the dialog shows in (here while it shows here or nowhere yet).
     pub(super) fn in_dialogs_window(&mut self, run: impl FnOnce(&mut State)) {
         match self.windows.modal_window.clone() {
@@ -362,8 +371,10 @@ impl State {
         }
         let (dialog, preview) = (self.modal.is_some(), self.preview.is_some());
         run(self);
-        // A dialog or preview that opened here (an answer to what this window asked) shows here.
-        if !dialog && self.modal.is_some() {
+        // A dialog or preview that opened here (an answer to what this window asked) shows here,
+        // unless it was given its window (`dialog_for`).
+        let given = self.windows.modal_seen.as_ref() == Some(&self.modal);
+        if !dialog && self.modal.is_some() && !given {
             self.windows.modal_window = Some(window.map(str::to_owned));
         }
         if !preview && self.preview.is_some() {

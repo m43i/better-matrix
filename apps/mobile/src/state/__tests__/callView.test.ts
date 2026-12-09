@@ -283,7 +283,7 @@ describe('paging and watching', () => {
 
 describe('a phone’s full stage', () => {
   const PHONE: [number, number] = [400, 800];
-  const reserve = { top: 0, bottom: 0 };
+  const reserve = { top: 0, bottom: 0, paging: false };
 
   it('a one-to-one video call should fill the stage with the other person', () => {
     const call = info([person('grace', 1)], { camera: 4 });

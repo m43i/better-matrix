@@ -191,7 +191,8 @@ Date: 2026-11-22
     in (`within`). More generally, every answer to a command a room window sent (one carrying
     its request, `Event::request`) applies with that window's state in while it is open
     (`asked_here`, `window_asked`), so its existing account and room checks run where it was
-    asked (an upgraded room opens there), a dialog or preview it opens shows there, and the
+    asked (an upgraded room opens there), a dialog or preview it opens shows there (a widget's prompt that waited behind another dialog
+    too, `dialog_for`), and the
     account the app opens with stays the main window's. The dialog and the preview stay shared, since their answers arrive the same
     way; each shows (and takes Escape) only in the window whose turn opened it. A dialog the
     user opens or changes in a turn (compared with how the turn found it, engine events'

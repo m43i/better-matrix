@@ -527,7 +527,7 @@ Date: 2026-11-16
     puts that surface on top in its own shape with everyone else in a strip of upright cards
     right below it (beside it, lying down), paging; the pair sits centred. Grid puts everyone
     in the grid. Tiled layouts end above the controls and grow when they hide; a stage that pages
-    keeps room above the controls for the paging row as well, decided without that room (only
+    keeps room above the controls for the paging row as well while they show, decided without that room (only
     the controls are measured), so the row showing never undoes the paging that brought it. The
     controls stay while no tile is left to tap (everyone else gone, self-view hidden); only the
     one-to-one video goes under them. Cameras fill their tiles (the user toggles Full video);

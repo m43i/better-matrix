@@ -30,6 +30,8 @@ export const DEFAULT_CORNER: Corner = 'bottomRight';
 export interface Reserve {
   top: number;
   bottom: number;
+  /** Whether the paging row shows above the controls (they show) once the stage pages. */
+  paging: boolean;
 }
 
 /** The paging row's height, over the controls while the stage pages. */
@@ -272,7 +274,7 @@ export function planPhoneCall(
 
   // A stage that pages keeps room for the paging row too. Whether it does is decided without
   // that room, so the row showing never undoes the paging that brought it.
-  if (planned.pages <= 1) return planned;
+  if (planned.pages <= 1 || !reserve.paging) return planned;
   const paged = { ...reserve, bottom: reserve.bottom + PAGER };
 
   return planStage(tiles, size, layout, speaker, page, corner, paged);
