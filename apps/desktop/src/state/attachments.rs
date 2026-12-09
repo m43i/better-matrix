@@ -1,6 +1,8 @@
 //! Actions on an attachment, independent of the timeline or preview that shows it.
 
-use matrix_core::{AccountId, Attachment, AttachmentKind, Command, MediaSize};
+use matrix_core::{AccountId, Attachment, AttachmentKind, Command, MediaRef, MediaSize};
+use std::path::PathBuf;
+
 use rune::Tx;
 
 use super::{ImageStatus, PreviewContent, Purpose, State};
@@ -78,9 +80,27 @@ pub enum AttachmentAction {
     CopyImage,
     Download,
     Open,
+    /// Shows the file the user downloaded selected in the system's file manager.
+    Reveal,
 }
 
 impl State {
+    /// The download of `media` was saved at `path`: its menus offer to show it there.
+    pub fn download_saved(&mut self, media: MediaRef, path: PathBuf) {
+        self.downloads.insert(media, path);
+    }
+
+    /// The files asked to be opened or shown in their folder (headless shells keep them).
+    #[cfg(test)]
+    pub fn shell_path_requests(&self) -> Vec<rune::PathRequest> {
+        self.shell.path_requests()
+    }
+
+    /// Where the user downloaded `file` this run, if they did: its menu offers to show it there.
+    pub fn downloaded(&self, file: &Attachment) -> Option<&std::path::Path> {
+        file.media.as_ref().and_then(|media| self.downloads.get(media)).map(PathBuf::as_path)
+    }
+
     /// Acts on a file from its message in `room_id`: nothing while its media is held back there
     /// (ADR 0011), as the menu doesn't offer it then.
     pub fn act_on_message_attachment(
@@ -140,6 +160,12 @@ impl State {
                 self.dispatch(Command::SaveMedia { account, media, path: path.clone() }, Purpose::OpenFile(path));
             }
             AttachmentAction::Open => {}
+            AttachmentAction::Reveal => {
+                let revealed = self.downloads.get(&media).map(|path| self.shell.reveal_path(path));
+                if let Some(Err(error)) = revealed {
+                    self.notice = Some(super::Notice::problem(tf!("notice.reveal_attachment", error = error)));
+                }
+            }
         }
     }
 }

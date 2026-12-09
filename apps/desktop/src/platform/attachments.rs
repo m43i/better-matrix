@@ -1,7 +1,7 @@
 //! Preparing image copies and opening downloaded files, always off the UI thread.
 
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rune::clipboard::{ClipboardContent, ClipboardImage};
@@ -42,41 +42,36 @@ impl Shell {
         }
     }
 
-    /// Opens a downloaded file with the platform's default application.
-    pub fn open_file(&self, path: PathBuf) {
-        let Some(app) = self.app.clone() else { return };
-        let spawned = std::thread::Builder::new().name("open-file".into()).spawn(move || {
-            let result = file_opener(path).status().and_then(|status| {
-                if status.success() { Ok(()) } else { Err(std::io::Error::other(status.to_string())) }
-            });
-            if let Err(error) = result {
-                app.update(move |s, _| {
-                    s.notice = Some(crate::state::Notice::problem(tf!("notice.open_attachment", error = error)))
-                });
+    /// Opens a downloaded file with the platform's default application (Rune's `open_path`,
+    /// which launches it off the UI thread). Headless, the request is only kept.
+    pub fn open_path(&self, path: &Path) -> Result<(), rune::OpenPathError> {
+        self.path_request(path, rune::PathAction::Open)
+    }
+
+    /// Shows a downloaded file selected in the system's file manager (Rune's `reveal_path`).
+    /// Headless, the request is only kept.
+    pub fn reveal_path(&self, path: &Path) -> Result<(), rune::OpenPathError> {
+        self.path_request(path, rune::PathAction::Reveal)
+    }
+
+    fn path_request(&self, path: &Path, action: rune::PathAction) -> Result<(), rune::OpenPathError> {
+        if self.app.is_none() {
+            if let Ok(mut asked) = self.path_requests.lock() {
+                asked.push(rune::PathRequest { path: path.to_path_buf(), action });
             }
-        });
-        if let Err(error) = spawned
-            && let Some(app) = &self.app
-        {
-            let message = tf!("notice.open_attachment", error = error);
-            app.update(move |s, _| s.notice = Some(crate::state::Notice::problem(message)));
+            return Ok(());
+        }
+        match action {
+            rune::PathAction::Open => rune::open_path(path),
+            rune::PathAction::Reveal => rune::reveal_path(path),
         }
     }
-}
 
-fn file_opener(path: PathBuf) -> std::process::Command {
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        let mut command = std::process::Command::new("rundll32.exe");
-        command.arg("url.dll,FileProtocolHandler");
-        command
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = std::process::Command::new("open");
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
-    command.arg(path);
-    command
+    /// What was asked to be opened or revealed, headless.
+    #[cfg(test)]
+    pub fn path_requests(&self) -> Vec<rune::PathRequest> {
+        self.path_requests.lock().map(|asked| asked.clone()).unwrap_or_default()
+    }
 }
 
 fn clipboard_image(bytes: &[u8]) -> Result<ClipboardImage, String> {

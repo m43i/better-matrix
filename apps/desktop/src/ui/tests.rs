@@ -803,6 +803,22 @@ fn right_clicking_a_preview_should_offer_file_actions_above_the_viewer() {
 }
 
 #[test]
+fn a_downloaded_files_menu_should_show_it_in_its_folder() {
+    let mut rt = runtime(demo::attachment_downloaded);
+    press(&mut rt, "attachment-reveal");
+    let requests = rt.state.shell_path_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].action, rune::PathAction::Reveal);
+}
+
+#[test]
+fn a_file_not_downloaded_should_offer_no_folder_to_show() {
+    let rt = runtime(demo::attachment_preview);
+    assert!(rt.find("attachment-download").is_some());
+    assert!(rt.find("attachment-reveal").is_none());
+}
+
+#[test]
 fn dismissing_a_preview_menu_should_keep_the_preview_open() {
     let mut rt = runtime(demo::attachment_preview);
     rt.pointer_down(30.0, 500.0);
@@ -863,6 +879,7 @@ fn an_executable_attachment_menu_should_offer_download_without_open() {
                 &AccountId::new(demo::ADA),
                 file,
                 None,
+                false,
                 &super::theme::palette(true),
             ))
         },

@@ -36,8 +36,25 @@ Date: 2026-11-16
   its call and its ring first; leaving waits (up to 3 s) for the call to leave. Signing an account
   out ends its call and its rings first, and waits (up to 3 s) for the call to leave while the token
   still works. Quitting hangs up and waits up to 3 s for the call to leave (`EngineStopped::wait`).
+  During a call the desktop asks before quitting, in the system's own alert (Rune's
+  `MessageDialog`, `platform::quit`), since the window may be closed to the tray: the tray's
+  Quit, macOS's ⌘Q and Dock Quit (`App::on_quit_request`), and closing the window when the app
+  doesn't stay in the tray (`App::on_close_request`). Closing to the tray asks nothing: the call
+  goes on. macOS asks on the main thread, as `NSAlert` must; elsewhere the dialog (zenity or
+  kdialog on Linux) waits on a worker, which quits once the user agrees. With no dialog to show,
+  the app quits as asked. The hang-up stays after the loop (`EngineStopped::wait`) rather than in
+  Rune's `App::on_quit_cleanup`: the state, and with it the engine's handle, must be gone
+  before the engine stops, which happens only once the loop has ended.
   Calling a person goes through the direct chat with them alone: never a group chat they're in, nor
   one a third person joined, which would ring them too.
+- **Awake during a call** (desktop): while a call runs, from its first `CallUpdated` to its
+  `CallEnded`, the app holds the computer awake with Rune's `KeepAwakeGuard`
+  (`platform::awake`): the display too while the call has video (a video call, the user's
+  camera or shared screen, or anyone else's), so a face on screen doesn't dim away, the system
+  alone otherwise, so idle sleep can't cut a voice call while the screen may still lock. A call
+  turning to video takes the display hold before letting the system one go. It is a guard, not
+  the window's `App::keep_awake`, so it holds while the window is closed to the tray or
+  minimized. The reason (`call.keep_awake`) is what the system shows for the hold.
 - **The call task's shape:** setting up races a hang-up, and everything the call holds sits in one
   owner (`session::Session`) that closes it on every path: each LiveKit connection is closed
   explicitly (a dropped one stays connected), devices stop, the membership leaves. Network work

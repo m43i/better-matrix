@@ -28,6 +28,7 @@ mod jump;
 mod link_previews;
 mod links;
 mod location;
+mod login_item;
 mod media;
 mod message_actions;
 mod navigation;
@@ -99,6 +100,7 @@ pub use gifs::GifCache;
 pub use link_previews::LinkPreviews;
 pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
+pub use login_item::OpenAtLogin;
 pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
 pub use message_actions::{MessageAt, MessageHover};
 pub use navigation::{navigate, navigate_now};
@@ -912,6 +914,8 @@ enum Purpose {
     Verification,
     /// Asking whether the user verified someone; a failure leaves it unknown.
     Identity,
+    /// Waking the engine's syncs after the computer slept; nothing to report.
+    Resync,
     /// Exporting or importing message keys; the key file dialog shows how it went.
     KeyFile,
     /// Linking a new device with a QR code; its dialog shows each step.
@@ -932,8 +936,12 @@ enum Purpose {
         media: MediaRef,
         path: PathBuf,
     },
-    /// Saving a file the user chose to download.
-    Save,
+    /// Saving a file the user chose to download: once saved, its menu offers to show it in its
+    /// folder.
+    Save {
+        media: MediaRef,
+        path: PathBuf,
+    },
     /// Fetching the original image for a clipboard copy.
     CopyImage,
     /// Saving an attachment in scratch before opening it with the default application.
@@ -1134,6 +1142,9 @@ pub struct State {
     scratch_files: HashMap<MediaRef, ScratchFile>,
     /// A message's file saved for the share sheet, which the next `poll` shows.
     share_sheet: Option<ShareSheet>,
+    /// Where each file the user downloaded this run was saved, so its menu can show it in its
+    /// folder ([`AttachmentAction::Reveal`]).
+    downloads: HashMap<MediaRef, PathBuf>,
     /// The [`AudioClip::id`] of the clip picked last.
     last_audio_id: u64,
     /// The [`Preview::visit`] of the item shown last.
@@ -1275,6 +1286,8 @@ pub struct State {
     pub notice: Option<Notice>,
     /// A permalink that came before any account was ready: it opens with the first room list.
     pending_link: Option<matrix_core::Permalink>,
+    /// Whether the app opens at login, as the system last said (Settings › General).
+    pub open_at_login: OpenAtLogin,
     /// The notice on screen and since when, so it goes after a while.
     notice_shown: Option<(String, f64)>,
     /// Where a dialog's text field types when its dialog has just closed.
@@ -1333,6 +1346,7 @@ impl State {
             decoded_audio: Vec::new(),
             scratch_files: HashMap::new(),
             share_sheet: None,
+            downloads: HashMap::new(),
             last_audio_id: 0,
             preview_visits: 0,
             visits: shell.visits(),
@@ -1402,6 +1416,7 @@ impl State {
             breath: breath::Breath::Asked,
             notice: None,
             pending_link: None,
+            open_at_login: OpenAtLogin::default(),
             notice_shown: None,
             scratch: TextEdit::new(""),
             near_top: Arc::new(AtomicBool::new(false)),
@@ -2057,6 +2072,7 @@ impl State {
                 let replaced = self.call.as_ref().is_some_and(|shown| shown.info.call != call);
                 if !replaced {
                     self.call = None;
+                    self.keep_awake_for_call();
                     if self.popover == Some(Popover::CallLayout) {
                         self.popover = None;
                     }
@@ -2181,10 +2197,25 @@ impl State {
         for video in &changes.removed {
             call.watched.remove(video);
         }
+        self.keep_awake_for_call();
         for video in changes.removed {
             self.dispatch(Command::UnwatchVideo(video), Purpose::CallVideo);
         }
         self.sync_watching();
+    }
+
+    /// Keeps the computer awake while a call runs: the display too while it has video (a camera,
+    /// a shared screen, or a video call), the system alone otherwise; asleep again once it ends.
+    fn keep_awake_for_call(&mut self) {
+        let scope = self.call.as_ref().map(|call| {
+            let info = &call.info;
+            let video = info.video
+                || info.camera.is_some()
+                || info.screen.is_some()
+                || info.participants.iter().any(|someone| someone.camera.is_some() || someone.screen.is_some());
+            if video { rune::KeepAwakeScope::Display } else { rune::KeepAwakeScope::System }
+        });
+        self.shell.keep_awake(scope);
     }
 
     /// Has the engine stream `videos` into their images.
@@ -2278,8 +2309,10 @@ impl State {
         self.dispatch(Command::SetCallMedia(MediaToggle::Screen(on)), Purpose::Call);
     }
 
-    /// Rings aloud while a call rings (and the user wants the sound), silent otherwise.
+    /// Rings aloud while a call rings (and the user wants the sound), silent otherwise; the
+    /// taskbar button flashes while it rings, either way.
     fn sound_ring(&mut self) {
+        self.shell.show_ringing(!self.rings.is_empty());
         let wanted = self.settings.ring_sound && !self.rings.is_empty();
         if !wanted {
             self.ring_sound = None;
@@ -2410,9 +2443,17 @@ impl State {
                     let (account, added) = (account.clone(), *added);
                     self.pack_edited(request, account, added, None);
                 }
-                Purpose::OpenFile(path) => self.shell.open_file(path.clone()),
                 // The sheet shows from the next frame's `poll`, which has the `Tx` it needs.
                 Purpose::ShareFile(sheet) => self.share_sheet = Some(sheet.clone()),
+                Purpose::OpenFile(path) => {
+                    if let Err(error) = self.shell.open_path(path) {
+                        self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error)));
+                    }
+                }
+                Purpose::Save { media, path } => {
+                    let (media, path) = (media.clone(), path.clone());
+                    self.download_saved(media, path);
+                }
                 Purpose::Layout(account) => self.save_layout_again(account.clone()),
                 // Something saved while this list was on its way is listed now.
                 Purpose::Saved(account) => self.saved_changed(&account.clone()),
@@ -2593,13 +2634,13 @@ impl State {
                 }
                 self.video_failed(&media, &error);
             }
-            Purpose::Save => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
+            Purpose::Save { .. } => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
             Purpose::CopyImage => self.notice = Some(Notice::problem(tf!("notice.copy_image", error = error))),
             Purpose::OpenFile(_) => self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error))),
             Purpose::ShareFile(_) => self.notice = Some(Notice::problem(tf!("notice.share", error = error))),
             Purpose::RecoveryKey | Purpose::Security => self.notice = Some(Notice::problem(error)),
             Purpose::Verification => self.verification_failed(request, error),
-            Purpose::Identity => {}
+            Purpose::Identity | Purpose::Resync => {}
             Purpose::KeyFile => self.key_file_failed(request, error),
             Purpose::LinkDevice => {
                 if let Some(Modal::LinkDevice { flow, .. }) = &mut self.modal {
@@ -2822,6 +2863,33 @@ impl State {
         }
     }
 
+    /// Quits the app (the tray's Quit), asking first while a call runs: quitting leaves it.
+    pub fn quit(&mut self, tx: &mut rune::Tx) {
+        if self.call.is_none() || self.shell.confirm_quit() {
+            tx.quit();
+        }
+    }
+
+    /// The system asks to quit the app (macOS: ⌘Q, the Dock's Quit): during a call, only once
+    /// the user agreed.
+    pub fn quit_requested(&mut self) -> rune::QuitResponse {
+        if self.call.is_none() || self.shell.confirm_quit() {
+            rune::QuitResponse::Quit
+        } else {
+            rune::QuitResponse::Defer
+        }
+    }
+
+    /// The user closes the window. Closing quits when the app doesn't stay in the tray: during
+    /// a call, only once the user agreed.
+    pub fn close_requested(&mut self) -> rune::CloseResponse {
+        if self.settings.close_to_tray || self.call.is_none() || self.shell.confirm_quit() {
+            rune::CloseResponse::Close
+        } else {
+            rune::CloseResponse::Defer
+        }
+    }
+
     pub fn close_window(&mut self, tx: &mut Tx) {
         if self.window_focused {
             self.focus_changed(false);
@@ -2857,6 +2925,15 @@ impl State {
 
     pub fn settle_tray(&mut self) {
         self.shell.settle_tray();
+    }
+
+    /// The computer slept, woke or locked (`App::on_power`). Waking, the accounts sync again at
+    /// once: a wait begun before sleeping would otherwise still run its course. Nothing follows
+    /// a lock: the app has no away status to set.
+    pub fn power_changed(&mut self, event: rune::PowerEvent) {
+        if let rune::PowerEvent::DidWake { .. } = event {
+            self.dispatch(Command::Resync, Purpose::Resync);
+        }
     }
 
     /// The window gained or lost focus. Coming back marks what is on screen read: messages that
@@ -4545,7 +4622,10 @@ impl State {
     /// Asks where to save a file, then saves it there.
     fn download(&mut self, account: AccountId, media: MediaRef, name: &str, tx: &mut Tx) {
         self.shell.pick_save_path(tx, name, move |s, path| {
-            s.dispatch(Command::SaveMedia { account, media, path }, Purpose::Save);
+            s.dispatch(
+                Command::SaveMedia { account, media: media.clone(), path: path.clone() },
+                Purpose::Save { media, path },
+            );
         });
     }
 
@@ -5399,6 +5479,7 @@ impl State {
         self.modal = Some(Modal::Settings(SettingsSection::default()));
         self.third_party_shown = false;
         self.reset_name_format_draft();
+        self.read_open_at_login();
     }
 
     /// Shows or hides the full third-party list in Settings → Info.
@@ -5416,6 +5497,7 @@ impl State {
             SettingsSection::Sessions => self.load_sessions(),
             SettingsSection::VoiceVideo => self.list_devices(),
             SettingsSection::Profile => self.load_profile(),
+            SettingsSection::General => self.read_open_at_login(),
             _ => {}
         }
     }

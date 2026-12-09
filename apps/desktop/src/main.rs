@@ -47,6 +47,7 @@ fn spec() -> AppSpec<State> {
                 });
             }),
             ("demo-attachment-preview", demo::attachment_preview),
+            ("demo-attachment-downloaded", demo::attachment_downloaded),
             ("demo-preview-batch", demo::preview_batch),
             ("demo-preview-video", demo::preview_video),
             ("demo-preview-audio", demo::preview_audio),
@@ -1115,6 +1116,7 @@ fn run_app() {
         .keymap(state::shortcuts::keymap())
         .on_focus(|s, focused, _| s.focus_changed(focused))
         .on_visibility(|s, visible, _| s.visibility_changed(visible))
+        .on_power(|s, event, _| s.power_changed(event))
         .on_window({
             let taskbar = taskbar.clone();
             move |window| taskbar.attach(window)
@@ -1122,16 +1124,15 @@ fn run_app() {
         // Permalinks the system opens with the app: every link on macOS, `scheme://` ones from a
         // later launch on Linux and Windows.
         .on_open_url(|s, url, tx| state::navigate_now(s, tx, |s| s.open_system_link(url)))
-        // A later launch on Linux or Windows: the links it handed on open, and Rune brings the
-        // window forward.
-        .on_reopen(|s, _, tx| {
-            state::navigate_now(s, tx, |s| {
-                s.take_handed_links();
-            });
+        // A later launch on Linux or Windows: its window comes forward and the opaque
+        // `matrix:` links it brings open.
+        .on_open_args(|s, launch, tx| state::navigate_now(s, tx, |s| s.launched_again(launch.args())))
+        // The Dock icon clicked (macOS) or the app activated over D-Bus (Linux).
+        .on_reopen(|s, _, _| {
             // The tray settles at the end of this turn. Open in this turn so
             // a lost tray can't quit just before the default reopen restores the window.
-            let requested = cfg!(any(target_os = "linux", target_os = "windows")) && s.reopen_window();
-            // Windows also runs Rune's foreground activation for a later launch.
+            let requested = cfg!(target_os = "linux") && s.reopen_window();
+            // Linux's default would bring the window forward a second time.
             cfg!(target_os = "linux") && requested
         });
     let app = app.turn_scope(|_| {}, State::settle_tray);
@@ -1159,25 +1160,13 @@ fn run_app() {
         eprintln!("better-matrix: no home folder to keep data in; running without an engine");
         return app.run();
     };
-    // One process per user: a later launch leaves its permalinks for the running one and goes
+    // One process per user: a later launch hands its arguments to this one and goes
     // (`platform::launch`). Before the engine starts, so two never share the stores.
-    let handoff = dirs.cache().join("links");
-    let launched = platform::launch::links(std::env::args().skip(1));
-    if !launched.is_empty()
-        && let Err(error) = platform::launch::hand_on(&handoff, &launched)
-    {
-        eprintln!("better-matrix: could not hand the link on: {error}");
-    }
     if !rune::single_instance(APP_ID) {
         return;
     }
-    // This is the app's process: what this launch (or one racing it) left is its own to open.
-    let mut links = platform::launch::take(&handoff);
-    for link in launched {
-        if !links.contains(&link) {
-            links.push(link);
-        }
-    }
+    // This is the app's process: the permalinks it was launched with are its own to open.
+    let links = platform::launch::links(std::env::args_os().skip(1));
     let handle = app.handle();
     let config = match CLIENT_URI.parse() {
         Ok(uri) => EngineConfig {
@@ -1210,6 +1199,10 @@ fn run_app() {
             let stopped = engine.stopped();
             app.keep_running()
                 .on_quit(|s, _| s.quitting())
+                // During a call, quitting asks first: ⌘Q and the Dock's Quit (macOS), and
+                // closing the window when the app doesn't stay in the tray.
+                .on_quit_request(|s, _| s.quit_requested())
+                .on_close_request(|s, _| s.close_requested())
                 .on_close(|s, tx| {
                     if !rune::quitting() {
                         s.close_window(tx);
@@ -1217,7 +1210,6 @@ fn run_app() {
                 })
                 .init(move || {
                     let shell = Shell::native(handle, prefs, shell_scratch, taskbar)
-                        .with_handoff(handoff)
                         // The GIPHY key lives in the keychain only, never in files.
                         .with_secrets(platform::system_keychain());
                     let mut state = State::new(engine, shell, settings);
@@ -2723,6 +2715,16 @@ mod tests {
         });
         press(&mut rt, "close-to-tray");
         assert!(!rt.state.settings.close_to_tray);
+    }
+
+    #[test]
+    fn the_general_switch_should_have_the_system_open_the_app_at_login() {
+        let mut rt = runtime(|s| {
+            demo::seed(s);
+            s.open_settings();
+        });
+        press(&mut rt, "open-at-login");
+        assert_eq!(rt.state.open_at_login.shown(), Some(true));
     }
 
     #[test]

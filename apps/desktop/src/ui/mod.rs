@@ -344,7 +344,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             && !s.preview_held()
         {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
-            root = root.children(attachments::menu(&preview.account, &preview.attachment, *at, window, &p));
+            let downloaded = s.downloaded(&preview.attachment).is_some();
+            root = root.children(attachments::menu(&preview.account, &preview.attachment, downloaded, *at, window, &p));
         }
     }
     root = root.children(corner);
