@@ -306,6 +306,7 @@ pub fn topic_look<'a>(s: &'a State, account: &'a AccountData, room: &'a RoomSumm
         media: &s.media,
         pictures: true,
         names: &s.settings.name_format,
+        copied_code: s.copied_code(),
     }
 }
 

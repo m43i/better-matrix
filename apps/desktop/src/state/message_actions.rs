@@ -1,11 +1,36 @@
 //! Message utilities shared by the hover menu and the right-click menu.
 
 use matrix_core::{AccountId, Command, TimelineKey};
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
+use rune_kit::CopyButtonState;
 
 use super::{Modal, Purpose, State};
 
+/// How long a code block's copy button says it copied, in seconds.
+pub const CODE_COPIED_FOR: f64 = 2.0;
+
 impl State {
+    /// The copy button of the code block `key` copied its code: it says so a moment.
+    pub fn code_copied(&mut self, key: &str, tx: &mut Tx) {
+        let mut shown = CopyButtonState::new();
+        shown.trigger_tx(CODE_COPIED_FOR, tx);
+        self.copied_code = Some((key.to_owned(), shown));
+    }
+
+    /// The code block whose copy button says it copied, by its key.
+    pub fn copied_code(&self) -> Option<&str> {
+        self.copied_code.as_ref().filter(|(_, shown)| shown.is_copied()).map(|(key, _)| key.as_str())
+    }
+
+    /// The copy button's moment ends, at `now` on the app's clock. True when it did.
+    pub(super) fn expire_copied_code(&mut self, now: f64) -> bool {
+        let ended = self.copied_code.as_mut().is_some_and(|(_, shown)| shown.poll(now));
+        if ended {
+            self.copied_code = None;
+        }
+        ended
+    }
+
     pub fn set_message_pinned(&mut self, key: &TimelineKey, event_id: &str, pinned: bool) {
         self.popover = None;
         let Some(account) = self.nav.account.clone() else { return };

@@ -98,6 +98,8 @@ pub use link_previews::LinkPreviews;
 pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
 pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
+#[cfg(test)]
+pub use message_actions::CODE_COPIED_FOR;
 pub use navigation::{navigate, navigate_now};
 pub use newest::{JumpButton, NewestJump, ROOM_TIMELINE, UNREAD_TOP};
 pub use pack_manager::{ImageForm, PackField, PackManager};
@@ -1183,6 +1185,8 @@ pub struct State {
     pub popover: Option<Popover>,
     /// Which rooms the sidebar lists.
     pub room_filter: RoomFilter,
+    /// The code block whose copy button just copied it, by its key, while the button says so.
+    copied_code: Option<(String, rune_kit::CopyButtonState)>,
     pub modal: Option<Modal>,
     /// Running widgets' questions, oldest first, until answered or their run ends; the oldest
     /// shows whenever no other dialog does.
@@ -1350,6 +1354,7 @@ impl State {
             revealed_media: HashSet::new(),
             popover: None,
             room_filter: RoomFilter::All,
+            copied_code: None,
             modal: None,
             widget_prompts: Vec::new(),
             widget_contexts: HashMap::new(),
@@ -2908,6 +2913,7 @@ impl State {
         changed |= self.position_message(tx);
         changed |= self.newest_jump.poll(tx);
         changed |= self.expire_flash(now, tx);
+        changed |= self.expire_copied_code(tx.clock());
         self.resume_refused();
         // Whatever stripped a pill into a code block since the last frame is taken back.
         changed |= self.composer.keep_pills() | self.thread_composer.keep_pills();

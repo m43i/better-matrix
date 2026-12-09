@@ -160,7 +160,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - **A code block** (a diff or patch too, labelled with its own fence's language, read as renderers
     read it: first word, any case, `rust,ignore` is `rust`; a `mermaid` diagram shows as its code,
     in the card too) is a card: a header with its language (or "Code") on the left and a button
-    copying its code on the right, over its lines in the language's colours. A block opening a
+    copying its code on the right, over its lines in the language's colours. The button is
+    rune-kit's `CopyButton`: once pressed it shows a tick in the success colour, and says "Code
+    copied", for two seconds (`State::code_copied`, `CODE_COPIED_FOR`; one block at a time). A block opening a
     message (in a quote or list too) starts below the reach of the message's hover toolbar
     (`TOOLBAR_OVERLAP`), which would otherwise cover that button.
   - **A thematic break** (`---`) is a 2 pt line in the divider colour, on phones too. rune-kit

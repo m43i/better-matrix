@@ -29,6 +29,8 @@ pub struct Look<'a> {
     pub pictures: bool,
     /// How people's names in mentions show.
     pub names: &'a NameFormat,
+    /// The code block whose copy button says it copied, by its key.
+    pub copied_code: Option<&'a str>,
 }
 
 /// How far beside a message's text a press still lands on the text: a click or drag that
@@ -90,7 +92,7 @@ fn build(key: &str, rich: &RichText, look: Look<'_>, color: Color, selection: Se
     let finish = |code: Option<(Option<usize>, usize, Vec<El>, String)>| {
         code.map(|(place, start, lines, words)| {
             let language = place.and_then(|place| placed.get(place)).and_then(|code| code.language);
-            code_block(key, start, language, lines, words, p)
+            code_block(key, start, language, lines, words, look.copied_code, p)
         })
     };
     let mut paragraphs = edit.paragraphs().into_iter().peekable();
@@ -161,15 +163,26 @@ fn build(key: &str, rich: &RichText, look: Look<'_>, color: Color, selection: Se
 }
 
 /// A code block: a header naming its language with a button copying its code, then its lines.
-fn code_block(key: &str, start: usize, language: Option<&str>, lines: Vec<El>, code: String, p: &Palette) -> El {
+/// `copied` names the block whose button says it copied.
+fn code_block(
+    key: &str,
+    start: usize,
+    language: Option<&str>,
+    lines: Vec<El>,
+    code: String,
+    copied: Option<&str>,
+    p: &Palette,
+) -> El {
     let key = format!("{key}-code-{start}");
-    code_card(&key, language, code, col().w_full().py(6.0).children(lines), start == 0, p)
+    let copied = copied == Some(key.as_str());
+    code_card(&key, language, code, col().w_full().py(6.0).children(lines), start == 0, copied, p)
 }
 
 /// A code block's card: its header ([`code_header`]) over `lines`, outlined. One that `opens` the
 /// message starts below the reach of the message's hover toolbar
-/// ([`super::timeline::TOOLBAR_OVERLAP`]), which would cover its header's copy button.
-fn code_card(key: &str, language: Option<&str>, code: String, lines: El, opens: bool, p: &Palette) -> El {
+/// ([`super::timeline::TOOLBAR_OVERLAP`]), which would cover its header's copy button. Its button
+/// says it `copied` a moment after a press.
+fn code_card(key: &str, language: Option<&str>, code: String, lines: El, opens: bool, copied: bool, p: &Palette) -> El {
     col()
         .key(key.to_owned())
         .w_full()
@@ -178,16 +191,14 @@ fn code_card(key: &str, language: Option<&str>, code: String, lines: El, opens: 
         .border(1.0, p.divider)
         .radius(6.0)
         .clip_rounded(6.0)
-        .child(code_header(key, language, code, p))
+        .child(code_header(key, language, code, copied, p))
         .child(lines)
 }
 
 /// A code block's header: its language (or "Code") on the left, a button that copies its code on
-/// the right.
-fn code_header(key: &str, language: Option<&str>, code: String, p: &Palette) -> El {
-    let copy = super::components::icon_button(&super::icons::COPY, t!("actions.copy_code"), false, p.text_muted, p)
-        .key(format!("{key}-copy"))
-        .on_press(move |_: &mut State, tx: &mut rune::Tx| tx.copy(code.clone()));
+/// the right, showing a tick a moment once it has (rune-kit's `CopyButton`).
+fn code_header(key: &str, language: Option<&str>, code: String, copied: bool, p: &Palette) -> El {
+    let copy = copy_button(key, code, copied, p).key(format!("{key}-copy"));
     let language = language.filter(|language| !language.is_empty()).unwrap_or(t!("message.code"));
     row()
         .key(format!("{key}-header"))
@@ -200,6 +211,42 @@ fn code_header(key: &str, language: Option<&str>, code: String, p: &Palette) -> 
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
         .child(text(language.to_owned()).font(font::META).color(p.text_muted).min_w(0.0).truncate().grow(1.0))
         .child(copy)
+}
+
+/// The code block `key`'s copy button, as the app's other icon buttons look
+/// ([`super::components::icon_button`]): a copy glyph, a tick in the palette's success colour
+/// while it says it `copied`.
+fn copy_button(key: &str, code: String, copied: bool, p: &Palette) -> El {
+    use rune_kit::{ControlSize, CopyButton, IconButtonMetrics, IconButtonVariant, Kit};
+    thread_local! {
+        static KIT: std::cell::RefCell<Kit> = std::cell::RefCell::new({
+            let mut kit = Kit::neutral(true);
+            let mut metrics = IconButtonMetrics::kit(&kit);
+            metrics.large = IconButtonMetrics { size: 28.0, radius: 6.0, icon: 18.0 };
+            kit.metrics.icon_button = Some(metrics);
+            kit
+        });
+    }
+    let key = key.to_owned();
+    KIT.with_borrow_mut(|kit| {
+        kit.dark = p.dark;
+        kit.c.text_base = p.text_muted;
+        kit.c.border_focus = p.accent;
+        kit.c.hover = p.hover.alpha(p.hover.a * 2.0);
+        kit.c.pressed = p.hover.alpha(p.hover.a * 3.0);
+        CopyButton::new(code)
+            .label(t!("actions.copy_code"))
+            .copied_label(t!("actions.code_copied"))
+            .icon(&super::icons::COPY)
+            .copied_icon(&super::icons::CHECK)
+            .copied_color(p.success)
+            .icon_variant(IconButtonVariant::Ghost)
+            .control_size(ControlSize::Large)
+            .copied(copied)
+            .on_copy(move |s: &mut State, tx: &mut rune::Tx| s.code_copied(&key, tx))
+            .build(kit)
+            .cursor(Cursor::Pointer)
+    })
 }
 
 /// Words written in Markdown, drawn by rune-kit's renderer: headings, lists, quotes, tables,
@@ -228,6 +275,7 @@ fn markdown(
     let opens_with_diff = opening.as_deref().is_some_and(is_diff);
     let opens_with_code = opening.is_some() && !opens_with_diff;
     let diff_key = key.to_owned();
+    let (shown_copied, diff_copied) = (look.copied_code.map(str::to_owned), look.copied_code.map(str::to_owned));
     // The renderer counts diffs apart from other code: each is labelled with its own language.
     let diffs: Vec<String> = matrix_core::markdown::fence_languages(&source)
         .into_iter()
@@ -260,13 +308,16 @@ fn markdown(
             // The renderer keys the frame as its block: the card inside keeps its own key.
             let opens = opens_with_code && frame.index == 0;
             let language = frame.language.map(|language| language.trim_end_matches(DIAGRAM));
-            col().w_full().child(code_card(&key, language, frame.source.to_owned(), card, opens, &palette))
+            let copied = shown_copied.as_deref() == Some(key.as_str());
+            col().w_full().child(code_card(&key, language, frame.source.to_owned(), card, opens, copied, &palette))
         })
         .diff_frame(move |card, frame| {
             let key = format!("{diff_key}-diff-{}", frame.index);
             let opens = opens_with_diff && frame.index == 0;
             let language = diffs.get(frame.index).map_or("diff", String::as_str);
-            col().w_full().child(code_card(&key, Some(language), frame.source.to_owned(), card, opens, &palette))
+            let copied = diff_copied.as_deref() == Some(key.as_str());
+            let code = frame.source.to_owned();
+            col().w_full().child(code_card(&key, Some(language), code, card, opens, copied, &palette))
         });
     let pictures = custom_emoji(edit, look);
     if !pictures.is_empty() {
@@ -835,6 +886,7 @@ mod tests {
             media: &s.media,
             pictures: true,
             names: &s.settings.name_format,
+            copied_code: None,
         }
     }
 

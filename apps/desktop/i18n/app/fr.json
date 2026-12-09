@@ -772,6 +772,7 @@
   "confirm.discard_draft_body": "Le message que vous avez commencé ici sera supprimé. C'est irréversible.",
   "actions.copy_text": "Copier le texte",
   "actions.copy_code": "Copier le code",
+  "actions.code_copied": "Code copié",
   "actions.translate": "Traduire…",
   "info.pins": "Messages épinglés",
   "info.no_pins": "Aucun message épinglé. Épinglez un message pour que tout le monde le retrouve ici.",

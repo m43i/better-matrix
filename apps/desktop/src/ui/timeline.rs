@@ -80,6 +80,8 @@ pub struct Context<'a> {
     /// Classic rows or chat bubbles.
     pub layout: MessageLayout,
     pub settings: &'a crate::state::Settings,
+    /// The code block whose copy button says it copied.
+    pub copied_code: Option<&'a str>,
 }
 
 impl<'a> Context<'a> {
@@ -111,6 +113,7 @@ impl<'a> Context<'a> {
             show_room_changes: s.settings.show_room_changes,
             layout: s.settings.message_layout,
             settings: &s.settings,
+            copied_code: s.copied_code(),
         }
     }
 
@@ -123,6 +126,7 @@ impl<'a> Context<'a> {
             media: self.media,
             pictures: !self.hides(message),
             names: &self.settings.name_format,
+            copied_code: self.copied_code,
         }
     }
 

@@ -6210,3 +6210,21 @@ fn a_link_the_app_wont_open_should_read_as_plain_words() {
     assert!(rt.find("https://example.org").is_some(), "the web address is a link");
     assert!(rt.find("file:///etc/hosts").is_none(), "the file is words");
 }
+
+#[test]
+fn a_code_blocks_copy_button_should_copy_its_code_and_say_so_a_moment() {
+    let mut rt = formatted_message("```sh\nls -la\n```", "<pre><code class=\"language-sh\">ls -la</code></pre>");
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    let key = "rich-$short-0-code-0-copy";
+    let label =
+        |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label);
+    assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.copy_code")));
+    press(&mut rt, key);
+    assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("ls -la"));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.code_copied")));
+    rt.frame(crate::state::CODE_COPIED_FOR);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.copy_code")));
+}
