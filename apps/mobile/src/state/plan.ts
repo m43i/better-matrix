@@ -325,30 +325,21 @@ export function wantsOlder(
 }
 
 /**
- * Whether `next` only brings history above the rows `shown` draws: a page of older messages
- * arriving (above everything, or under rows that stay on top, as a thread's root and its replies
- * divider), or the first content of a timeline that drew nothing. Such a change waits until the
- * page has landed whole (`useLandedRows`), so it shows at once rather than row by row; one that
- * reaches the newest rows (a new message, a change to one) shows as it comes.
+ * Whether `next` only brings history above the rows `shown` draws: more rows under the same
+ * newest one (a page of older messages, which may join the top group of events), or the first
+ * content of a timeline that drew nothing. Such a change waits until the page has landed whole
+ * (`useLandedRows`), so it shows at once rather than row by row; one that reaches the newest row
+ * (a new message, a change to one) shows as it comes.
  */
 export function bringsHistory(shown: readonly Row[], next: readonly Row[]): boolean {
   const keys = (rows: readonly Row[]) => rows.flatMap((row) => (drawn(row) ? [row.key] : []));
   const before = keys(shown);
   const after = keys(next);
 
-  // A thread showing only its root and replies divider has drawn none of its own yet.
-  if (before.length === 0 || shown[shown.length - 1]?.kind === 'replies')
-    return after.length > before.length;
-
   if (after.length <= before.length) return false;
-  // `after` is `before` with rows put in at one place, short of its end: what stays on top, the
-  // history, then the rest as it was.
-  let top = 0;
 
-  while (top < before.length && before[top] === after[top]) top += 1;
-  const rest = before.length - top;
-
-  return rest > 0 && before.slice(top).every((key, i) => key === after[after.length - rest + i]);
+  // A thread showing only its root and replies divider has drawn none of its own yet.
+  return before.length === 0 || shown.at(-1)?.kind === 'replies' || before.at(-1) === after.at(-1);
 }
 
 /** The row showing the message with this event ID. */

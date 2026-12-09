@@ -12,8 +12,8 @@ import {
   forgetRoomDetails,
   mediaKey,
   previewKey,
+  sentAt,
   threadRead,
-  threadReplies,
   updateAccount,
   updateTimeline,
 } from '../reducer';
@@ -262,13 +262,14 @@ export function markRead(
     return Promise.resolve();
   }
 
-  // Read, a thread's root stops showing an unread reply, ahead of the engine converting it
-  // again; a read that fails leaves it so (and rejects, for the timeline to mark it again).
-  const replies = threadReplies(store.getState(), account, key.room_id, root);
+  // Read past its latest reply, a thread's root stops showing an unread reply, ahead of the
+  // engine converting it again; a read that fails leaves it so (and rejects, for the timeline to
+  // mark it again). A read of the newest, whatever it is (`null`), leaves it to the engine.
+  const readAt = sentAt(store.getState(), account, key, eventId);
 
-  return store
-    .run(command)
-    .then(() => store.update((s) => threadRead(s, account, key.room_id, root, replies)));
+  return store.run(command).then(() => {
+    if (readAt !== null) store.update((s) => threadRead(s, account, key.room_id, root, readAt));
+  });
 }
 
 /** Whether reading to the newest message has passed the room's read boundary. */

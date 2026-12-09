@@ -538,8 +538,7 @@ see who is typing there.
     the event the user's thread or unthreaded receipt acknowledges, or there is neither (the
     main timeline's receipt never counts; an event the device doesn't hold counts as older than
     any it does). It compares send times, as summaries carry no position, so replies sent in the
-    same millisecond or from a server whose clock runs behind can read as older. Apps clear it at
-    once when the read reaches the thread's newest reply. The room's counts are the
+    same millisecond or from a server whose clock runs behind can read as older. The room's counts are the
     SDK's, which with threading off take the main timeline's receipt as reading everything
     before it: a thread's reply older than the newest main message leaves the badge on opening
     the room, while its dot, the server's count and other clients keep it unread. The desktop
@@ -549,10 +548,12 @@ see who is typing there.
     what notified (an edit that mentions the user); each event belongs to its thread, or to the
     timeline of the event it relates to (an edit, a reaction, a deletion), and only the user's
     own messages (not reactions, edits or deletions) show they read along, where that timeline
-    is known. A thread read to its newest reply reaches what the thread folds into it after that
-    (an edit), so a mention added by an edit is read with it. A read for a timeline the engine
-    hasn't open fails rather than reading nothing. Both apps clear a thread's dot when its read
-    succeeds and no reply came meanwhile; a failed read keeps it and is marked again.
+    is known. A thread read is of the reply the app saw, so a mention added by editing a reply
+    after that read keeps the room unread until a later thread read passes the edit. A read for a
+    timeline the engine hasn't open fails rather than reading nothing. Both apps clear a thread's
+    dot at once when its read succeeds and the read message is no older than the root's latest
+    reply (by send time, as the dot itself is judged); a failed read keeps it and is marked again,
+    and a read of "the newest" without a message leaves the dot to the engine.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

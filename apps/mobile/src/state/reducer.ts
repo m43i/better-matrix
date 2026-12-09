@@ -196,37 +196,33 @@ export function updateTimeline(
   }));
 }
 
-/** How many replies the room's copy of the thread root `root` counts, if it is loaded. */
-export function threadReplies(
+/** When the message `eventId` was sent, if `key`'s timeline shows it. */
+export function sentAt(
   state: State,
   account: AccountId,
-  roomId: string,
-  root: string,
+  key: TimelineKey,
+  eventId: string | null,
 ): number | null {
-  const room = { room_id: roomId, thread: null };
-
-  const timeline = state.accounts.find((a) => a.summary.id === account)?.timelines[
-    timelineId(room)
-  ];
+  const timeline = state.accounts.find((a) => a.summary.id === account)?.timelines[timelineId(key)];
 
   const entry = timeline?.entries.find(
-    (e) => e.kind.type === 'Message' && e.kind.data.event_id === root,
+    (e) => e.kind.type === 'Message' && e.kind.data.event_id === eventId,
   );
 
-  return entry?.kind.type === 'Message' ? (entry.kind.data.thread?.replies ?? null) : null;
+  return entry?.kind.type === 'Message' ? entry.kind.data.timestamp_ms : null;
 }
 
 /**
- * The thread under `root` was read when its root counted `replies`: its root's summary in the
+ * The thread under `root` was read up to a message sent at `readAt`: its root's summary in the
  * room's timeline stops showing an unread reply at once, rather than when the engine next
- * converts the root, unless a reply came since.
+ * converts the root, if that message is no older than the root's latest reply.
  */
 export function threadRead(
   state: State,
   account: AccountId,
   roomId: string,
   root: string,
-  replies: number | null,
+  readAt: number,
 ): State {
   const room = { room_id: roomId, thread: null };
 
@@ -239,7 +235,8 @@ export function threadRead(
       e.kind.type === 'Message' &&
       e.kind.data.event_id === root &&
       e.kind.data.thread?.unread === true &&
-      e.kind.data.thread.replies === replies,
+      e.kind.data.thread.latest_at !== null &&
+      readAt >= e.kind.data.thread.latest_at,
   );
 
   if (!unread) return state;

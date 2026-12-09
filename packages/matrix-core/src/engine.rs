@@ -3106,20 +3106,13 @@ impl State {
                         let receipt = account.read_receipt_type().await;
                         if let Some(root) = &key.thread {
                             // The reply read is settled once, so the room's read that may follow
-                            // goes no further than the thread's receipt did. Read to its newest
-                            // message, the thread is read past what folds into it (an edit).
+                            // goes no further than the thread's receipt did.
                             let thread = matrix_sdk::ruma::EventId::parse(root)?;
-                            let newest = timeline.latest_event_id().await;
                             let read = match event_id.as_deref() {
                                 Some(id) => Some(matrix_sdk::ruma::EventId::parse(id)?),
-                                None => newest.clone(),
+                                None => timeline.latest_event_id().await,
                             };
                             if let Some(read) = read {
-                                let read = if Some(&read) == newest.as_ref() {
-                                    thread_tail(timeline.room(), &thread, read).await
-                                } else {
-                                    read
-                                };
                                 let along = matrix_sdk::ruma::events::receipt::ReceiptThread::Thread(thread);
                                 timeline.room().send_single_receipt(receipt.clone(), along, read.clone()).await?;
                                 read_room_once_all_read(timeline.room(), root, &read, receipt).await?;
@@ -5660,25 +5653,6 @@ fn timelines_of(
     timelines
 }
 
-/// Where a read of the thread under `root` up to its newest message, `read`, reaches: the newest
-/// event the room holds along that thread after it, as an edit or a reaction to a reply, which
-/// the thread's timeline folds into the reply; `read` itself when there is none.
-async fn thread_tail(
-    room: &matrix_sdk::Room,
-    root: &matrix_sdk::ruma::EventId,
-    read: matrix_sdk::ruma::OwnedEventId,
-) -> matrix_sdk::ruma::OwnedEventId {
-    let Ok((cache, _handles)) = room.event_cache().await else { return read };
-    let Ok(events) = cache.events().await else { return read };
-    let timelines = timelines_of(&events);
-    let Some(at) = events.iter().position(|event| event.event_id() == Some(&*read)) else { return read };
-    events[at + 1..]
-        .iter()
-        .filter_map(|event| event.event_id())
-        .rfind(|id| timelines.get(id).is_some_and(|thread| thread.as_deref() == Some(root)))
-        .map_or(read, ToOwned::to_owned)
-}
-
 /// Whether an event from the timeline counts as something to read, as the SDK counts unread
 /// messages: a message from someone else ([`is_message`]).
 fn marks_unread(
@@ -7210,16 +7184,6 @@ mod tests {
         let read = matrix_sdk::ruma::event_id!("$reply2");
         read_room_once_all_read(&room, "$root", read, ReceiptType::Read).await.expect("read room");
         assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
-    }
-
-    #[tokio::test]
-    async fn reading_a_thread_to_its_newest_reply_should_reach_an_edit_of_it() {
-        let edit = serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$edit","sender":"@b:example.org","origin_server_ts":4,"content":{"msgtype":"m.text","body":"* Reply","m.new_content":{"msgtype":"m.text","body":"Reply"},"m.relates_to":{"rel_type":"m.replace","event_id":"$reply2"}}});
-        let (server, _received) = later_server("$root", serde_json::json!({"ts": 1}), vec![edit]);
-        let (_account, room) = synced_room(&server).await;
-        let root = matrix_sdk::ruma::event_id!("$root");
-        let tail = thread_tail(&room, root, matrix_sdk::ruma::event_id!("$reply2").to_owned()).await;
-        assert_eq!(tail.as_str(), "$edit");
     }
 
     #[tokio::test]

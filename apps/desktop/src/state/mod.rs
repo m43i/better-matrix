@@ -1087,15 +1087,13 @@ pub struct Nav {
     drafts: HashSet<AccountId>,
 }
 
-/// A thread's read on its way: the thread, the reply it reads to (`None`: the newest), and how
-/// many replies the root's summary counted when it went.
+/// A thread's read on its way: the thread, and the reply it reads to (`None`: the newest).
 #[derive(Debug)]
 struct ThreadRead {
     account: AccountId,
     room_id: String,
     root: String,
     read: Option<String>,
-    replies: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -1597,8 +1595,7 @@ impl State {
         if let Some((account, key, read)) = reading {
             self.receipts.sent(&account, &key, request);
             if let Some(root) = key.thread.clone() {
-                let replies = self.accounts.thread_replies(&account, &key.room_id, &root);
-                let thread_read = ThreadRead { account, room_id: key.room_id, root, read, replies };
+                let thread_read = ThreadRead { account, room_id: key.room_id, root, read };
                 self.thread_reads.insert(request, thread_read);
             }
         }
@@ -2436,7 +2433,7 @@ impl State {
         if let Some(read) = self.thread_reads.remove(&request)
             && result.is_ok()
         {
-            self.accounts.thread_read(&read.account, &read.room_id, &read.root, read.read.as_deref(), read.replies);
+            self.accounts.thread_read(&read.account, &read.room_id, &read.root, read.read.as_deref());
         }
         let Some(purpose) = self.pending.remove(&request) else { return };
         // A picture that failed, or never came, lets its notification go without it.

@@ -426,6 +426,18 @@ describe('bringsHistory', () => {
 
     expect(bringsHistory(replies('c', 'd'), replies('a', 'b', 'c', 'd'))).toBe(true);
   });
+
+  it('should hold older history whose events join the top group of events', () => {
+    const join = (id: string, who: typeof ada) => roomEventEntry(id, who, { type: 'Joined' });
+    const shown = planTimeline(timelineOf([join('b', grace), entry('2')]), room);
+
+    const next = planTimeline(
+      timelineOf([entry('1'), join('a', ada), join('b', grace), entry('2')]),
+      room,
+    );
+
+    expect(bringsHistory(shown, next)).toBe(true);
+  });
 });
 
 describe('wantsOlder', () => {

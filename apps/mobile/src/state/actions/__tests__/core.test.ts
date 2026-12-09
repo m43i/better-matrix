@@ -78,7 +78,17 @@ describe('markRead', () => {
         diffs: [{ type: 'Reset', data: [messageEntry('$root', { thread })] }],
       },
     });
-    const read = markRead(app.store, ADA, { room_id: '!a:x', thread: '$root' }, '$5');
+    const key = { room_id: '!a:x', thread: '$root' };
+    openTimeline(app.store, ADA, key);
+    app.engine.emit({
+      type: 'TimelineChanged',
+      data: {
+        account: ADA,
+        key,
+        diffs: [{ type: 'Reset', data: [messageEntry('$5', { timestamp_ms: 2 })] }],
+      },
+    });
+    const read = markRead(app.store, ADA, key, '$5');
     const request = app.sent.at(-1)?.request ?? -1;
 
     const unread = () => {

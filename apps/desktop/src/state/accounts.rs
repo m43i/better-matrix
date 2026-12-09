@@ -2135,26 +2135,17 @@ impl Accounts {
         Some(timeline)
     }
 
-    /// How many replies the room's copy of the thread root `root` counts, while it is kept.
-    pub fn thread_replies(&self, id: &AccountId, room_id: &str, root: &str) -> Option<u32> {
-        let timeline = self.get(id)?.timeline(&TimelineKey::room(room_id))?;
-        let message = timeline.messages().find(|message| message.event_id == root)?;
-        message.thread.as_ref().map(|thread| thread.replies)
-    }
-
-    /// The thread under `root` was read up to `read` (`None`: its newest message), when its root
-    /// counted `replies`: its root's summary stops showing an unread reply at once, rather than
-    /// when the engine next converts the root, if that is still the newest reply (none came
-    /// since, and the thread shows `read` last).
-    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str, read: Option<&str>, replies: Option<u32>) {
+    /// The thread under `root` was read up to `read`: its root's summary stops showing an unread
+    /// reply at once, rather than when the engine next converts the root, if `read` (as the
+    /// kept thread shows it) is no older than the summary's latest reply. A read of the thread's
+    /// newest, whatever it was (`None`), or of a message the thread doesn't show, leaves it.
+    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str, read: Option<&str>) {
         let thread = TimelineKey::thread(room_id, root);
-        let newest = self
-            .get(id)
-            .and_then(|account| account.timeline(&thread))
-            .and_then(|timeline| timeline.messages().next_back());
-        if read.is_some_and(|read| newest.is_none_or(|newest| newest.event_id != read)) {
-            return;
-        }
+        let read_at = read.and_then(|read| {
+            let timeline = self.get(id)?.timeline(&thread)?;
+            timeline.messages().find(|message| message.event_id == read).map(|message| message.timestamp_ms)
+        });
+        let Some(read_at) = read_at else { return };
         let Some(timeline) =
             self.get_mut(id).and_then(|account| account.timelines.get_mut(&TimelineKey::room(room_id)))
         else {
@@ -2164,7 +2155,8 @@ impl Accounts {
             EntryView::Message(item) if item.message.event_id == root => item.message.thread.as_mut(),
             _ => None,
         });
-        if let Some(summary) = summary.filter(|summary| summary.unread && Some(summary.replies) == replies) {
+        let reached = |summary: &&mut matrix_core::ThreadSummary| summary.latest_at.is_some_and(|at| read_at >= at);
+        if let Some(summary) = summary.filter(|summary| summary.unread).filter(reached) {
             summary.unread = false;
             timeline.revision = next_revision();
         }

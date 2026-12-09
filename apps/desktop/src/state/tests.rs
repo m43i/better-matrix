@@ -2146,7 +2146,7 @@ fn thread_beside_room(s: &mut State) -> (AccountId, TimelineKey) {
 }
 
 /// Opens the thread of `$root` (one unread reply) in a focused window, whose reply `$r1` then
-/// arrives and is read: the read's request.
+/// arrives and is shown once the opening read is through: the request reading `$r1`.
 fn read_thread(s: &mut State, commands: &mut DetachedCommands, id: &AccountId) -> RequestId {
     with_rooms(s, id, &["!one:x"], Vec::new());
     s.select_room("!one:x");
@@ -2159,14 +2159,28 @@ fn read_thread(s: &mut State, commands: &mut DetachedCommands, id: &AccountId) -
     apply(s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
     s.open_thread("$root");
     let key = TimelineKey::thread("!one:x", "$root");
-    let diffs = vec![matrix_core::TimelineDiff::Reset(vec![message_from("$r1", "@grace:x", "Grace", None)])];
+    let mut reply = message_from("$r1", "@grace:x", "Grace", None);
+    if let matrix_core::EntryKind::Message(message) = &mut reply.kind {
+        message.timestamp_ms = 2;
+    }
+    let diffs = vec![matrix_core::TimelineDiff::Reset(vec![reply])];
     apply(s, Event::TimelineChanged { account: id.clone(), key: key.clone(), diffs });
-    drain(commands)
+    let opening = drain(commands)
         .into_iter()
         .find_map(|(request, command)| {
             matches!(command, Command::MarkRead { key: read, .. } if read == key).then_some(request)
         })
-        .expect("thread read")
+        .expect("opening read");
+    apply(s, Event::Finished { request: opening, result: Ok(()) });
+    s.read_position_shown(id, &key, "$r1".into());
+    let held = s.receipts.due(std::time::Instant::now() + std::time::Duration::from_secs(1));
+    drain(commands)
+        .into_iter()
+        .chain(held.into_iter().map(|read| (s.dispatch(read.clone(), Purpose::Read), read)))
+        .find_map(|(request, command)| {
+            matches!(command, Command::MarkRead { event_id: Some(read), .. } if read == "$r1").then_some(request)
+        })
+        .expect("read of $r1")
 }
 
 fn roots_unread(s: &mut State, id: &AccountId) -> Option<bool> {
