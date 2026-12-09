@@ -36,6 +36,15 @@ Date: 2026-11-16
   its call and its ring first; leaving waits (up to 3 s) for the call to leave. Signing an account
   out ends its call and its rings first, and waits (up to 3 s) for the call to leave while the token
   still works. Quitting hangs up and waits up to 3 s for the call to leave (`EngineStopped::wait`).
+  During a call the desktop asks before quitting, in the system's own alert (Rune's
+  `MessageDialog`, `platform::quit`), since the window may be closed to the tray: the tray's
+  Quit, macOS's ⌘Q and Dock Quit (`App::on_quit_request`), and closing the window when the app
+  doesn't stay in the tray (`App::on_close_request`). Closing to the tray asks nothing: the call
+  goes on. macOS asks on the main thread, as `NSAlert` must; elsewhere the dialog (zenity or
+  kdialog on Linux) waits on a worker, which quits once the user agrees. With no dialog to show,
+  the app quits as asked. The hang-up stays after the loop (`EngineStopped::wait`) rather than in
+  Rune's `App::on_quit_cleanup`: the state, and with it the engine's handle, must be gone
+  before the engine stops, which happens only once the loop has ended.
   Calling a person goes through the direct chat with them alone: never a group chat they're in, nor
   one a third person joined, which would ring them too.
 - **Awake during a call** (desktop): while a call runs, from its first `CallUpdated` to its

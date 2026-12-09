@@ -122,7 +122,7 @@ impl ksni::Tray for Item {
             .into(),
             StandardItem {
                 label: self.labels.1.into(),
-                activate: Box::new(|item: &mut Self| item.app.quit()),
+                activate: Box::new(|item: &mut Self| item.app.update(|s: &mut State, tx| s.quit(tx))),
                 ..Default::default()
             }
             .into(),

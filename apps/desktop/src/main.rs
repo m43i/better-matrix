@@ -1211,6 +1211,10 @@ fn run_app() {
             let stopped = engine.stopped();
             app.keep_running()
                 .on_quit(|s, _| s.quitting())
+                // During a call, quitting asks first: ⌘Q and the Dock's Quit (macOS), and
+                // closing the window when the app doesn't stay in the tray.
+                .on_quit_request(|s, _| s.quit_requested())
+                .on_close_request(|s, _| s.close_requested())
                 .on_close(|s, tx| {
                     if !rune::quitting() {
                         s.close_window(tx);

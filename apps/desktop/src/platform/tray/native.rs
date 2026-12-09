@@ -44,7 +44,7 @@ impl Tray {
         };
         MenuEvent::set_event_handler(Some(Arc::new(move |event| match event.id.as_ref() {
             OPEN => app.open(),
-            QUIT => app.quit(),
+            QUIT => app.update(|s: &mut State, tx| s.quit(tx)),
             _ => {}
         })));
         Ok(Self {

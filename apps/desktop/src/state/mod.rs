@@ -2835,6 +2835,33 @@ impl State {
         }
     }
 
+    /// Quits the app (the tray's Quit), asking first while a call runs: quitting leaves it.
+    pub fn quit(&mut self, tx: &mut rune::Tx) {
+        if self.call.is_none() || self.shell.confirm_quit() {
+            tx.quit();
+        }
+    }
+
+    /// The system asks to quit the app (macOS: ⌘Q, the Dock's Quit): during a call, only once
+    /// the user agreed.
+    pub fn quit_requested(&mut self) -> rune::QuitResponse {
+        if self.call.is_none() || self.shell.confirm_quit() {
+            rune::QuitResponse::Quit
+        } else {
+            rune::QuitResponse::Defer
+        }
+    }
+
+    /// The user closes the window. Closing quits when the app doesn't stay in the tray: during
+    /// a call, only once the user agreed.
+    pub fn close_requested(&mut self) -> rune::CloseResponse {
+        if self.settings.close_to_tray || self.call.is_none() || self.shell.confirm_quit() {
+            rune::CloseResponse::Close
+        } else {
+            rune::CloseResponse::Defer
+        }
+    }
+
     pub fn close_window(&mut self, tx: &mut Tx) {
         if self.window_focused {
             self.focus_changed(false);

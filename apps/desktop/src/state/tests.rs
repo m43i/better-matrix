@@ -5055,6 +5055,40 @@ fn ring(account: &AccountId, room_id: &str) -> matrix_core::IncomingCall {
 }
 
 #[test]
+fn quitting_during_a_call_should_ask_first() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
+    s.quit(&mut rune::Tx::default());
+    assert_eq!(s.quit_requested(), rune::QuitResponse::Defer);
+    assert_eq!(s.shell.quit_asked(), 2);
+}
+
+#[test]
+fn quitting_without_a_call_should_not_ask() {
+    let (mut s, _commands) = state();
+    s.quit(&mut rune::Tx::default());
+    assert_eq!((s.quit_requested(), s.shell.quit_asked()), (rune::QuitResponse::Quit, 0));
+}
+
+#[test]
+fn closing_the_window_during_a_call_should_ask_when_closing_quits() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
+    s.settings.close_to_tray = false;
+    assert_eq!((s.close_requested(), s.shell.quit_asked()), (rune::CloseResponse::Defer, 1));
+}
+
+#[test]
+fn closing_the_window_to_the_tray_during_a_call_should_not_ask() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
+    assert_eq!((s.close_requested(), s.shell.quit_asked()), (rune::CloseResponse::Close, 0));
+}
+
+#[test]
 fn waking_from_sleep_should_have_the_engine_sync_again_at_once() {
     let (mut s, mut commands) = state();
     s.power_changed(rune::PowerEvent::DidWake { user: true });

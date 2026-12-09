@@ -6,6 +6,7 @@ mod awake;
 mod files;
 pub mod launch;
 mod notify;
+mod quit;
 mod secrets;
 pub mod sound;
 mod taskbar;
@@ -74,6 +75,8 @@ pub struct Shell {
     /// The widget windows open, each in a process of its own; headless, none (what was asked is
     /// kept).
     widget_windows: widget_window::Windows,
+    /// How often quitting asked first, headless.
+    quit_asked: Mutex<u32>,
     /// The computer kept awake during a call.
     awake: awake::Awake,
     /// Whether the app opens at login, headless: the system's stand-in.
@@ -146,6 +149,7 @@ impl Shell {
         Self {
             updates: updates::start(app.clone(), scratch.with_file_name("updates")),
             widget_windows: widget_window::Windows::native(app.clone()),
+            quit_asked: Mutex::default(),
             awake: awake::Awake::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
@@ -193,6 +197,7 @@ impl Shell {
             key_saves: Arc::default(),
             scratch: std::env::temp_dir(),
             widget_windows: widget_window::Windows::headless(),
+            quit_asked: Mutex::default(),
             awake: awake::Awake::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
@@ -226,6 +231,7 @@ impl Shell {
                 key_saves: Arc::default(),
                 scratch: std::env::temp_dir(),
                 widget_windows: widget_window::Windows::headless(),
+                quit_asked: Mutex::default(),
                 awake: awake::Awake::default(),
                 login_item: Mutex::default(),
                 path_requests: Mutex::default(),
