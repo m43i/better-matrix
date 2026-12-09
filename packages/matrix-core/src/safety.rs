@@ -216,30 +216,37 @@ impl ReceiptChoice {
         self.opting_out.load(Ordering::SeqCst) == 0
     }
 
-    /// The generation now, and the server's answer if it still holds.
-    fn known(&self) -> (u64, Option<bool>) {
-        let generation = self.generation.load(Ordering::SeqCst);
-        let known = self.server.lock().ok().and_then(|server| *server);
-        (generation, known.filter(|(at, _)| *at == generation).map(|(_, send)| send))
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
     }
 
-    /// The server's answer, read at `generation`: kept unless a sync brought the settings since.
+    /// The server's answer, if one holds for `generation`.
+    fn known(&self, generation: u64) -> Option<bool> {
+        let known = self.server.lock().ok().and_then(|server| *server);
+        known.filter(|(at, _)| *at == generation).map(|(_, send)| send)
+    }
+
+    /// The server's answer, read at `generation`: kept unless a sync or a save came since. The
+    /// generation is checked under the lock a save takes, so an older answer can't replace it.
     fn remember(&self, generation: u64, send: bool) {
         if let Ok(mut server) = self.server.lock()
-            && self.generation.load(Ordering::SeqCst) == generation
+            && self.generation() == generation
         {
             *server = Some((generation, send));
         }
     }
 
-    /// The user's own choice, just saved: it holds until a sync brings the settings again.
+    /// The user's own choice, just saved: a generation of its own, so no answer read before it,
+    /// and no read that began before it, counts. It holds until a sync brings the settings again.
     fn saved(&self, send: bool) {
         if let Ok(mut server) = self.server.lock() {
-            *server = Some((self.generation.load(Ordering::SeqCst), send));
+            let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+            *server = Some((generation, send));
         }
     }
 
-    /// A sync brought Element's settings: the server is asked again at the next read.
+    /// The server's copy may have changed (a sync brought Element's settings, or a save may or
+    /// may not have reached it): the server is asked again at the next read.
     pub(crate) fn forget(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
     }
@@ -346,19 +353,22 @@ impl Account {
     /// while an opt-out is on its way, when this device's copy says so (another session's choice
     /// counts as soon as it syncs), and unless the server's copy, as last read, lets them go: it is
     /// read again after a sync brings Element's settings, and private stands in while it can't be.
+    /// Everything it looks at must still hold when it answers: a sync or a save meanwhile (a new
+    /// generation) makes it private.
     pub(crate) async fn read_receipt_type(&self) -> ReceiptType {
+        let generation = self.receipts.generation();
         let send = self.receipts.sends()
             && self.local_account_data(ELEMENT_SETTINGS).await.is_ok_and(|settings| sends_read_receipts(&settings))
-            && self.server_sends_read_receipts().await
-            && self.receipts.sends();
+            && self.server_sends_read_receipts(generation).await
+            && self.receipts.sends()
+            && self.receipts.generation() == generation;
         if send { ReceiptType::Read } else { ReceiptType::ReadPrivate }
     }
 
-    /// Whether the server's copy of Element's settings lets reads go out as public receipts: the
-    /// answer last read, unless a sync brought the settings since; `false` when it can't be read.
-    async fn server_sends_read_receipts(&self) -> bool {
-        let (generation, known) = self.receipts.known();
-        if let Some(send) = known {
+    /// Whether the server's copy of Element's settings, as of `generation`, lets reads go out as
+    /// public receipts: the answer last read or saved, else asked now; `false` when it can't be.
+    async fn server_sends_read_receipts(&self, generation: u64) -> bool {
+        if let Some(send) = self.receipts.known(generation) {
             return send;
         }
         let read = tokio::time::timeout(RECEIPT_CHOICE_WAIT, self.server_account_data(ELEMENT_SETTINGS)).await;
@@ -419,6 +429,8 @@ impl Account {
                 self.save_account_data(INVITES, &content).await?;
             }
             SafetyChange::SendReadReceipts(sent) => {
+                // Should the save's answer be lost, it may have reached the server all the same.
+                self.receipts.forget();
                 let settings = self.server_account_data(ELEMENT_SETTINGS).await?;
                 self.save_account_data(ELEMENT_SETTINGS, &with_object(settings, SEND_READ_RECEIPTS, json!(sent)))
                     .await?;

@@ -424,3 +424,74 @@ async fn a_read_should_go_out_private_while_the_server_cant_say_what_the_user_ch
     let account = Account::for_test(&server.url()).await;
     assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
 }
+
+/// A homeserver whose first read of Element's settings answers `true` only once the test lets it
+/// (`release`), saying when it was asked (`asked`); later reads answer as `later`, and saving the
+/// settings fails, as a save whose answer was lost does (the server may have it all the same).
+struct HeldSettings {
+    server: crate::test_server::Server,
+    asked: std::sync::mpsc::Receiver<()>,
+    release: std::sync::mpsc::Sender<()>,
+}
+
+impl HeldSettings {
+    fn new(later: Value) -> Self {
+        let (told, asked) = std::sync::mpsc::channel();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        let (gate, first) = (Mutex::new(gate), Mutex::new(true));
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains(&format!("/account_data/{ELEMENT_SETTINGS}")) {
+                if request.starts_with("PUT") {
+                    return json!({ "errcode": "M_FORBIDDEN", "error": "answer lost" });
+                }
+                if std::mem::replace(&mut *first.lock().unwrap(), false) {
+                    told.send(()).unwrap();
+                    gate.lock().unwrap().recv().unwrap();
+                    return json!({ "sendReadReceipts": true });
+                }
+                return later.clone();
+            }
+            crate::test_server::thread_response(request)
+        });
+        Self { server, asked, release }
+    }
+
+    /// Starts a read that waits on the held answer, returning once the server was asked.
+    async fn read_held(&self, account: &Account) -> tokio::task::JoinHandle<ReceiptType> {
+        let reading = account.clone();
+        let read = tokio::spawn(async move { reading.read_receipt_type().await });
+        self.asked.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        read
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_whose_answer_a_sync_overtook_should_go_out_private() {
+    let server = HeldSettings::new(json!({ "sendReadReceipts": false }));
+    let account = Account::for_test(&server.server.url()).await;
+    let read = server.read_held(&account).await;
+    account.receipts.forget();
+    server.release.send(()).unwrap();
+    assert_eq!(read.await.unwrap(), ReceiptType::ReadPrivate);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_answer_should_not_replace_an_opt_out_saved_after_it_was_asked() {
+    let server = HeldSettings::new(json!({ "sendReadReceipts": false }));
+    let account = Account::for_test(&server.server.url()).await;
+    let read = server.read_held(&account).await;
+    account.receipts.saved(false);
+    server.release.send(()).unwrap();
+    assert_eq!(read.await.unwrap(), ReceiptType::ReadPrivate);
+    assert_eq!(account.receipts.known(account.receipts.generation()), Some(false));
+}
+
+#[tokio::test]
+async fn an_opt_out_whose_answer_was_lost_should_make_the_next_read_ask_the_server() {
+    let server = HeldSettings::new(json!({ "sendReadReceipts": false }));
+    let account = Account::for_test(&server.server.url()).await;
+    server.release.send(()).unwrap();
+    account.receipts.saved(true);
+    assert!(account.change_safety(&SafetyChange::SendReadReceipts(false)).await.is_err());
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+}

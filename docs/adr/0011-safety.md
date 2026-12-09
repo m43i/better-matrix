@@ -87,10 +87,13 @@ Date: 2026-11-22
   other choices, and errs private: public only when no opt-out is on its way (counted from the
   moment `SetSafety` arrives, before its turn in the queue), this device's synced copy doesn't
   turn them off (so another session's opt-out counts as soon as it syncs), and the server's copy
-  lets them go. That copy is read at the first read, kept, set by the user's own save, and read
-  again after any sync that brings `im.vector.web.settings`; while it can't be read (5 s), reads
-  go out private. Turning receipts back on takes effect once the next sync brings the change
-  here. A public receipt sent before the switch stays where it was. Typing notices are
+  lets them go. That copy is read at the first read and kept, tagged with a generation that any
+  sync bringing `im.vector.web.settings` bumps (it is read again at the next read) and that the
+  user's own save bumps as it stores the saved choice, so an answer read before either never
+  counts; a read goes out public only if its generation still holds when it is sent. An opt-out
+  drops the kept copy before it saves, so one whose answer is lost has the server asked again.
+  While the server can't be read (5 s), reads go out private. Turning receipts back on takes
+  effect once the next sync brings the change here. A public receipt sent before the switch stays where it was. Typing notices are
   unaffected.
 - **Pictures in invitations:** with `invite_pictures` off, invitations show initials for the
   room and the inviter everywhere they appear, and their pictures are never fetched.
