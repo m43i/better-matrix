@@ -2845,8 +2845,9 @@ fn opening_an_attachment_should_show_its_cached_thumbnail_while_the_original_loa
     s.media.attach(Arc::new(|| {}));
     let file = attachment("cat.png", matrix_core::AttachmentKind::Image);
     let bytes: Arc<[u8]> = include_bytes!("../../../../packaging/icons/better-matrix-256.png").as_slice().into();
-    s.media.loaded(file.media.clone().unwrap(), bytes.clone(), Some((256, 256)));
-    s.media.decode(bytes).unwrap().wait().unwrap();
+    let media = file.media.clone().unwrap();
+    s.media.loaded(media.clone(), bytes, Some((256, 256)));
+    s.media.wait_decoded(&media);
     s.media.measure();
     s.open_attachment(&TimelineKey::room("!one:x"), "$file", &file, &mut rune::Tx::default());
     assert!(matches!(

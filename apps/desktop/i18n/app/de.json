@@ -499,6 +499,7 @@
   "room_menu.unfavourite": "Aus Favoriten entfernen",
   "room_menu.low_priority": "Auf niedrige Priorität setzen",
   "room_menu.not_low_priority": "Niedrige Priorität aufheben",
+  "room_menu.open_window": "In neuem Fenster öffnen",
   "search.public_rooms": "Öffentliche Räume",
   "search.public_spaces": "Öffentliche Spaces",
   "search.directory_failed": "Das öffentliche Verzeichnis konnte nicht durchsucht werden. Tippe erneut, um es noch einmal zu versuchen.",

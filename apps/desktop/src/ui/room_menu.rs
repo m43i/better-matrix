@@ -11,6 +11,9 @@ use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
 use crate::state::{AccountData, ShareCopy, Shared, State};
 
+/// The room menu's "Open in new window".
+pub const OPEN_WINDOW: &str = "room-menu-open-window";
+
 /// The key the notifications submenu anchors to.
 const NOTIFICATIONS_ROW: &str = "room-menu-notifications";
 
@@ -85,6 +88,13 @@ pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_
             },
         ))
         .children(home_action(account, room, p))
+        // A room window shows its own room already.
+        .children((!s.in_room_window()).then(|| {
+            let id = room.room_id.clone();
+            menu_action(&icons::WINDOW, t!("room_menu.open_window"), Tone::Normal, p)
+                .key(OPEN_WINDOW)
+                .on_press(move |s: &mut State| s.open_room_window(&id))
+        }))
         .child(divider(p))
         .child(
             submenu_row(&icons::BELL, t!("notify.heading"), notifications_open, p)

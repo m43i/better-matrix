@@ -242,6 +242,14 @@ impl MediaCache {
         self.decoder.as_ref().map(|decoder| decoder.load(encoded))
     }
 
+    /// Waits for Rune to decode `media`'s image, as loaded.
+    #[cfg(test)]
+    pub fn wait_decoded(&self, media: &MediaRef) {
+        if let Some(Entry::Ready { image, .. }) = self.entries.get(media) {
+            let _ = image.wait();
+        }
+    }
+
     /// The image, once decoded.
     pub fn image(&self, media: &MediaRef) -> Option<&Image> {
         match self.entries.get(media)? {
@@ -609,8 +617,12 @@ mod tests {
     fn an_svg_rune_cannot_draw_should_turn_into_a_file() {
         let (media, mut thumbnails, broken) = (cache(), UploadThumbnails::default(), upload("shape.svg", b"<svg"));
         thumbnails.sync(&media, [&broken].into_iter());
-        let finished = thumbnails.done.recv_timeout(std::time::Duration::from_secs(10)).expect("the worker read it");
-        thumbnails.land(&media, finished);
+        // A quick worker's answer is taken in by that `sync` already.
+        while matches!(thumbnails.shown[0].look, Look::Shrinking) {
+            let finished =
+                thumbnails.done.recv_timeout(std::time::Duration::from_secs(10)).expect("the worker read it");
+            thumbnails.land(&media, finished);
+        }
         if let Look::Rasterizing(image) = &thumbnails.shown[0].look {
             let _ = image.wait();
         }

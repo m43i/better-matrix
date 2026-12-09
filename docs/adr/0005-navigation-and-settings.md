@@ -171,6 +171,30 @@ Date: 2026-11-22
   or not), Add to or
   Remove from favourites, Move to or Remove from low priority; then the Notifications submenu
   (default last), then Leave room, or Delete chat for a direct chat. Both ask for confirmation.
+- **Room windows (desktop):** Open in new window, in the room menu and as a header button,
+  shows the room in a window of its own (Rune's `SharedWindowSpec` over the same `State`): the
+  main window's view, keys and poll without the rail, top bar or sidebar, titled with the room's
+  name as it changes. The main window's own room moves there with its drafts and open thread,
+  and the main window goes to the overview.
+  - **Window state:** what belongs to one window (`windows::WindowState`: `Nav`, the composers,
+    the popover, the side panel, scroll flags, the newest button, hover, flash, typing, focus)
+    swaps into `State` for a room window's turns and the main window's back after
+    (`App::turn_scope_with_key`), so every view and action runs there unchanged. Engine events
+    arrive in the main window's turns, so what reads another window's part asks for it:
+    timelines followed are every window's (`shown_anywhere`), notifications and read receipts
+    go by the window in front showing the room (`focused_on`, `looking_at`), and an answer for
+    another window's composer (a draft read, a refused schedule) runs with that window's state
+    in (`within`). The dialog and the preview stay shared, since their answers arrive the same
+    way; each shows (and takes Escape) only in the window whose turn opened it.
+  - **One window per room:** opening a room a room window shows (the sidebar, a notification, a
+    link) brings that window forward instead (`Tx::focus_window`). A link to another room
+    followed in a room window opens that room there, as it would in the main window.
+  - **Closing:** a room window whose room is gone (left, its account signed out) closes itself;
+    closing one closes its timelines unless another window shows them and keeps its drafts
+    for the room's next visit. Quitting writes every window's drafts. Room windows aren't
+    reopened at the next launch.
+  - **Calls:** a room window showing the call's room shows its stage; the call's videos and
+    glow follow whichever window shows it, so the call pops out with its room.
 - **Marked unread:** MSC2867's flag (`m.marked_unread` room account data, the SDK's unread
   flag; `RoomSummary::marked_unread`), so every client shows it. `Command::SetUnread` only sets
   or clears the flag; opening a marked room clears it at once, and its read receipt follows as
@@ -523,3 +547,6 @@ Date: 2026-11-22
 - Concurrent edits resolve by `changed_at`: the later layout wins whole.
 - A session variable dev runs need must join `globalPassThroughEnv`.
 - `Cx::layout_size` is in zoomed points, so window shares hold at every zoom.
+- Per-window fields of `State` must be listed in `WindowState`; one left out is shared across
+  windows. Code reading another window's part from an engine event needs a helper in
+  `state::windows`.

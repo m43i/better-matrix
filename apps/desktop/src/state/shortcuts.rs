@@ -51,7 +51,12 @@ pub fn keymap() -> Keymap {
 impl State {
     /// Runs `shortcut` if it applies now; false lets its keys go on to the focused element.
     pub fn shortcut(&mut self, shortcut: Shortcut) -> bool {
-        if self.screen() != Screen::Chat || self.nav.account.is_none() || self.modal.is_some() || self.preview.is_some()
+        // A room window has no search of its own (ADR 0005): its keys go on to the focused element.
+        if self.screen() != Screen::Chat
+            || self.nav.account.is_none()
+            || self.in_room_window()
+            || self.modal.is_some()
+            || self.preview.is_some()
         {
             return false;
         }

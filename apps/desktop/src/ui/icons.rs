@@ -37,6 +37,7 @@ icons! {
     UNBOOKMARK = "unbookmark": r#"<path d="M19 13.5V5a2 2 0 0 0-2-2H8.5M5 5v16l7-5 7 5v-2M3 3l18 18"/>"#;
     COPY = "copy": r#"<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>"#;
     FORWARD = "forward": r#"<path d="m15 17 5-5-5-5M20 12H9a5 5 0 0 0-5 5v2"/>"#;
+    WINDOW = "window": r#"<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 8h20M6 4v4M10 4v4"/>"#;
     LAYOUT = "layout": r#"<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18M15 12h6"/>"#;
     SIDEBAR = "sidebar": r#"<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>"#;
     BOLD = "bold": r#"<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>"#;
