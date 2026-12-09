@@ -782,6 +782,7 @@
   "confirm.discard_draft_body": "The message you started here will be deleted. This can't be undone.",
   "actions.copy_text": "Copy text",
   "actions.copy_code": "Copy code",
+  "actions.code_copied": "Code copied",
   "actions.translate": "Translate…",
   "info.pins": "Pinned messages",
   "info.no_pins": "No pinned messages yet. Pin a message to keep it here for everyone.",

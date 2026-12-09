@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use matrix_core::{AccountId, TimelineKey};
 use rune::{TextEdit, Tx};
 
-use super::{Composer, MessageHover, Nav, NewestJump, Popover, Screen, SidePanel, State, jump, search, typing};
+use super::{Composer, Nav, NewestJump, Popover, Screen, SidePanel, State, jump, search, typing};
 
 /// The main window's key: Rune's for the primary window.
 const MAIN_WINDOW: &str = "main";
@@ -46,7 +46,6 @@ pub struct WindowState {
     at_bottom: Arc<AtomicBool>,
     thread_near_top: Arc<AtomicBool>,
     newest_jump: NewestJump,
-    message_hover: MessageHover,
     flash: Option<jump::Flash>,
     message_jump: Option<search::MessageJump>,
     drop_hover: bool,
@@ -82,7 +81,6 @@ impl WindowState {
         swap(&mut self.at_bottom, &mut s.at_bottom);
         swap(&mut self.thread_near_top, &mut s.thread_near_top);
         swap(&mut self.newest_jump, &mut s.newest_jump);
-        swap(&mut self.message_hover, &mut s.message_hover);
         swap(&mut self.flash, &mut s.flash);
         swap(&mut self.message_jump, &mut s.message_jump);
         swap(&mut self.drop_hover, &mut s.drop_hover);

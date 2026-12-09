@@ -1413,8 +1413,10 @@ fn long_names_words_and_reactions_should_stay_clear_of_the_readers_column_in_the
     let frame = rt.presented("timeline-frame").expect("the timeline").0;
     for key in ["msg-long", "msg-long-poll"] {
         let row = rt.presented(key).expect("the message").0;
+        // The day's divider stuck at the top covers the strip under it.
+        let top = frame[1] + super::timeline::RULE_HEIGHT;
         let inside = rt.elements().into_iter().filter(|e| {
-            e.rect[1] >= row[1].max(frame[1])
+            e.rect[1] >= row[1].max(top)
                 && e.rect[1] + e.rect[3] <= row[1] + row[3]
                 && e.rect[0] < column
                 && e.key.as_deref() != Some(key)
@@ -5154,7 +5156,8 @@ fn holding_one_toolbar_should_leave_keyboard_focus_in_another_messages() {
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }
-    assert!(rt.state.message_hover.holds(&(TimelineKey::room(demo::DEMO_THREAD.0), "$short-2".to_owned())));
+    let (_, held) = rt.presented("actions-$short-2").expect("the toolbar under the pointer");
+    assert!(held > 0.99, "the toolbar under the pointer hides: {held}");
     let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
     assert_eq!(focused.as_deref(), Some("react-$short-0"), "keyboard focus stays where it was");
     let (_, opacity) = rt.presented("actions-$short-0").expect("its toolbar");
@@ -6225,4 +6228,88 @@ fn a_file_dropped_on_the_composer_should_attach_not_paste_its_name() {
     rt.drop_files(vec![path], Some(at));
     rt.frame(1.0 / 60.0);
     assert_eq!((rt.state.composer.attachments.len(), rt.state.composer.edit.text.as_str()), (1, ""));
+}
+
+/// A room of one message from Grace, written in HTML.
+fn formatted_message(body: &'static str, html: &'static str) -> Runtime<State> {
+    let mut rt = runtime(|s| short_room(s, 1));
+    change_short_message(&mut rt, |message| {
+        message.content = MessageContent::Text { body: body.into(), html: Some(html.into()) };
+    });
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt
+}
+
+/// Selects all of the element `key` (a message's text, or the whole timeline) and copies it,
+/// giving the clipboard's text and HTML.
+fn copied(rt: &mut Runtime<State>, key: &str) -> (String, Option<String>) {
+    let key = key.to_owned();
+    rt.update(move |_, tx| tx.select_all_text(key));
+    rt.frame(1.0 / 60.0);
+    let mut job = rt.begin_selection_copy().expect("a selection");
+    loop {
+        match rt.step_selection_copy(&mut job, rune::SelectionCopyBudget::default()) {
+            rune::SelectionCopyStep::Complete(copy) => return copy.into_parts(),
+            rune::SelectionCopyStep::Pending(_) => {}
+            rune::SelectionCopyStep::Invalidated(why) => panic!("copy invalidated: {why:?}"),
+        }
+    }
+}
+
+const MENTION_BODY: &str = "Ada Lovelace: see #design, **now**";
+const MENTION_HTML: &str = "<a href=\"https://matrix.to/#/@ada:example.org\">Ada Lovelace</a>: see #design, \
+                            <strong>now</strong>";
+
+#[test]
+fn a_copied_mention_should_leave_its_chips_padding_behind() {
+    let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
+    let (text, _) = copied(&mut rt, "rich-$short-0");
+    assert_eq!(text, "Ada Lovelace: see #design, now");
+}
+
+#[test]
+fn messages_copied_together_should_leave_their_chips_padding_behind() {
+    let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
+    let (text, _) = copied(&mut rt, "timeline");
+    assert!(text.contains("Ada Lovelace: see #design, now"), "{text:?}");
+    assert!(!text.contains(['\u{202f}', '\u{2060}']), "{text:?}");
+}
+
+#[test]
+fn copied_messages_should_keep_their_formatting_as_html() {
+    let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
+    let (_, html) = copied(&mut rt, "rich-$short-0");
+    let html = html.expect("HTML beside the text");
+    assert!(html.contains("<strong>now</strong>"), "{html}");
+    assert!(html.contains("href=\"https://matrix.to/#/@ada:example.org\""), "{html}");
+}
+
+#[test]
+fn a_link_the_app_wont_open_should_read_as_plain_words() {
+    let rt = formatted_message(
+        "[hosts](file:///etc/hosts) and [site](https://example.org)",
+        "<a href=\"file:///etc/hosts\">hosts</a> and <a href=\"https://example.org\">site</a>",
+    );
+    assert!(rt.find("https://example.org").is_some(), "the web address is a link");
+    assert!(rt.find("file:///etc/hosts").is_none(), "the file is words");
+}
+
+#[test]
+fn a_code_blocks_copy_button_should_copy_its_code_and_say_so_a_moment() {
+    let mut rt = formatted_message("```sh\nls -la\n```", "<pre><code class=\"language-sh\">ls -la</code></pre>");
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    let key = "rich-$short-0-code-0-copy";
+    let label =
+        |rt: &Runtime<State>| rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label);
+    assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.copy_code")));
+    press(&mut rt, key);
+    assert_eq!(clipboard.text().as_deref().map(String::as_str), Some("ls -la"));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.code_copied")));
+    rt.frame(crate::state::CODE_COPIED_FOR);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.copy_code")));
 }

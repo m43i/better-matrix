@@ -782,6 +782,7 @@
   "confirm.discard_draft_body": "Die Nachricht, die du hier angefangen hast, wird gelöscht. Das lässt sich nicht rückgängig machen.",
   "actions.copy_text": "Text kopieren",
   "actions.copy_code": "Code kopieren",
+  "actions.code_copied": "Code kopiert",
   "actions.translate": "Übersetzen…",
   "info.pins": "Angeheftete Nachrichten",
   "info.no_pins": "Noch keine angehefteten Nachrichten. Hefte eine Nachricht an, damit alle sie hier finden.",

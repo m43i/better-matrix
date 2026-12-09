@@ -31,7 +31,7 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
         return super::overview::overview(s, account, width, layout.sidebar.is_some(), p);
     };
     let key = TimelineKey::room(&room.room_id);
-    let cx = Context { covered: s.timeline_covered(ComposerTarget::Room), ..Context::new(s, account, room, &key) };
+    let cx = Context::new(s, account, room, &key);
     let mut main = col()
         .key("room")
         .grow(1.0)
@@ -158,7 +158,9 @@ fn newest_button(s: &State, p: &Palette) -> Option<El> {
         .child(text(label).font(font::BODY_STRONG).color(p.on_accent))
         .child(hide)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.jump_to_newest(tx));
-    Some(row().pin(Some(0.0), Some(12.0), Some(0.0), None).center().child(pill))
+    // Under the day's divider stuck at the timeline's top.
+    let top = super::timeline::RULE_HEIGHT + 8.0;
+    Some(row().pin(Some(0.0), Some(top), Some(0.0), None).center().child(pill))
 }
 
 /// The jump to newest button's key, and its cross's.
@@ -314,6 +316,7 @@ pub fn topic_look<'a>(s: &'a State, account: &'a AccountData, room: &'a RoomSumm
         media: &s.media,
         pictures: true,
         names: &s.settings.name_format,
+        copied_code: s.copied_code(),
     }
 }
 

@@ -256,6 +256,17 @@ pub fn preview_audio(s: &mut State) {
     open_batch(s, 2);
 }
 
+/// A room opening before its first page has come: the timeline draws placeholder messages.
+pub fn opening(s: &mut State) {
+    seed(s);
+    s.select_room(DEMO_THREAD.0);
+    if let Some(timeline) = s.accounts.timeline_mut(&AccountId::new(ADA), &TimelineKey::room(DEMO_THREAD.0)) {
+        timeline.apply(vec![TimelineDiff::Reset(Vec::new())]);
+        timeline.loading = true;
+        timeline.reached_start = false;
+    }
+}
+
 /// A divider between the last few messages, for inspecting its fade in place.
 pub fn unread(s: &mut State) {
     seed(s);
