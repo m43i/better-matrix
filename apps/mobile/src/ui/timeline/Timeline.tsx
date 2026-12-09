@@ -99,6 +99,7 @@ import {
   useSpoilers,
 } from './context';
 import { MessageRow } from './MessageRow';
+import { useLandedRows } from './useLandedRows';
 import {
   DateDivider,
   HistoryFailedRow,
@@ -233,7 +234,7 @@ export function Timeline({
   // someone whose ignore is being undone sent until that is saved (ADR 0011).
   const ignored = useStore((s) => shownIgnored(accountOf(s, account)) ?? NO_ONE, shallow);
 
-  const rows = useMemo(
+  const planned = useMemo(
     () =>
       planTimeline(timeline, {
         thread,
@@ -245,6 +246,14 @@ export function Timeline({
       }),
     [timeline, thread, root, shownMarker, showHidden, showRoomChanges, ignored],
   );
+
+  // What the list draws: history lands whole, once its pages stop arriving (`useLandedRows`).
+  const landed = useLandedRows(planned, timeline.opening || timeline.loadingOlder);
+  // A page loading shows over the list, not as its first row: the list holds its first visible
+  // row in place as history lands above it, and a loading row on top would be that row, so the
+  // history would push the view down instead of growing above it.
+  const loadingOlder = landed[0]?.kind === 'loading';
+  const rows = useMemo(() => (loadingOlder ? landed.slice(1) : landed), [loadingOlder, landed]);
 
   const list = useRef<FlashListRef<Row>>(null);
   // The list starts drawing at the newest; opened at a linked message, it is positioned once it
@@ -359,10 +368,11 @@ export function Timeline({
   // While the reader stays at the start (or nothing draws), the list doesn't say so again: ask
   // for the page before it until one moves the start off screen. Not from behind another screen
   // (room info, the room log): it goes on once the conversation is back.
-  const pageOlder = onScreen && wantsOlder(rows, timeline, thread, top);
+  // Judged on the rows planned, not those drawn: a page held back still moves the start away.
+  const pageOlder = onScreen && wantsOlder(planned, timeline, thread, top);
   useEffect(() => {
     if (pageOlder) loadMore();
-  }, [pageOlder, rows, loadMore]);
+  }, [pageOlder, planned, loadMore]);
 
   // The list reports its start on layout too, as when another screen covers it: not from there.
   const startReached = useCallback(() => {
@@ -662,6 +672,17 @@ export function Timeline({
                 ) : null
               }
             />
+            {loadingOlder ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.loadingOlder,
+                  { backgroundColor: palette.surface, borderColor: palette.divider },
+                ]}
+              >
+                <LoadingRow />
+              </View>
+            ) : null}
             {farFromLatest ? (
               <Pressable
                 onPress={() => list.current?.scrollToEnd({ animated: true })}
@@ -698,6 +719,19 @@ const styles = StyleSheet.create({
   frame: { flex: 1 },
   content: { paddingTop: 8, paddingBottom: 8 },
   spinner: { marginTop: 48 },
+  loadingOlder: {
+    position: 'absolute',
+    top: 8,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
   jump: {
     position: 'absolute',
     right: 16,

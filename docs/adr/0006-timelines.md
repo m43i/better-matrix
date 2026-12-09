@@ -372,9 +372,8 @@ see who is typing there.
   message then flashes in the accent colour for 2.4 s (`State::flash`, `FLASH`). Opening at the
   message without the history before it (an event-focused timeline) is not done: the timeline
   model is the room's or a thread's, and paging back keeps one history per timeline.
-- **Jump to newest** (desktop, room timeline): a pill near the timeline's top, under the day's
-  divider stuck there, once it is scrolled more than a screen above its end, hidden at or near
-  the bottom
+- **Jump to newest** (desktop, room timeline): a pill near the timeline's top, once it is
+  scrolled more than a screen above its end, hidden at or near the bottom
   (`state::newest::NewestJump`). While the "New" divider lies below what shows it reads "Jump
   to unread" and lands the divider under itself (`Tx::scroll_key_to`, `UNREAD_TOP`); once the divider was
   reached (it fades), the first new message it stood above takes its place until the read boundary
@@ -395,12 +394,9 @@ see who is typing there.
     where the unread ones began. Scrolling back to the bottom follows again. Rune parks it about
     a row lower than `Tx::scroll_key_to` with the same offset (a virtual-row quirk), still well
     inside the top quarter.
-- **Date dividers stick:** the divider of the day scrolled into stays at the top of a
-  timeline, over the messages under it (filled with the timeline's background), until the next
-  day's pushes it out (Rune's `virtual_sticky_headers` over the plan's date dividers,
-  `sticky_top` on each). Dividers are `RULE_HEIGHT` tall; the viewport's `scroll_margin` of one
-  keeps a message scrolled into view (a right click's menu, Tab) out from under the stuck one,
-  and the Jump to newest pill and `UNREAD_TOP` sit below it.
+- **Date dividers scroll with the messages:** each day's divider (`RULE_HEIGHT` tall) stays
+  where its day begins. They used to stick to the timeline's top until the next day's pushed
+  them out; that read as a band cut out under the header, so they don't.
 - **Room events:** `EntryKind::RoomEvent` holds the sender (a `Person`), a `RoomChange` and when
   it happened (`timestamp_ms`), converted from matrix-sdk-ui's membership, profile and state items.
   - Kinds: created; joined, left; invited, invite withdrawn or declined; removed, banned,

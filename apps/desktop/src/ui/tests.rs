@@ -1413,8 +1413,7 @@ fn long_names_words_and_reactions_should_stay_clear_of_the_readers_column_in_the
     let frame = rt.presented("timeline-frame").expect("the timeline").0;
     for key in ["msg-long", "msg-long-poll"] {
         let row = rt.presented(key).expect("the message").0;
-        // The day's divider stuck at the top covers the strip under it.
-        let top = frame[1] + super::timeline::RULE_HEIGHT;
+        let top = frame[1];
         let inside = rt.elements().into_iter().filter(|e| {
             e.rect[1] >= row[1].max(top)
                 && e.rect[1] + e.rect[3] <= row[1] + row[3]

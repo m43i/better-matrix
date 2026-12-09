@@ -175,6 +175,8 @@ pub(crate) fn message(event: &EventTimelineItem, me: &UserId) -> Option<Message>
                 },
             }),
             latest_at: latest.map(|event| u64::from(event.timestamp.0)),
+            // Worked out from the user's receipts once converted ([`diff`]).
+            unread: false,
         }
     });
     let editable = event.is_own()
@@ -251,9 +253,53 @@ pub(crate) async fn diff(diff: VectorDiff<Arc<TimelineItem>>, me: &UserId, room:
     for entry in entries {
         if let EntryKind::Message(message) = &mut entry.kind {
             resolve_live_location(room, message).await;
+            resolve_thread_unread(room, message).await;
         }
     }
     result
+}
+
+/// Marks a thread root's summary unread when its latest reply is someone else's and newer than
+/// the user's reads of the thread ([`thread_unread`]).
+async fn resolve_thread_unread(room: &matrix_sdk::Room, message: &mut Message) {
+    if let Some(thread) = &mut message.thread
+        && let (Some(latest), Some(at)) = (&thread.latest, thread.latest_at)
+    {
+        thread.unread = thread_unread(room, &message.event_id, &latest.id, at).await;
+    }
+}
+
+/// Whether the thread under `root`, whose latest reply `sender` sent at `latest_at`, has a
+/// reply the user hasn't read. A thread is read up to the newest of the user's receipts that
+/// cover it, public or private: the thread's own, or a room-wide (unthreaded) one; a receipt on
+/// the main timeline doesn't. With no such receipt at all there is nothing to measure against,
+/// and the thread counts as read rather than flagging every old thread in a room.
+pub(crate) async fn thread_unread(room: &matrix_sdk::Room, root: &str, sender: &str, latest_at: u64) -> bool {
+    let me = room.own_user_id();
+    if sender == me.as_str() {
+        return false;
+    }
+    let Ok(root) = matrix_sdk::ruma::EventId::parse(root) else { return false };
+    let threads = [ReceiptThread::Thread(root), ReceiptThread::Unthreaded];
+    read_at(room, &threads).await.is_some_and(|read| latest_at > read)
+}
+
+/// When the user last read along any of `threads`: the newest of their public and private
+/// receipts there, in milliseconds since the Unix epoch.
+pub(crate) async fn read_at(room: &matrix_sdk::Room, threads: &[ReceiptThread]) -> Option<u64> {
+    use matrix_sdk::ruma::events::receipt::ReceiptType;
+    let me = room.own_user_id();
+    let mut newest = None;
+    for thread in threads {
+        for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            if let Ok(Some((_, receipt))) = room.load_user_receipt(kind, thread, me).await
+                && let Some(ts) = receipt.ts
+            {
+                newest = newest.max(Some(u64::from(ts.0)));
+            }
+        }
+    }
+    newest
 }
 
 /// Resolve only live beacons, preserving ordinary messages and static places.

@@ -1186,6 +1186,7 @@ fn work() -> Fixture {
         replies: 3,
         latest: Some(Person { id: "@grace:example.org".into(), name: "Grace Hopper".into(), avatar: None }),
         latest_at: general[5].timestamp_ms.checked_add(21 * 60_000),
+        unread: true,
     });
     let root = general[5].clone();
     let thread = messages(vec![

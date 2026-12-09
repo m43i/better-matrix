@@ -2135,6 +2135,24 @@ impl Accounts {
         Some(timeline)
     }
 
+    /// The thread under `root` was read: its root's summary stops showing an unread reply at
+    /// once, rather than when the engine next converts the root.
+    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str) {
+        let Some(timeline) =
+            self.get_mut(id).and_then(|account| account.timelines.get_mut(&TimelineKey::room(room_id)))
+        else {
+            return;
+        };
+        let summary = timeline.entries.iter_mut().find_map(|entry| match &mut entry.kind {
+            EntryView::Message(item) if item.message.event_id == root => item.message.thread.as_mut(),
+            _ => None,
+        });
+        if let Some(summary) = summary.filter(|summary| summary.unread) {
+            summary.unread = false;
+            timeline.revision = next_revision();
+        }
+    }
+
     /// A timeline still kept, to change; none for one dropped since (an answer that comes late
     /// changes nothing). Its revision moves on.
     pub fn kept_timeline_mut(&mut self, id: &AccountId, key: &TimelineKey) -> Option<&mut RoomTimeline> {

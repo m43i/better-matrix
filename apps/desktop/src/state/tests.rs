@@ -2145,6 +2145,30 @@ fn thread_beside_room(s: &mut State) -> (AccountId, TimelineKey) {
 }
 
 #[test]
+fn reading_a_thread_should_clear_its_roots_unread_reply_at_once() {
+    let (mut s, mut commands) = state();
+    let id = AccountId::new("@a:example.org");
+    with_rooms(&mut s, &id, &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    let mut root = message_from("$root", "@grace:x", "Grace", None);
+    if let matrix_core::EntryKind::Message(message) = &mut root.kind {
+        message.thread =
+            Some(matrix_core::ThreadSummary { replies: 1, latest: None, latest_at: Some(2), unread: true });
+    }
+    let diffs = vec![matrix_core::TimelineDiff::Reset(vec![root])];
+    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
+    s.open_thread("$root");
+    // The thread's replies arrive in the focused window: it is read.
+    let key = TimelineKey::thread("!one:x", "$root");
+    let diffs = vec![matrix_core::TimelineDiff::Reset(vec![message_from("$r1", "@grace:x", "Grace", None)])];
+    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: key.clone(), diffs });
+    let sent = drain(&mut commands);
+    assert!(sent.iter().any(|(_, command)| matches!(command, Command::MarkRead { key: read, .. } if *read == key)));
+    let room = s.accounts.timeline_mut(&id, &TimelineKey::room("!one:x")).unwrap();
+    assert_eq!(room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread), Some(false));
+}
+
+#[test]
 fn a_thread_arriving_before_its_senders_are_looked_up_should_keep_what_the_room_knows_of_them() {
     let (mut s, _) = state();
     let (id, key) = thread_beside_room(&mut s);

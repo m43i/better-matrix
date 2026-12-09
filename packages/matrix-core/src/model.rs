@@ -846,6 +846,10 @@ pub struct ThreadSummary {
     pub latest: Option<Person>,
     /// When the latest reply was sent, in milliseconds since the Unix epoch, once known.
     pub latest_at: Option<u64>,
+    /// Whether the latest reply is someone else's and came after the user last read the
+    /// thread: its own receipt, or a room-wide (unthreaded) one. Reading the room alone
+    /// doesn't read its threads.
+    pub unread: bool,
 }
 
 /// Which timeline of a room: the room itself, or one thread in it (by its root event).

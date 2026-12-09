@@ -16,7 +16,15 @@ import {
 import { timeline } from '../../selectors';
 import { Store } from '../../store';
 import { roomKey, threadKey } from '../../timeline';
-import { ADA, entry, person, roomEventEntry, summary, timelineOf } from '../../../test/fixtures';
+import {
+  ADA,
+  entry,
+  messageEntry,
+  person,
+  roomEventEntry,
+  summary,
+  timelineOf,
+} from '../../../test/fixtures';
 
 function setup() {
   const detached = detachedEngine();
@@ -56,6 +64,23 @@ describe('markRead', () => {
     });
     markRead(store, ADA, { room_id: '!a:x', thread: '$root' }, '$5');
     expect(sent.at(-1)?.command).toMatchObject({ data: { fully_read: false } });
+  });
+
+  it('reading a thread should clear its root unread reply at once', () => {
+    const { store, engine } = setup();
+    const thread = { replies: 1, latest: null, latest_at: 2, unread: true };
+    openTimeline(store, ADA, room);
+    engine.emit({
+      type: 'TimelineChanged',
+      data: {
+        account: ADA,
+        key: room,
+        diffs: [{ type: 'Reset', data: [messageEntry('$root', { thread })] }],
+      },
+    });
+    markRead(store, ADA, { room_id: '!a:x', thread: '$root' }, '$5');
+    const [root] = timeline(store.getState(), ADA, room).entries;
+    expect(root?.kind.type === 'Message' && root.kind.data.thread?.unread).toBe(false);
   });
 });
 

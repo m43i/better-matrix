@@ -324,6 +324,23 @@ export function wantsOlder(
   return at < START_ROWS;
 }
 
+/**
+ * Whether `next` only brings history above the rows `shown` draws: a page of older messages
+ * arriving, or the first content of a timeline that drew nothing. Such a change waits until the
+ * page has landed whole (`useLandedRows`), so it shows at once rather than row by row; one that
+ * reaches the newest rows (a new message, a change to one) shows as it comes.
+ */
+export function bringsHistory(shown: readonly Row[], next: readonly Row[]): boolean {
+  const before = shown.filter(drawn);
+  const first = before[0];
+  const last = before[before.length - 1];
+
+  if (first === undefined || last === undefined) return next.some(drawn);
+  const after = next.filter(drawn);
+
+  return after[after.length - 1]?.key === last.key && after[0]?.key !== first.key;
+}
+
 /** The row showing the message with this event ID. */
 export function rowOf(rows: readonly Row[], eventId: string): number {
   return rows.findIndex((row) => row.kind === 'message' && row.message.event_id === eventId);

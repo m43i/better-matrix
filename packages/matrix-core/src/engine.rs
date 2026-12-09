@@ -3094,18 +3094,24 @@ impl State {
                     .get_mut(&account)
                     .map(|running| {
                         let timeline = running.reading_timeline(&key);
+                        // The room's own timeline, which a thread's read looks over for what
+                        // else is unread.
+                        let room = running.reading_timeline(&TimelineKey::room(&key.room_id));
                         (
-                            timeline.map(|timeline| (running.account.clone(), timeline)),
+                            timeline.map(|timeline| (running.account.clone(), timeline, room)),
                             Some(running.next_read(&key.room_id)),
                         )
                     })
                     .unwrap_or_default();
                 Box::pin(async move {
                     let _done = wait_turn(turn).await;
-                    if let Some((account, timeline)) = reader {
+                    if let Some((account, timeline, room)) = reader {
                         let receipt = account.read_receipt_type().await;
                         let fully_read = fully_read && key.thread.is_none();
-                        mark_timeline_read(&timeline, event_id.as_deref(), fully_read, receipt).await?;
+                        mark_timeline_read(&timeline, event_id.as_deref(), fully_read, receipt.clone()).await?;
+                        if let (Some(root), Some(room)) = (&key.thread, room) {
+                            read_whole_room_once_read(&room, root, receipt).await?;
+                        }
                     }
                     Ok(Outcome::Done)
                 })
@@ -5495,7 +5501,9 @@ async fn wait_turn(
 }
 
 /// Sends a timeline's read as `receipt` (public `m.read` or `m.read.private`, as the user chose),
-/// with the fully-read marker when `fully_read`.
+/// with the fully-read marker when `fully_read`. A room's read covers its threads (one
+/// unthreaded receipt, with the marker) only while none of them has an unread reply: otherwise
+/// it reads the main timeline alone, so a thread's notifications stay until the thread is read.
 async fn mark_timeline_read(
     timeline: &matrix_sdk_ui::timeline::Timeline,
     event_id: Option<&str>,
@@ -5508,13 +5516,82 @@ async fn mark_timeline_read(
             None => timeline.latest_event_id().await,
         };
         if let Some(event_id) = event_id {
-            let receipts = crate::account::read_receipts(event_id, receipt);
-            timeline.send_multiple_receipts(receipts).await?;
+            if unread_thread(timeline, None).await {
+                // The timeline sends a main-thread receipt: it hides thread replies.
+                timeline.send_single_receipt(receipt, event_id.clone()).await?;
+                let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event_id);
+                timeline.send_multiple_receipts(marker).await?;
+            } else {
+                let receipts = crate::account::read_receipts(event_id, receipt);
+                timeline.send_multiple_receipts(receipts).await?;
+            }
         }
     } else if let Some(event_id) = event_id {
         timeline.send_single_receipt(receipt, matrix_sdk::ruma::EventId::parse(event_id)?).await?;
     } else {
         timeline.mark_as_read(receipt).await?;
+    }
+    Ok(())
+}
+
+/// Whether a thread rooted in the room's `timeline` (other than `except`) has a reply the user
+/// hasn't read ([`crate::timeline::thread_unread`]). Only the threads of loaded messages count.
+async fn unread_thread(timeline: &matrix_sdk_ui::timeline::Timeline, except: Option<&str>) -> bool {
+    use matrix_sdk_ui::timeline::{MsgLikeContent, TimelineDetails, TimelineItemContent};
+    for item in timeline.items().await.iter() {
+        let Some(event) = item.as_event() else { continue };
+        let TimelineItemContent::MsgLike(MsgLikeContent { thread_summary: Some(summary), .. }) = event.content() else {
+            continue;
+        };
+        let (Some(root), TimelineDetails::Ready(latest)) = (event.event_id(), &summary.latest_event) else {
+            continue;
+        };
+        if except != Some(root.as_str())
+            && crate::timeline::thread_unread(
+                timeline.room(),
+                root.as_str(),
+                latest.sender.as_str(),
+                u64::from(latest.timestamp.0),
+            )
+            .await
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// After the thread under `root` is read: once nothing else in the room is unread (its main
+/// timeline read to the newest message, no other thread with an unread reply), reads the whole
+/// room with an unthreaded receipt on its latest event, so its counts and other clients settle
+/// rather than holding the thread's replies as unread.
+async fn read_whole_room_once_read(
+    room_timeline: &matrix_sdk_ui::timeline::Timeline,
+    root: &str,
+    receipt: matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType,
+) -> Result<(), Error> {
+    use matrix_sdk::ruma::events::receipt::ReceiptThread;
+    let room = room_timeline.room();
+    let newest = room_timeline.items().await.iter().rev().find_map(|item| {
+        let event = item.as_event()?;
+        event.event_id()?;
+        Some((event.sender().to_owned(), u64::from(event.timestamp().0)))
+    });
+    let main_read = match newest {
+        None => true,
+        Some((sender, _)) if sender == room.own_user_id() => true,
+        Some((_, at)) => crate::timeline::read_at(room, &[ReceiptThread::Main, ReceiptThread::Unthreaded])
+            .await
+            .is_some_and(|read| read >= at),
+    };
+    if !main_read || unread_thread(room_timeline, Some(root)).await {
+        return Ok(());
+    }
+    let matrix_sdk_base::latest_event::LatestEventValue::Remote(latest) = room.latest_event() else {
+        return Ok(());
+    };
+    if let Some(event_id) = latest.event_id() {
+        room.send_single_receipt(receipt, ReceiptThread::Unthreaded, event_id.to_owned()).await?;
     }
     Ok(())
 }
@@ -6846,6 +6923,96 @@ mod tests {
         let body: serde_json::Value =
             serde_json::from_str(request.split_once("\r\n\r\n").expect("request body").1).expect("read markers JSON");
         assert_eq!(body, serde_json::json!({"m.fully_read":"$root","m.read.private":"$root"}));
+    }
+
+    /// A server whose room holds a thread root from someone else, with one reply (`$reply`,
+    /// sent at 2) bundled, and the user's own unthreaded receipt sent at `read_at`. It reports
+    /// every receipt and read-marker request it takes.
+    fn read_thread_server(read_at: u64) -> (crate::test_server::Server, std::sync::mpsc::Receiver<String>) {
+        let (requests, received) = std::sync::mpsc::channel();
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains("/receipt/") || request.contains("/read_markers") {
+                requests.send(request.to_owned()).expect("capture read");
+            }
+            let mut response = crate::test_server::thread_response(request);
+            if request.contains("/sync?") {
+                let room = &mut response["rooms"]["join"]["!room:example.org"];
+                let reply = serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$reply","sender":"@b:example.org","origin_server_ts":2,"content":{"msgtype":"m.text","body":"Reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}});
+                room["timeline"]["events"][0]["unsigned"] = serde_json::json!({"m.relations":{"m.thread":{"latest_event":reply,"count":1,"current_user_participated":false}}});
+                room["timeline"]["events"].as_array_mut().expect("events").push(reply);
+                room["ephemeral"] = serde_json::json!({"events":[{"type":"m.receipt","content":{"$root":{"m.read":{"@a:example.org":{"ts":read_at}}}}}]});
+            }
+            response
+        });
+        (server, received)
+    }
+
+    /// The JSON body of an HTTP request.
+    fn body(request: &str) -> serde_json::Value {
+        serde_json::from_str(request.split_once("\r\n\r\n").expect("request body").1).expect("JSON body")
+    }
+
+    #[tokio::test]
+    async fn a_thread_root_should_be_unread_when_its_reply_came_after_the_users_last_read() {
+        let (server, _received) = read_thread_server(1);
+        let account = Account::for_test(&server.url()).await;
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        let room = account.client().get_room(matrix_sdk::ruma::room_id!("!room:example.org")).expect("room");
+        assert!(crate::timeline::thread_unread(&room, "$root", "@b:example.org", 2).await);
+        assert!(!crate::timeline::thread_unread(&room, "$root", "@b:example.org", 1).await);
+        assert!(!crate::timeline::thread_unread(&room, "$root", "@a:example.org", 2).await);
+    }
+
+    #[tokio::test]
+    async fn reading_a_room_with_an_unread_thread_should_read_only_its_main_timeline() {
+        let (server, received) = read_thread_server(1);
+        let account = Account::for_test(&server.url()).await;
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        assert!(unread_thread(&timeline, None).await, "the thread's reply came after the last read");
+        mark_timeline_read(&timeline, Some("$root"), true, ReceiptType::Read).await.expect("mark read");
+        let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
+        assert!(receipt.contains("/receipt/m.read/$root"), "{receipt}");
+        assert_eq!(body(&receipt), serde_json::json!({"thread_id":"main"}));
+        let markers = received.recv_timeout(Duration::from_secs(1)).expect("markers request");
+        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
+    }
+
+    #[tokio::test]
+    async fn reading_a_room_whose_threads_are_read_should_read_them_all_at_once() {
+        let (server, received) = read_thread_server(3);
+        let account = Account::for_test(&server.url()).await;
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        mark_timeline_read(&timeline, Some("$root"), true, ReceiptType::Read).await.expect("mark read");
+        // One request, unthreaded: no main-thread receipt goes first. (The SDK leaves out the
+        // receipt itself, which already sits on `$root`.)
+        let markers = received.recv_timeout(Duration::from_secs(1)).expect("markers request");
+        assert!(markers.contains("/read_markers"), "{markers}");
+        assert_eq!(body(&markers)["m.fully_read"], "$root");
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing else sent");
+    }
+
+    #[tokio::test]
+    async fn reading_the_last_unread_thread_should_read_the_whole_room() {
+        let (server, received) = read_thread_server(1);
+        let account = Account::for_test(&server.url()).await;
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        let room = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        read_whole_room_once_read(&room, "$root", ReceiptType::Read).await.expect("read room");
+        let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
+        assert!(receipt.contains("/receipt/m.read/$reply"), "{receipt}");
+        assert_eq!(body(&receipt), serde_json::json!({}));
+    }
+
+    #[tokio::test]
+    async fn reading_a_thread_should_leave_the_room_alone_while_another_thread_is_unread() {
+        let (server, received) = read_thread_server(1);
+        let account = Account::for_test(&server.url()).await;
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        let room = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        read_whole_room_once_read(&room, "$another", ReceiptType::Read).await.expect("read room");
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
     }
 
     fn start() -> (EngineHandle, std_mpsc::Receiver<Event>) {

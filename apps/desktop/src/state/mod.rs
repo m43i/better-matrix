@@ -1582,6 +1582,9 @@ impl State {
         let request = self.engine.send(command);
         if let Some((account, key)) = reading {
             self.receipts.sent(&account, &key, request);
+            if let Some(root) = &key.thread {
+                self.accounts.thread_read(&account, &key.room_id, root);
+            }
         }
         self.pending.insert(request, purpose);
         self.asked_here(request);

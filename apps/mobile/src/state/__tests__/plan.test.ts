@@ -2,6 +2,7 @@ import type { TimelineEntry } from '@better-matrix/matrix-native/types';
 
 import {
   atStart,
+  bringsHistory,
   GROUP_WINDOW_MS,
   newestSent,
   planTimeline,
@@ -362,7 +363,7 @@ describe('planning a thread', () => {
   });
 
   it('should count the replies the root summary has when more than are loaded', () => {
-    const summary = { replies: 7, latest: null, latest_at: null };
+    const summary = { replies: 7, latest: null, latest_at: null, unread: false };
 
     const rows = planTimeline(
       timelineOf([messageEntry('root', { thread: summary }), entry('r1')]),
@@ -390,6 +391,26 @@ describe('atStart', () => {
 
   it('should not be at the start before either', () => {
     expect(atStart(timelineOf([entry('a')]), 'root')).toBe(false);
+  });
+});
+
+describe('bringsHistory', () => {
+  const rows = (...ids: string[]) => planTimeline(timelineOf(ids.map(entry)), room);
+
+  it('should hold a page of older messages arriving above what is drawn', () => {
+    expect(bringsHistory(rows('c', 'd'), rows('a', 'b', 'c', 'd'))).toBe(true);
+  });
+
+  it('should hold the first content of a timeline that drew nothing', () => {
+    expect(bringsHistory([], rows('a'))).toBe(true);
+  });
+
+  it('should show a new message at once', () => {
+    expect(bringsHistory(rows('c', 'd'), rows('a', 'b', 'c', 'd', 'e'))).toBe(false);
+  });
+
+  it('should show a change to a drawn message at once', () => {
+    expect(bringsHistory(rows('c', 'd'), rows('c', 'd'))).toBe(false);
   });
 });
 

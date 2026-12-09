@@ -7,7 +7,14 @@ import type {
   TimelineKey,
 } from '@better-matrix/matrix-native/types';
 
-import { forgetRoomDetails, mediaKey, previewKey, updateAccount, updateTimeline } from '../reducer';
+import {
+  forgetRoomDetails,
+  mediaKey,
+  previewKey,
+  threadRead,
+  updateAccount,
+  updateTimeline,
+} from '../reducer';
 import type { CommandFailed } from '../requests';
 import type { NameFormat } from '../names';
 import type { Settings } from '../settings';
@@ -244,6 +251,10 @@ export function markRead(
     { type: 'MarkRead', data: { account, key, event_id: eventId, fully_read: fullyRead } },
     { quiet: true },
   );
+  const root = key.thread;
+
+  // Reading a thread clears its root's unread dot at once.
+  if (root !== null) store.update((s) => threadRead(s, account, key.room_id, root));
 }
 
 /** Whether reading to the newest message has passed the room's read boundary. */
