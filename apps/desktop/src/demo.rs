@@ -124,6 +124,14 @@ pub fn attachment_preview(s: &mut State) {
     s.popover = Some(crate::state::Popover::AttachmentMenu { at: (700, 350) });
 }
 
+/// The preview's menu on a picture the user downloaded: it offers to show the file in its folder.
+pub fn attachment_downloaded(s: &mut State) {
+    attachment_preview(s);
+    if let Some(media) = demo_attachment().media {
+        s.download_saved(media, std::path::PathBuf::from("/home/ada/Downloads/launch.png"));
+    }
+}
+
 /// The attachments Grace dropped into #general at once: a picture, a video, a recording and a
 /// PDF, each its own message, as Matrix sends them.
 pub fn batch_attachments() -> Vec<Attachment> {

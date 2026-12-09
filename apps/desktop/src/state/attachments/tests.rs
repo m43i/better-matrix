@@ -128,3 +128,55 @@ fn a_chosen_download_path_should_save_the_original_to_that_path() {
             if requested == account && Some(&media) == file.media.as_ref() && chosen == path
     ));
 }
+
+#[test]
+fn an_opened_file_should_go_to_the_system_once_saved() {
+    let (mut s, mut commands) = state();
+    s.act_on_attachment(AccountId::new("@ada:example.org"), &image(), AttachmentAction::Open, &mut rune::Tx::default());
+    let (request, command) = commands.try_next().unwrap();
+    let Command::SaveMedia { path, .. } = command else { panic!("download original") };
+    s.apply(Event::Finished { request, result: Ok(()) }, &mut rune::Tx::default());
+    assert_eq!(s.shell.path_requests(), [rune::PathRequest { path, action: rune::PathAction::Open }]);
+}
+
+/// Saves `image()` to `path`, as the save dialog's answer does, and has it finish.
+fn download(s: &mut State, commands: &mut DetachedCommands, path: &str) {
+    let (media, path) = (MediaRef::opaque("original"), std::path::PathBuf::from(path));
+    let account = AccountId::new("@ada:example.org");
+    s.dispatch(Command::SaveMedia { account, media: media.clone(), path: path.clone() }, Purpose::Save { media, path });
+    let (request, _) = commands.try_next().unwrap();
+    s.apply(Event::Finished { request, result: Ok(()) }, &mut rune::Tx::default());
+}
+
+#[test]
+fn a_file_not_downloaded_should_have_no_folder_to_show() {
+    let (s, _) = state();
+    assert_eq!(s.downloaded(&image()), None);
+}
+
+#[test]
+fn a_downloaded_file_should_be_shown_in_the_folder_it_was_saved_in() {
+    let (mut s, mut commands) = state();
+    download(&mut s, &mut commands, "/home/ada/Downloads/photo.png");
+    s.act_on_attachment(
+        AccountId::new("@ada:example.org"),
+        &image(),
+        AttachmentAction::Reveal,
+        &mut rune::Tx::default(),
+    );
+    let path = std::path::PathBuf::from("/home/ada/Downloads/photo.png");
+    assert_eq!(s.downloaded(&image()), Some(path.as_path()));
+    assert_eq!(s.shell.path_requests(), [rune::PathRequest { path, action: rune::PathAction::Reveal }]);
+}
+
+#[test]
+fn a_failed_download_should_have_no_folder_to_show() {
+    let (mut s, mut commands) = state();
+    let media = MediaRef::opaque("original");
+    let path = std::path::PathBuf::from("/home/ada/Downloads/photo.png");
+    let account = AccountId::new("@ada:example.org");
+    s.dispatch(Command::SaveMedia { account, media: media.clone(), path: path.clone() }, Purpose::Save { media, path });
+    let (request, _) = commands.try_next().unwrap();
+    s.apply(Event::Finished { request, result: Err("disk full".into()) }, &mut rune::Tx::default());
+    assert_eq!(s.downloaded(&image()), None);
+}

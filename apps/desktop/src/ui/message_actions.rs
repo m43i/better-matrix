@@ -43,7 +43,9 @@ pub fn menu(
     if let MessageContent::Attachment(file) = &message.content
         && !account.hides_listed_media(&key.room_id, event_id, file, &s.revealed_media)
     {
-        let mut actions = super::attachments::actions(&account.summary.id, file, Some((&key.room_id, event_id)), p);
+        let downloaded = s.downloaded(file).is_some();
+        let mut actions =
+            super::attachments::actions(&account.summary.id, file, Some((&key.room_id, event_id)), downloaded, p);
         // A sticker or picture someone sent can join the user's own stickers.
         if file.kind == matrix_core::AttachmentKind::Image
             && let Some(media) = file.media.clone()

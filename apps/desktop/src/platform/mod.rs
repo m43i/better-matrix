@@ -76,6 +76,8 @@ pub struct Shell {
     /// The widget windows open, each in a process of its own; headless, none (what was asked is
     /// kept).
     widget_windows: widget_window::Windows,
+    /// The files asked to be opened or shown in their folder, kept headless only.
+    path_requests: Mutex<Vec<rune::PathRequest>>,
 }
 
 /// How long after a try the tray icon is tried again while it isn't up.
@@ -142,6 +144,7 @@ impl Shell {
         Self {
             updates: updates::start(app.clone(), scratch.with_file_name("updates")),
             widget_windows: widget_window::Windows::native(app.clone()),
+            path_requests: Mutex::default(),
             app: Some(app),
             notifier,
             taskbar,
@@ -188,6 +191,7 @@ impl Shell {
             scratch: std::env::temp_dir(),
             handoff: None,
             widget_windows: widget_window::Windows::headless(),
+            path_requests: Mutex::default(),
         }
     }
 
@@ -219,6 +223,7 @@ impl Shell {
                 scratch: std::env::temp_dir(),
                 handoff: None,
                 widget_windows: widget_window::Windows::headless(),
+                path_requests: Mutex::default(),
             },
             posted,
         )

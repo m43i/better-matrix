@@ -47,6 +47,7 @@ fn spec() -> AppSpec<State> {
                 });
             }),
             ("demo-attachment-preview", demo::attachment_preview),
+            ("demo-attachment-downloaded", demo::attachment_downloaded),
             ("demo-preview-batch", demo::preview_batch),
             ("demo-preview-video", demo::preview_video),
             ("demo-preview-audio", demo::preview_audio),

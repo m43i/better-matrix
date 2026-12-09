@@ -930,8 +930,12 @@ enum Purpose {
         media: MediaRef,
         path: PathBuf,
     },
-    /// Saving a file the user chose to download.
-    Save,
+    /// Saving a file the user chose to download: once saved, its menu offers to show it in its
+    /// folder.
+    Save {
+        media: MediaRef,
+        path: PathBuf,
+    },
     /// Fetching the original image for a clipboard copy.
     CopyImage,
     /// Saving an attachment in scratch before opening it with the default application.
@@ -1128,6 +1132,9 @@ pub struct State {
     /// file is played again as it is, so one played again never writes its file over while it
     /// is read.
     scratch_files: HashMap<MediaRef, ScratchFile>,
+    /// Where each file the user downloaded this run was saved, so its menu can show it in its
+    /// folder ([`AttachmentAction::Reveal`]).
+    downloads: HashMap<MediaRef, PathBuf>,
     /// The [`AudioClip::id`] of the clip picked last.
     last_audio_id: u64,
     /// The [`Preview::visit`] of the item shown last.
@@ -1326,6 +1333,7 @@ impl State {
             audio: None,
             decoded_audio: Vec::new(),
             scratch_files: HashMap::new(),
+            downloads: HashMap::new(),
             last_audio_id: 0,
             preview_visits: 0,
             visits: shell.visits(),
@@ -2385,7 +2393,15 @@ impl State {
                     let (account, added) = (account.clone(), *added);
                     self.pack_edited(request, account, added, None);
                 }
-                Purpose::OpenFile(path) => self.shell.open_file(path.clone()),
+                Purpose::OpenFile(path) => {
+                    if let Err(error) = self.shell.open_path(path) {
+                        self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error)));
+                    }
+                }
+                Purpose::Save { media, path } => {
+                    let (media, path) = (media.clone(), path.clone());
+                    self.download_saved(media, path);
+                }
                 Purpose::Layout(account) => self.save_layout_again(account.clone()),
                 // Something saved while this list was on its way is listed now.
                 Purpose::Saved(account) => self.saved_changed(&account.clone()),
@@ -2566,7 +2582,7 @@ impl State {
                 }
                 self.video_failed(&media, &error);
             }
-            Purpose::Save => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
+            Purpose::Save { .. } => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
             Purpose::CopyImage => self.notice = Some(Notice::problem(tf!("notice.copy_image", error = error))),
             Purpose::OpenFile(_) => self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error))),
             Purpose::RecoveryKey | Purpose::Security => self.notice = Some(Notice::problem(error)),
@@ -4516,7 +4532,10 @@ impl State {
     /// Asks where to save a file, then saves it there.
     fn download(&mut self, account: AccountId, media: MediaRef, name: &str, tx: &mut Tx) {
         self.shell.pick_save_path(tx, name, move |s, path| {
-            s.dispatch(Command::SaveMedia { account, media, path }, Purpose::Save);
+            s.dispatch(
+                Command::SaveMedia { account, media: media.clone(), path: path.clone() },
+                Purpose::Save { media, path },
+            );
         });
     }
 

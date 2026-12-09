@@ -9,13 +9,23 @@ use crate::i18n::t;
 use crate::state::{AttachmentAction, State, can_open_attachment};
 
 /// `message`: the room and event the file was sent in, when offered from its message; the
-/// actions then refuse while its media is held back (ADR 0011).
-pub fn actions(account: &AccountId, file: &Attachment, message: Option<(&str, &str)>, p: &Palette) -> Vec<El> {
+/// actions then refuse while its media is held back (ADR 0011). `downloaded`: the user saved the
+/// file this run, so it can be shown in its folder.
+pub fn actions(
+    account: &AccountId,
+    file: &Attachment,
+    message: Option<(&str, &str)>,
+    downloaded: bool,
+    p: &Palette,
+) -> Vec<El> {
     if file.media.is_none() {
         return Vec::new();
     }
     let mut actions =
         vec![(AttachmentAction::Download, &icons::DOWNLOAD, t!("preview.download"), "attachment-download")];
+    if downloaded {
+        actions.push((AttachmentAction::Reveal, &icons::FOLDER, t!("attachment.reveal"), "attachment-reveal"));
+    }
     if can_open_attachment(file) {
         actions.insert(0, (AttachmentAction::Open, &icons::EXTERNAL, t!("attachment.open"), "attachment-open"));
     }
@@ -42,13 +52,20 @@ pub fn actions(account: &AccountId, file: &Attachment, message: Option<(&str, &s
         .collect()
 }
 
-pub fn menu(account: &AccountId, file: &Attachment, at: (i32, i32), window: [f32; 2], p: &Palette) -> [El; 2] {
+pub fn menu(
+    account: &AccountId,
+    file: &Attachment,
+    downloaded: bool,
+    at: (i32, i32),
+    window: [f32; 2],
+    p: &Palette,
+) -> [El; 2] {
     const WIDTH: f32 = 260.0;
     let menu = col()
         .key("attachment-menu")
         .role("menu")
         .focus_group()
         .modal(true, State::close_popover)
-        .child(popover_panel(p).w(WIDTH).children(actions(account, file, None, p)));
+        .child(popover_panel(p).w(WIDTH).children(actions(account, file, None, downloaded, p)));
     at_point(menu, "attachment-menu", at, WIDTH, window)
 }
