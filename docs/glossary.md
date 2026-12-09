@@ -29,6 +29,20 @@ it where space is short. `status_message` in code.
 offers one hour, today, this week (until Sunday ends) and a custom date and time. The engine keeps the deadline across restarts and checks
 it while the account is running.
 
+**Recent status messages**
+: The last five status messages the user saved on one account on this device, offered again
+above the suggestions while writing one, each with how long it lasted. `RecentStatusMessages`
+in code.
+
+**Room filter**
+: The sidebar's filter button: it lists only unread chats, mentions, people, rooms or
+favourites, one at a time, until changed. `RoomFilter` in code.
+
+**Hashtag**
+: A word marked with `#` in a message (`#release`). Only text, so every client sees it; this
+app draws it as a link that searches the account's chats for it, and offers the hashtags it has
+seen while a `#` word is typed. `matrix_core::hashtags` in code.
+
 **Presence**
 : Whether someone is around (online, away, offline) as their homeserver says, with their status
 message: a dot on their avatar. Unknown when the server shares none, and then nothing shows.

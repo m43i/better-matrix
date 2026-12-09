@@ -10,7 +10,9 @@ use rune::{
 
 use super::theme::{Palette, font};
 use crate::i18n::t;
-use crate::state::{MediaCache, NameFormat, PlacedCode, RichText, SPOILER_LINK, State, mention_name, place_code};
+use crate::state::{
+    HASHTAG_LINK, MediaCache, NameFormat, PlacedCode, RichText, SPOILER_LINK, State, mention_name, place_code,
+};
 
 /// What a message's text needs besides its words: whose it is, who reads it, which spoilers
 /// they revealed, and the custom emoji's pictures.
@@ -212,7 +214,7 @@ fn markdown(
 ) -> El {
     let style = markdown_style(color, p);
     let (me, palette, frame_key) = (look.me.to_owned(), *p, key.to_owned());
-    let source = rules_as_code(diagrams_as_code(named_mentions(source, look.names)));
+    let source = rules_as_code(diagrams_as_code(hashtags_as_links(named_mentions(source, look.names))));
     // Blocks keyed by where they start, as the classic layout keys its lines.
     let blocks: Vec<_> =
         matrix_core::markdown::block_starts(&source).into_iter().map(|at| (at, format!("{key}-{at}"))).collect();
@@ -236,7 +238,9 @@ fn markdown(
         // Only addresses a link may lead to: never the app's own (a spoiler's), which a sender
         // could otherwise write to uncover a spoiler for the reader.
         .on_link_tx(|s: &mut State, url, tx| {
-            if let Some(url) = link_target(url) {
+            if let Some(tag) = url.strip_prefix(HASHTAG_LINK) {
+                s.search_hashtag(tag);
+            } else if let Some(url) = link_target(url) {
                 s.open_link(&url, tx);
             }
         })
@@ -298,6 +302,25 @@ fn named_mentions<'a>(source: &'a str, names: &NameFormat) -> std::borrow::Cow<'
     }
     if at == 0 {
         return std::borrow::Cow::Borrowed(source);
+    }
+    out.push_str(&source[at..]);
+    std::borrow::Cow::Owned(out)
+}
+
+/// `source` with each hashtag Markdown shows as words written as a link to its search
+/// ([`HASHTAG_LINK`]), so the renderer draws and presses it as one.
+fn hashtags_as_links(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, str> {
+    let tags = matrix_core::markdown::hashtags(&source);
+    if tags.is_empty() {
+        return source;
+    }
+    let mut out = String::with_capacity(source.len() + tags.len() * 32);
+    let mut at = 0;
+    for tag in tags {
+        out.push_str(&source[at..tag.start]);
+        let words = &source[tag.clone()];
+        out.push_str(&format!("[{words}](<{}>)", crate::state::hashtag_link(words)));
+        at = tag.end;
     }
     out.push_str(&source[at..]);
     std::borrow::Cow::Owned(out)
@@ -940,6 +963,12 @@ mod tests {
         assert_eq!(link_target("better-matrix:spoiler/$e/0"), None);
         assert_eq!(link_target("//example.org/@ada"), None);
         assert_eq!(link_target("/team/@ada"), None);
+    }
+
+    #[test]
+    fn a_hashtag_in_markdown_should_link_to_its_search_outside_code() {
+        let linked = hashtags_as_links(std::borrow::Cow::Borrowed("**#news** and `#code`"));
+        assert_eq!(linked, "**[#news](<better-matrix:hashtag/news>)** and `#code`");
     }
 
     #[test]

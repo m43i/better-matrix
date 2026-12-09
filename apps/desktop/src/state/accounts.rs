@@ -737,6 +737,7 @@ pub fn rich_body(plain: &str, html: Option<&str>) -> Option<RichText> {
         // Mentions, spoilers, maths and custom emoji become pills the view draws.
         Some(html) => RichText::from_html(html),
         None if matrix_core::links::link_ranges(plain).next().is_some()
+            || matrix_core::hashtags::ranges(plain).next().is_some()
             || matrix_core::markdown::is_formatted(plain) =>
         {
             RichText { edit: TextEdit::from_parts(plain, Vec::new(), Vec::new()), ..RichText::default() }
@@ -764,10 +765,26 @@ pub fn rich_body(plain: &str, html: Option<&str>) -> Option<RichText> {
                 && range.start < mark.end
         })
     };
-    let links: Vec<MarkRange> = matrix_core::links::link_ranges(&edit.text)
+    let mut links: Vec<MarkRange> = matrix_core::links::link_ranges(&edit.text)
         .filter(|range| !taken(range))
         .map(|range| MarkRange::new(range.clone(), Mark::Link(edit.text[range].to_owned())))
         .collect();
+    // Hashtags link to a search for them; never in code.
+    let code_lines: Vec<std::ops::Range<usize>> = edit
+        .paragraphs()
+        .into_iter()
+        .filter(|paragraph| paragraph.block == rune::Block::Code)
+        .map(|paragraph| paragraph.range)
+        .collect();
+    let in_code = |range: &std::ops::Range<usize>| {
+        code_lines.iter().any(|line| line.start <= range.start && range.start < line.end)
+    };
+    let tags: Vec<MarkRange> = matrix_core::hashtags::ranges(&edit.text)
+        .filter(|range| !taken(range) && !in_code(range))
+        .filter(|range| !links.iter().any(|link| link.start < range.end && range.start < link.end))
+        .map(|range| MarkRange::new(range.clone(), Mark::Link(super::hashtag_link(&edit.text[range]))))
+        .collect();
+    links.extend(tags);
     if !links.is_empty() {
         let marks = edit.marks().iter().cloned().chain(links).collect();
         edit.set_marks(marks);
@@ -1244,6 +1261,27 @@ impl AccountData {
         self.timelines.values().flat_map(move |timeline| {
             timeline.entries.iter().filter(move |e| e.message().is_some_and(|m| m.event_id == event_id))
         })
+    }
+
+    /// The hashtags in the messages of the timelines kept, without their `#`: the latest used
+    /// first, each once whatever its case (as last written).
+    pub fn hashtags(&self) -> Vec<String> {
+        let mut used: Vec<(u64, &str)> = Vec::new();
+        for message in self.timelines.values().flat_map(RoomTimeline::messages) {
+            let (MessageContent::Text { body, .. }
+            | MessageContent::Notice { body, .. }
+            | MessageContent::Emote { body, .. }) = &message.content
+            else {
+                continue;
+            };
+            used.extend(
+                matrix_core::hashtags::ranges(body)
+                    .map(|range| (message.timestamp_ms, &body[range.start + 1..range.end])),
+            );
+        }
+        used.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let mut seen = std::collections::HashSet::new();
+        used.into_iter().filter(|(_, tag)| seen.insert(tag.to_lowercase())).map(|(_, tag)| tag.to_owned()).collect()
     }
 
     /// Who sent the attachment `media`, as a kept timeline knows it.
@@ -2200,6 +2238,18 @@ mod tests {
     fn a_web_address_in_plain_text_should_show_as_a_link() {
         let edit = rich_body("see https://matrix.org/blog.", None).map(|rich| rich.edit).unwrap_or_default();
         assert_eq!(links(&edit), [("https://matrix.org/blog", "https://matrix.org/blog".to_owned())]);
+    }
+
+    #[test]
+    fn a_hashtag_in_plain_text_should_link_to_its_search() {
+        let edit = rich_body("ship it #release", None).map(|rich| rich.edit).unwrap_or_default();
+        assert_eq!(links(&edit), [("#release", super::super::hashtag_link("#release"))]);
+    }
+
+    #[test]
+    fn a_hashtag_in_code_should_stay_as_written() {
+        let rich = rich_body("x", Some("<pre><code>#not-a-tag\n</code></pre>")).unwrap_or_default();
+        assert!(links(&rich.edit).is_empty());
     }
 
     fn text(body: &str, html: &str) -> TimelineItem {

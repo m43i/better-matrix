@@ -1951,7 +1951,7 @@ fn picking_a_suggested_status_message_should_leave_time_to_choose_its_expiry() {
     press(&mut rt, "account-button");
     press(&mut rt, "status-message");
     press(&mut rt, "status-suggestion-vacation");
-    assert_eq!(rt.state.status_edit.text, "🌴 On vacation");
+    assert_eq!(rt.state.status_draft_message(), "🌴 On vacation");
     assert!(rt.find("status-expiry").is_some());
     press(&mut rt, "status-message-save");
     assert_eq!(rt.state.active_account().and_then(|a| a.status_message()), Some("🌴 On vacation"));
@@ -5967,4 +5967,126 @@ fn a_room_added_to_home_should_offer_removing_it_from_home() {
         s.toggle_room_menu("!meetup:example.org");
     });
     assert!(rt.find("room-menu-remove-home").is_some());
+}
+
+#[test]
+fn the_rail_should_badge_the_emoji_the_status_message_starts_with() {
+    let rt = runtime(|s| s.set_status_message(&AccountId::new(demo::ADA), "🌴 On vacation"));
+    assert!(rt.find(super::rail::STATUS_EMOJI).is_some());
+    let elements = rt.elements();
+    let button = elements.iter().find(|element| element.key.as_deref() == Some(super::rail::ACCOUNT_BUTTON));
+    assert_eq!(button.and_then(|button| button.help.as_deref()), Some("🌴 On vacation"));
+}
+
+#[test]
+fn a_status_message_without_an_emoji_should_leave_the_rail_unbadged() {
+    let rt = runtime(|s| s.set_status_message(&AccountId::new(demo::ADA), "Back at 3"));
+    assert!(rt.find(super::rail::STATUS_EMOJI).is_none());
+}
+
+#[test]
+fn clearing_the_status_message_should_take_its_badge_off_the_rail() {
+    let mut rt = runtime(|s| s.set_status_message(&AccountId::new(demo::ADA), "🌴 On vacation"));
+    rt.update(|s, _| s.set_status_message(&AccountId::new(demo::ADA), ""));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find(super::rail::STATUS_EMOJI).is_none());
+}
+
+#[test]
+fn a_saved_status_message_should_be_offered_again_with_how_long_it_lasted() {
+    let mut rt = runtime(|_| {});
+    press(&mut rt, "account-button");
+    press(&mut rt, "status-message");
+    press(&mut rt, "status-suggestion-meeting");
+    rt.update(|s, _| s.choose_status_expiry(crate::state::StatusExpiry::Hour));
+    press(&mut rt, "status-message-save");
+    press(&mut rt, "account-button");
+    press(&mut rt, "status-message-clear");
+    press(&mut rt, "account-button");
+    press(&mut rt, "status-message");
+    press(&mut rt, "status-recent-0");
+    assert_eq!(rt.state.status_draft_message(), "📅 In a meeting");
+    assert_eq!(rt.state.status_expiry.choice, crate::state::StatusExpiry::Hour);
+}
+
+#[test]
+fn a_status_messages_emoji_should_be_its_fields_button() {
+    let mut rt = runtime(|s| s.set_status_message(&AccountId::new(demo::ADA), "🏠 Working from home"));
+    press(&mut rt, "account-button");
+    press(&mut rt, "status-message");
+    assert_eq!(rt.state.status_edit.text, "Working from home", "the field holds the words alone");
+    let elements = rt.elements();
+    let button = elements.iter().position(|element| element.key.as_deref() == Some("status-message-emoji"));
+    assert!(elements.iter().any(|element| element.parent == button && element.text.as_deref() == Some("🏠")));
+}
+
+#[test]
+fn the_filter_should_list_only_unread_chats() {
+    let mut rt = runtime(|_| {});
+    assert!(rt.find("room-!lab:example.org").is_some());
+    press(&mut rt, super::sidebar::FILTER);
+    press(&mut rt, "sidebar-filter-unread");
+    assert!(rt.find("filter-menu").is_none(), "picking closes the menu");
+    assert!(rt.find("room-!lab:example.org").is_none(), "read, it is filtered out");
+    assert!(rt.find("room-!dm-grace:example.org").is_some(), "unread, it stays");
+    assert!(rt.find("sidebar-filter-on").is_some(), "the button shows a filter applies");
+}
+
+#[test]
+fn the_filter_should_keep_the_open_chat_listed() {
+    let rt = runtime(|s| {
+        s.select_room("!lab:example.org");
+        s.filter_rooms(crate::state::RoomFilter::Unread);
+    });
+    assert!(rt.find("room-!lab:example.org").is_some());
+}
+
+#[test]
+fn a_filter_matching_nothing_should_offer_every_chat_again() {
+    let mut rt = runtime(|s| s.filter_rooms(crate::state::RoomFilter::Favourites));
+    assert!(rt.find("sidebar-filter-empty").is_some());
+    press(&mut rt, "sidebar-filter-clear");
+    assert_eq!(rt.state.room_filter, crate::state::RoomFilter::All);
+    assert!(rt.find("room-!lab:example.org").is_some());
+}
+
+#[test]
+fn the_people_filter_should_list_direct_chats_alone() {
+    let rt = runtime(|s| s.filter_rooms(crate::state::RoomFilter::People));
+    assert!(rt.find("room-!dm-alan:example.org").is_some());
+    assert!(rt.find("room-!lab:example.org").is_none());
+}
+
+#[test]
+fn pressing_a_hashtag_should_search_every_chat_for_it() {
+    let mut rt = runtime(|s| s.select_room("!general:example.org"));
+    rt.update(|s, tx| s.open_link(&crate::state::hashtag_link("#release"), tx));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.popover, Some(crate::state::Popover::Search));
+    assert_eq!(rt.state.search.message_words(), "#release");
+    assert!(!rt.state.search.limited(), "every chat of the account");
+}
+
+#[test]
+fn typing_a_hash_should_offer_the_hashtags_seen() {
+    let rt = runtime(|s| {
+        s.select_room("!general:example.org");
+        s.composer.edit.focused = true;
+        s.composer.edit.insert("see #rel");
+    });
+    let found = rt.state.suggestions(crate::state::ComposerTarget::Room).map(|(_, found)| found).unwrap_or_default();
+    assert_eq!(found.first(), Some(&crate::state::Suggestion::Tag("release".into())));
+}
+
+#[test]
+fn picking_a_hashtag_should_write_it_out() {
+    let mut rt = runtime(|s| {
+        s.select_room("!general:example.org");
+        s.composer.edit.focused = true;
+        s.composer.edit.insert("see #rel");
+    });
+    rt.update(|s, _| {
+        s.pick_suggestion(crate::state::ComposerTarget::Room, &crate::state::Suggestion::Tag("release".into()))
+    });
+    assert_eq!(rt.state.composer.edit.text, "see #release ");
 }

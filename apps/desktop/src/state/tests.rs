@@ -1591,7 +1591,8 @@ fn writing_a_status_message_should_start_from_the_one_set() {
     apply(&mut s, Event::Presence { account: id.clone(), people: vec![me] });
     s.toggle_popover(Popover::AccountSwitcher);
     s.edit_status_message();
-    assert_eq!((s.status_draft.as_ref(), s.status_edit.text.as_str()), (Some(&id), "🌴 Away"));
+    assert_eq!((s.status_draft.as_ref(), s.status_edit.text.as_str()), (Some(&id), "Away"));
+    assert_eq!(s.status_emoji.as_deref(), Some("🌴"), "the emoji is the field's button");
 }
 
 #[test]
@@ -1804,7 +1805,8 @@ fn an_emoji_picked_for_the_status_message_should_start_it_and_return_to_writing(
     s.toggle_popover(Popover::Emoji(EmojiFor::StatusMessage));
     s.choose_emoji(EmojiFor::StatusMessage, "🕒");
     assert_eq!(s.popover, Some(Popover::AccountSwitcher));
-    assert_eq!((s.status_draft.as_ref(), s.status_edit.text.as_str()), (Some(&id), "🕒 Back at 3"));
+    assert_eq!((s.status_draft.as_ref(), s.status_edit.text.as_str()), (Some(&id), "Back at 3"));
+    assert_eq!(s.status_draft_message(), "🕒 Back at 3");
 }
 
 #[test]

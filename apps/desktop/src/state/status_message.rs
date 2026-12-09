@@ -11,6 +11,63 @@ use crate::i18n::t;
 
 /// The longest status message the field takes, in characters.
 pub const MAX_LENGTH: usize = 100;
+/// How many status messages each account remembers for the field's Recent list.
+pub const RECENT: usize = 5;
+
+/// A status message the user set lately on one account, with how long it lasted: a deadline
+/// relative to when it was set (an hour, today, this week), or none. A custom deadline is a
+/// moment that passes, so it is not kept.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RecentStatusMessage {
+    pub account: String,
+    pub message: String,
+    /// The [`Expiry::id`] of an hour, today or this week; none for never.
+    #[serde(default)]
+    pub expiry: Option<String>,
+}
+
+impl RecentStatusMessage {
+    /// How long it lasted, to choose again.
+    pub fn expiry(&self) -> Expiry {
+        let relative = [Expiry::Hour, Expiry::Today, Expiry::Week];
+        relative.into_iter().find(|expiry| self.expiry.as_deref() == Some(expiry.id())).unwrap_or_default()
+    }
+}
+
+/// The status messages set lately on this device, the latest first, at most [`RECENT`] per
+/// account. Saved in this device's prefs
+/// ([`crate::platform::Shell::save_recent_status_messages`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct RecentStatusMessages(Vec<RecentStatusMessage>);
+
+impl RecentStatusMessages {
+    /// Puts `message` first among the account's, once, with how long it lasts.
+    pub fn used(&mut self, account: &AccountId, message: &str, expiry: Expiry) {
+        self.0.retain(|recent| recent.account != account.as_str() || recent.message != message);
+        let expiry = matches!(expiry, Expiry::Hour | Expiry::Today | Expiry::Week).then(|| expiry.id().to_owned());
+        let recent = RecentStatusMessage { account: account.as_str().to_owned(), message: message.to_owned(), expiry };
+        self.0.insert(0, recent);
+        let mut kept = 0;
+        self.0.retain(|recent| {
+            let own = recent.account == account.as_str();
+            kept += usize::from(own);
+            !own || kept <= RECENT
+        });
+    }
+
+    /// An account's status messages, the latest first.
+    pub fn of<'a>(&'a self, account: &'a AccountId) -> impl Iterator<Item = &'a RecentStatusMessage> {
+        self.0.iter().filter(move |recent| recent.account == account.as_str())
+    }
+
+    /// Forgets an account's, when it signs out; true when it had any.
+    pub fn forget(&mut self, account: &AccountId) -> bool {
+        let before = self.0.len();
+        self.0.retain(|recent| recent.account != account.as_str());
+        self.0.len() != before
+    }
+}
 
 /// When a draft status message should clear: an hour after saving it, at the end of the local
 /// day or week, or at a local clock time.
@@ -143,11 +200,23 @@ pub fn leading_emoji(message: &str) -> Option<&str> {
     ends.filter(|&end| emojis::get(&message[..end]).is_some()).last().map(|end| &message[..end])
 }
 
-/// `message` starting with `emoji` instead of the emoji it started with, if any.
-fn with_emoji(message: &str, emoji: &str) -> String {
+/// `message` parted into the emoji it starts with, if any, and its words.
+fn split(message: &str) -> (Option<String>, &str) {
     let message = message.trim_start();
-    let rest = leading_emoji(message).map_or(message, |old| &message[old.len()..]).trim_start();
-    if rest.is_empty() { emoji.to_owned() } else { format!("{emoji} {rest}") }
+    match leading_emoji(message) {
+        Some(emoji) => (Some(emoji.to_owned()), message[emoji.len()..].trim_start()),
+        None => (None, message),
+    }
+}
+
+/// A status message from its emoji, if any, and its words.
+fn join(emoji: Option<&str>, words: &str) -> String {
+    let words = words.trim();
+    match emoji {
+        Some(emoji) if words.is_empty() => emoji.to_owned(),
+        Some(emoji) => format!("{emoji} {words}"),
+        None => words.to_owned(),
+    }
 }
 
 impl State {
@@ -159,9 +228,13 @@ impl State {
             choice: account.status_message_clear_at().map_or(Expiry::Never, Expiry::At).current(super::now_ms()),
             ..ExpiryDraft::default()
         };
-        self.status_edit = TextEdit::new(message);
-        self.status_edit.focused = true;
+        self.choose_status_suggestion(&message);
         self.status_draft = Some(id);
+    }
+
+    /// The status message being written: its emoji, then its words.
+    pub fn status_draft_message(&self) -> String {
+        join(self.status_emoji.as_deref(), &self.status_edit.text)
     }
 
     /// Stops writing, keeping the message set.
@@ -190,9 +263,15 @@ impl State {
         if expiry.picker == ExpiryPicker::Custom && clear_at.is_none() {
             return;
         }
+        let choice = if expiry.picker == ExpiryPicker::Custom { Expiry::Custom } else { expiry.choice };
         let Some(account) = self.status_draft.take() else { return };
-        let message = std::mem::take(&mut self.status_edit.text);
-        self.write_status_message(&account, &message, clear_at);
+        let message = self.status_draft_message();
+        self.status_edit = TextEdit::default();
+        self.status_emoji = None;
+        if let Some(saved) = self.write_status_message(&account, &message, clear_at) {
+            self.recent_status_messages.used(&account, &saved, choice);
+            self.shell.save_recent_status_messages(self.recent_status_messages.clone());
+        }
     }
 
     pub fn status_message_ready(&self) -> bool {
@@ -229,41 +308,53 @@ impl State {
         }
     }
 
+    /// Fills the field with `message`: its emoji on the field's button, its words in the field.
     pub fn choose_status_suggestion(&mut self, message: &str) {
-        self.status_edit = TextEdit::new(message);
+        let (emoji, words) = split(message);
+        self.status_emoji = emoji;
+        self.status_edit = TextEdit::new(words);
         self.status_edit.focused = true;
+    }
+
+    /// A status message set lately, picked to write again: its words, and how long it lasted.
+    pub fn choose_recent_status_message(&mut self, recent: &RecentStatusMessage) {
+        self.choose_status_suggestion(&recent.message);
+        self.status_expiry.choice = recent.expiry();
+        self.status_expiry.picker = ExpiryPicker::Closed;
     }
 
     /// Sets the status message of `account` to `message`, trimmed and cut at [`MAX_LENGTH`]
     /// characters (blank clears it), showing it at once; closes the account menu.
     pub fn set_status_message(&mut self, account: &AccountId, message: &str) {
-        self.write_status_message(account, message, None);
+        let _ = self.write_status_message(account, message, None);
     }
 
-    fn write_status_message(&mut self, account: &AccountId, message: &str, clear_at_ms: Option<u64>) {
+    /// The message set, trimmed and cut, if there is one and the account is known.
+    fn write_status_message(&mut self, account: &AccountId, message: &str, clear_at_ms: Option<u64>) -> Option<String> {
         self.status_draft = None;
         self.popover = None;
         let cut: String = message.trim().chars().take(MAX_LENGTH).collect();
         let message = Some(cut.trim_end().to_owned()).filter(|message| !message.is_empty());
         let clear_at_ms = clear_at_ms.filter(|_| message.is_some());
-        let Some(data) = self.accounts.get(account) else { return };
+        let data = self.accounts.get(account)?;
         if data.saving_status_message.is_none()
             && data.status_message() == message.as_deref()
             && data.status_message_clear_at() == clear_at_ms
         {
-            return;
+            return message;
         }
         let command = Command::SetStatusMessage { account: account.clone(), message: message.clone(), clear_at_ms };
         let request = self.dispatch(command, Purpose::StatusMessage { account: account.clone() });
-        self.accounts.status_message_chosen(account, message, request);
+        self.accounts.status_message_chosen(account, message.clone(), request);
+        message
     }
 
-    /// An emoji picked for the message being written: it starts the message, replacing the one
-    /// it started with; back to the account menu, writing.
+    /// An emoji picked for the message being written: it starts the message, on the field's
+    /// button in place of the one before; back to the account menu, writing.
     pub(super) fn status_emoji_chosen(&mut self, emoji: &str) {
         self.popover = Some(Popover::AccountSwitcher);
         if self.status_draft.is_some() {
-            self.status_edit = TextEdit::new(with_emoji(&self.status_edit.text, emoji));
+            self.status_emoji = Some(emoji.to_owned());
             self.status_edit.focused = true;
         }
     }
@@ -342,17 +433,52 @@ mod tests {
     }
 
     #[test]
-    fn a_picked_emoji_should_replace_the_one_the_message_started_with() {
-        assert_eq!(with_emoji("🌴 On vacation", "🏝️"), "🏝️ On vacation");
+    fn a_message_should_part_into_its_emoji_and_words() {
+        assert_eq!(split("  🌴 On vacation"), (Some("🌴".to_owned()), "On vacation"));
+        assert_eq!(split("Back at 3"), (None, "Back at 3"));
     }
 
     #[test]
-    fn a_picked_emoji_should_replace_an_emoji_after_spaces() {
-        assert_eq!(with_emoji("  🌴 On vacation", "🏝️"), "🏝️ On vacation");
+    fn an_emoji_alone_should_be_a_whole_message() {
+        assert_eq!(join(Some("🌴"), "  "), "🌴");
     }
 
     #[test]
-    fn a_picked_emoji_should_start_a_message_without_one() {
-        assert_eq!(with_emoji("Back at 3", "🕒"), "🕒 Back at 3");
+    fn a_recent_status_message_used_again_should_move_first_once() {
+        let ada = AccountId::new("@ada:example.org");
+        let mut recent = RecentStatusMessages::default();
+        recent.used(&ada, "🌴 On vacation", Expiry::Week);
+        recent.used(&ada, "📅 In a meeting", Expiry::Hour);
+        recent.used(&ada, "🌴 On vacation", Expiry::Week);
+        let messages: Vec<&str> = recent.of(&ada).map(|recent| recent.message.as_str()).collect();
+        assert_eq!(messages, ["🌴 On vacation", "📅 In a meeting"]);
+    }
+
+    #[test]
+    fn each_account_should_remember_only_its_latest_status_messages() {
+        let (ada, bob) = (AccountId::new("@ada:example.org"), AccountId::new("@bob:example.org"));
+        let mut recent = RecentStatusMessages::default();
+        recent.used(&bob, "Bob's", Expiry::Never);
+        for at in 0..RECENT + 2 {
+            recent.used(&ada, &format!("Message {at}"), Expiry::Never);
+        }
+        assert_eq!(recent.of(&ada).count(), RECENT);
+        assert_eq!(recent.of(&ada).next().map(|recent| recent.message.as_str()), Some("Message 6"));
+        assert_eq!(recent.of(&bob).count(), 1, "another account's stay");
+    }
+
+    #[test]
+    fn a_recent_status_message_should_keep_only_a_relative_expiry() {
+        let ada = AccountId::new("@ada:example.org");
+        let mut recent = RecentStatusMessages::default();
+        recent.used(&ada, "Lunch", Expiry::Hour);
+        recent.used(&ada, "Back soon", Expiry::At(1_000));
+        let expiries: Vec<Expiry> = recent.of(&ada).map(RecentStatusMessage::expiry).collect();
+        assert_eq!(expiries, [Expiry::Never, Expiry::Hour]);
+    }
+
+    #[test]
+    fn an_emoji_and_words_should_join_with_a_space() {
+        assert_eq!(join(Some("🕒"), "Back at 3 "), "🕒 Back at 3");
     }
 }

@@ -219,6 +219,33 @@ pub fn mentions(text: &str) -> Vec<(Range<usize>, String)> {
     found
 }
 
+/// The byte ranges of `text`'s hashtags ([`crate::hashtags`]) that Markdown shows as words:
+/// none in code, in a link's words or address, or in raw HTML.
+///
+/// ```
+/// use matrix_core::markdown::hashtags;
+/// assert_eq!(hashtags("**#news** and `#code`"), [2..7]);
+/// ```
+pub fn hashtags(text: &str) -> Vec<Range<usize>> {
+    if !text.contains('#') {
+        return Vec::new();
+    }
+    // Where Markdown reads plain words: text outside code, links and images.
+    let mut words = Vec::new();
+    let mut inside = 0usize;
+    for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
+        match event {
+            Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => inside += 1,
+            Event::End(TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock) => inside = inside.saturating_sub(1),
+            Event::Text(_) if inside == 0 => words.push(range),
+            _ => {}
+        }
+    }
+    crate::hashtags::ranges(text)
+        .filter(|tag| words.iter().any(|range| range.start <= tag.start && tag.start < range.end))
+        .collect()
+}
+
 /// A fenced code block's lines in a text: the line opening it, and the line closing it (its
 /// closing fence, or the first line after its quote or list item ends), `None` while it runs to
 /// the end. Lines are the text's `\n`-separated lines, counted from 0.

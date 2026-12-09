@@ -470,6 +470,20 @@ impl super::State {
         }
     }
 
+    /// Searches every chat of the account for the hashtag `tag` (without its `#`): a hashtag
+    /// pressed in a message. The caret rests after it, so it is searched as written rather
+    /// than offering rooms to limit the search to; Ctrl+F's room pill narrows it to one chat.
+    pub fn search_hashtag(&mut self, tag: &str) {
+        if !matrix_core::hashtags::is_tag(tag) {
+            return;
+        }
+        self.reset_search();
+        self.open_search();
+        if self.popover == Some(super::Popover::Search) {
+            self.search.field.insert(&format!("#{tag} "));
+        }
+    }
+
     /// Opens the top bar's search limited to the open room or direct chat (Ctrl+F): its pill,
     /// then the caret. With no chat open, the search opens as it is.
     pub fn search_in_chat(&mut self) {

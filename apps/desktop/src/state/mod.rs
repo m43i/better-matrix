@@ -115,8 +115,8 @@ pub use saved::{SavedIn, SavedList, SavedSince, saved_room_label, saved_rooms};
 pub use scheduled::{When, failure_reason, local_offset};
 pub use search::{LIMIT_FROM, LIMIT_OFFER, PeopleSearch, SEARCH_PAUSE, SearchFilter, SearchStatus, matches};
 pub use sections::{
-    DIRECT, FAVOURITES, INVITATIONS, LOW_PRIORITY, ROOMS, SectionView, is_builtin, note_to_self, ordered_spaces,
-    sections,
+    DIRECT, FAVOURITES, INVITATIONS, LOW_PRIORITY, ROOMS, RoomFilter, SectionView, filtered, is_builtin, note_to_self,
+    ordered_spaces, sections,
 };
 pub(crate) use settings::mention_name;
 pub use settings::{
@@ -125,7 +125,8 @@ pub use settings::{
 };
 pub use sign_in::{Asked, SignInForm, SignInStep};
 pub use status_message::{
-    Expiry as StatusExpiry, ExpiryPicker as StatusExpiryPicker, leading_emoji, suggestions as status_suggestions,
+    Expiry as StatusExpiry, ExpiryPicker as StatusExpiryPicker, RecentStatusMessages, leading_emoji,
+    suggestions as status_suggestions,
 };
 pub use suggest::{Suggestion, Trigger};
 #[cfg(test)]
@@ -143,6 +144,14 @@ use crate::platform::Shell;
 
 /// What the link ids a spoiler's words carry start with ([`State::open_link`] reveals them).
 pub const SPOILER_LINK: &str = "better-matrix:spoiler/";
+/// The link a hashtag in a message carries: pressing it searches for the tag
+/// ([`State::search_hashtag`]).
+pub const HASHTAG_LINK: &str = "better-matrix:hashtag/";
+
+/// The link a hashtag (`#release`, its `#` included) carries.
+pub fn hashtag_link(tag: &str) -> String {
+    format!("{HASHTAG_LINK}{}", tag.trim_start_matches('#'))
+}
 
 /// Which screen the window shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,6 +207,8 @@ pub enum Popover {
     NewChat,
     /// What can be made here, from the sidebar's plus button.
     CreateMenu,
+    /// Which rooms the sidebar lists ([`State::room_filter`]), from its filter button.
+    RoomFilter,
     /// The menu of a space on the rail.
     SpaceMenu(String),
     /// The devices to pick from in a call, from the chevron beside its microphone or camera.
@@ -1085,6 +1096,8 @@ pub struct State {
     pub packs: packs::Packs,
     /// The stickers sent lately on this device.
     pub recent_stickers: RecentStickers,
+    /// The status messages set lately on this device, per account.
+    pub recent_status_messages: RecentStatusMessages,
     /// The sticker and GIF picker's tabs and searches.
     pub picker: picker::Picker,
     /// The sticker manager, while [`Modal::Packs`] shows.
@@ -1165,6 +1178,8 @@ pub struct State {
     /// the app restarts.
     pub revealed_media: HashSet<(AccountId, String)>,
     pub popover: Option<Popover>,
+    /// Which rooms the sidebar lists.
+    pub room_filter: RoomFilter,
     /// Which message's hover toolbar the pointer is with.
     pub message_hover: MessageHover,
     pub modal: Option<Modal>,
@@ -1177,8 +1192,11 @@ pub struct State {
     pub emoji_search: TextEdit,
     /// The account whose status message is being written in the account menu, while one is.
     pub status_draft: Option<AccountId>,
-    /// The status message being written.
+    /// The words of the status message being written.
     pub status_edit: TextEdit,
+    /// The emoji the status message being written starts with: shown on the field's emoji
+    /// button, apart from its words.
+    pub status_emoji: Option<String>,
     pub status_expiry: status_message::ExpiryDraft,
     /// The poll being written, while [`Modal::Poll`] shows.
     pub poll_form: PollForm,
@@ -1290,6 +1308,7 @@ impl State {
             locating: None,
             packs: packs::Packs::default(),
             recent_stickers: shell.recent_stickers(),
+            recent_status_messages: shell.recent_status_messages(),
             picker: picker::Picker::default(),
             pack_manager: None,
             location: LocationForm::default(),
@@ -1327,6 +1346,7 @@ impl State {
             link_previews: LinkPreviews::default(),
             revealed_media: HashSet::new(),
             popover: None,
+            room_filter: RoomFilter::All,
             message_hover: MessageHover::default(),
             modal: None,
             widget_prompts: Vec::new(),
@@ -1335,6 +1355,7 @@ impl State {
             emoji_search: TextEdit::default(),
             status_draft: None,
             status_edit: TextEdit::default(),
+            status_emoji: None,
             status_expiry: status_message::ExpiryDraft::default(),
             poll_form: PollForm::default(),
             typst_form: TypstForm::default(),
@@ -1655,6 +1676,9 @@ impl State {
                     self.forget_typst(&id);
                     if self.visits.forget(&id) {
                         self.shell.save_visits(self.visits.clone());
+                    }
+                    if self.recent_status_messages.forget(&id) {
+                        self.shell.save_recent_status_messages(self.recent_status_messages.clone());
                     }
                 }
                 if matches!(&self.modal, Some(Modal::Saved(list)) if list.account == id) {
@@ -3680,6 +3704,12 @@ impl State {
 
     /// The sections as shown now, in order.
     /// The sections the sidebar draws, in order: built-in ones show once they hold something.
+    /// Lists only the rooms `filter` keeps in the sidebar; closes the filter menu.
+    pub fn filter_rooms(&mut self, filter: RoomFilter) {
+        self.room_filter = filter;
+        self.popover = None;
+    }
+
     fn shown_sections(&self) -> Vec<String> {
         let Some(account) = self.active_account() else { return Vec::new() };
         sections(account, &account.sidebar, &self.active_scope())
@@ -3744,6 +3774,10 @@ impl State {
     /// A room row, section header or rail space being dragged: it follows the pointer, shows
     /// where it would land, and lands there when released. A press that never moves stays a press.
     pub fn drag_in_sidebar(&mut self, item: Dragged, drag: &rune::Drag) {
+        // A filtered list hides rooms and sections, so a drop there has no place among them.
+        if self.room_filter != RoomFilter::All && !matches!(item, Dragged::Space(_)) {
+            return;
+        }
         /// How far the pointer travels before a press becomes a drag.
         const THRESHOLD: f32 = 4.0;
         let point = drag.window_point();
@@ -6220,6 +6254,10 @@ impl State {
         // A spoiler's words carry a link of the app's own: pressing them reveals them.
         if url.starts_with(SPOILER_LINK) {
             self.revealed.insert(url.to_owned());
+            return;
+        }
+        if let Some(tag) = url.strip_prefix(HASHTAG_LINK) {
+            self.search_hashtag(tag);
             return;
         }
         if matrix_core::Permalink::is_permalink(url) {

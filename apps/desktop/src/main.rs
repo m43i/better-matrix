@@ -275,6 +275,15 @@ fn spec() -> AppSpec<State> {
                 s.toggle_popover(Popover::AccountSwitcher);
                 s.edit_status_message();
             }),
+            ("demo-status-message-recent", |s| {
+                demo::seed(s);
+                let ada = matrix_core::AccountId::new(demo::ADA);
+                s.recent_status_messages.used(&ada, "🍕 Lunch", state::StatusExpiry::Hour);
+                s.recent_status_messages.used(&ada, "🏠 Im Homeoffice", state::StatusExpiry::Today);
+                s.set_status_message(&ada, "🏠 Im Homeoffice");
+                s.toggle_popover(Popover::AccountSwitcher);
+                s.edit_status_message();
+            }),
             ("demo-status-expiry", |s| {
                 demo::seed(s);
                 s.toggle_popover(Popover::AccountSwitcher);
@@ -886,6 +895,18 @@ fn spec() -> AppSpec<State> {
             ("demo-create-menu", |s| {
                 demo::seed(s);
                 s.toggle_popover(Popover::CreateMenu);
+            }),
+            ("demo-hashtags", |s| {
+                demo::seed(s);
+                s.select_scope(Scope::Space(demo::WORK_SPACE.into()));
+                s.select_room("!general:example.org");
+                s.composer.edit.focused = true;
+                s.composer.edit.insert("Shipped, see #rel");
+            }),
+            ("demo-filter-menu", |s| {
+                demo::seed(s);
+                s.filter_rooms(crate::state::RoomFilter::Unread);
+                s.toggle_popover(Popover::RoomFilter);
             }),
             ("demo-new-chat", |s| {
                 demo::seed(s);

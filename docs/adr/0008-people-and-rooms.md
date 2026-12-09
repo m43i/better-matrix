@@ -77,8 +77,13 @@ Date: 2026-11-22
     wait for the lock. Blank clears it; the apps trim it and keep at most 100 characters.
   - On the desktop the account menu shows its message in the first row (× clears it); pressed, the
     menu becomes a field with an emoji button (the picker takes the menu's place and returns to
-    it), a calendar button at the right of the field, four suggestions that fill the field, and
-    Save. The calendar opens a clear-after picker with presets (in one hour, today: the next local
+    it), a calendar button at the right of the field, the account's last five saved messages
+    (Recent, with how long each lasted: an hour, today or this week; a custom deadline is not
+    kept), four suggestions that fill the field, and Save. The message's leading emoji is the
+    field's emoji button rather than text in the field. Recent messages are kept per account in
+    this device's prefs (`RecentStatusMessages`) and forgotten at sign-out. The rail's account
+    button badges the message's leading emoji on its bottom left corner, clear of the status and
+    unread dots, and shows the whole message and its deadline on hover. The calendar opens a clear-after picker with presets (in one hour, today: the next local
     midnight, this week: the midnight ending Sunday) and an optional date for a custom
     local time. Escape stops writing. The message shows at once,
     over what the engine reports, until the request saving the latest
