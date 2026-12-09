@@ -413,6 +413,13 @@ describe('bringsHistory', () => {
     expect(bringsHistory(rows('c', 'd'), rows('c', 'd'))).toBe(false);
   });
 
+  it('should hold the first replies of a thread showing only its root', () => {
+    const replies = (...ids: string[]) =>
+      planTimeline(timelineOf(ids.map(entry)), { thread: 'root', root: message('root') });
+
+    expect(bringsHistory(replies(), replies('a'))).toBe(true);
+  });
+
   it('should hold older replies arriving under a thread root that stays on top', () => {
     const replies = (...ids: string[]) =>
       planTimeline(timelineOf(ids.map(entry)), { thread: 'root', root: message('root') });

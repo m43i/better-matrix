@@ -535,14 +535,18 @@ see who is typing there.
     the receipts stand, never by when they were sent; a cache reaching neither proves nothing
     and sends nothing. The room list's "Mark as read" reads the whole room, threads included.
     A thread root's summary carries `unread`: its latest reply is someone else's and newer than
-    the event the user's thread or unthreaded receipt acknowledges (the main timeline's when the
-    thread has neither; an event the device doesn't hold counts as older than any it does). Apps
-    clear it at once when the read reaches the thread's newest reply. The room's counts are the
+    the event the user's thread or unthreaded receipt acknowledges, or there is neither (the
+    main timeline's receipt never counts; an event the device doesn't hold counts as older than
+    any it does). It compares send times, as summaries carry no position, so replies sent in the
+    same millisecond or from a server whose clock runs behind can read as older. Apps clear it at
+    once when the read reaches the thread's newest reply. The room's counts are the
     SDK's, which with threading off take the main timeline's receipt as reading everything
     before it: a thread's reply older than the newest main message leaves the badge on opening
     the room, while its dot, the server's count and other clients keep it unread. The desktop
     clears an opened room's counts ahead of sync only when its latest event isn't a thread's
-    reply (`RoomSummary::latest_in_thread`), as the SDK's counts then outlast the opening.
+    reply or an edit, which may be of one (`RoomSummary::latest_in_thread`), as the SDK's counts
+    then outlast the opening. Edits count as nothing to read (the default push rules don't
+    notify of them either), in the room-wide read's scan as in the SDK's counts.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

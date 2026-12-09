@@ -271,9 +271,9 @@ async fn resolve_thread_unread(room: &matrix_sdk::Room, message: &mut Message) {
 
 /// Whether the thread under `root`, whose latest reply `sender` sent at `latest_at`, has a
 /// reply the user hasn't read. A thread is read up to the newest of the user's receipts that
-/// cover it, public or private: the thread's own, or a room-wide (unthreaded) one. With neither,
-/// the main timeline's receipt stands in, so a reply after the user last read the room shows
-/// while threads older than that don't all light up; with no receipt at all, it counts as read.
+/// cover it, public or private: the thread's own, or a room-wide (unthreaded) one. The main
+/// timeline's receipt doesn't cover it, so reading the room alone leaves it unread, as does
+/// having neither.
 pub(crate) async fn thread_unread(room: &matrix_sdk::Room, root: &str, sender: &str, latest_at: u64) -> bool {
     let me = room.own_user_id();
     if sender == me.as_str() {
@@ -281,11 +281,7 @@ pub(crate) async fn thread_unread(room: &matrix_sdk::Room, root: &str, sender: &
     }
     let Ok(root) = matrix_sdk::ruma::EventId::parse(root) else { return false };
     let threads = [ReceiptThread::Thread(root), ReceiptThread::Unthreaded];
-    let read = match read_at(room, &threads).await {
-        Some(read) => Some(read),
-        None => read_at(room, &[ReceiptThread::Main]).await,
-    };
-    read.is_some_and(|read| latest_at > read)
+    read_at(room, &threads).await.is_none_or(|read| latest_at > read)
 }
 
 /// How far the user read along any of `threads`: the newest event their public and private

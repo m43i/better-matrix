@@ -125,8 +125,8 @@ pub struct RoomSummary {
     /// Identifies the latest event even when two messages have the same timestamp.
     #[cfg_attr(feature = "ffi", serde(skip), ts(skip))]
     pub latest_event_id: Option<String>,
-    /// Whether the latest event is a reply in a thread. Reading the room doesn't read it, so its
-    /// counts then outlast the room being opened.
+    /// Whether the latest event is a reply in a thread, or an edit (which may be of one). Reading
+    /// the room doesn't read a thread, so its counts may then outlast the room being opened.
     #[cfg_attr(feature = "ffi", serde(skip), ts(skip))]
     pub latest_in_thread: bool,
     /// Whether messages here are end-to-end encrypted.

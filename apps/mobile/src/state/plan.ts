@@ -336,7 +336,9 @@ export function bringsHistory(shown: readonly Row[], next: readonly Row[]): bool
   const before = keys(shown);
   const after = keys(next);
 
-  if (before.length === 0) return after.length > 0;
+  // A thread showing only its root and replies divider has drawn none of its own yet.
+  if (before.length === 0 || shown[shown.length - 1]?.kind === 'replies')
+    return after.length > before.length;
 
   if (after.length <= before.length) return false;
   // `after` is `before` with rows put in at one place, short of its end: what stays on top, the
