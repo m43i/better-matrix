@@ -269,6 +269,17 @@ fn general(s: &State, p: &Palette) -> El {
     let close_to_tray = switch_row(close_label, Some(close_hint), s.settings.close_to_tray, p)
         .key("close-to-tray")
         .on_press(|s: &mut State| s.set_close_to_tray(!s.settings.close_to_tray));
+    // Shown once the system said where it stands, and only where it can.
+    let open_at_login = s.open_at_login.shown().map(|on| {
+        let hint = if s.open_at_login.needs_approval() {
+            t!("settings.open_at_login_approval")
+        } else {
+            t!("settings.open_at_login_hint")
+        };
+        switch_row(t!("settings.open_at_login"), Some(hint), on, p)
+            .key("open-at-login")
+            .on_press(State::toggle_open_at_login)
+    });
     let hidden = switch_row(
         t!("settings.hidden_events_on"),
         Some(t!("settings.hidden_events_on_hint")),
@@ -281,6 +292,7 @@ fn general(s: &State, p: &Palette) -> El {
         .child(setting_card(&icons::LANGUAGE, t!("settings.language"), t!("settings.language_hint"), languages, p))
         .child(setting_card(&icons::USER, t!("settings.name_format"), t!("settings.name_format_hint"), names, p))
         .child(switch_card(&icons::CLOSE, close_to_tray, p))
+        .children(open_at_login.map(|toggle| switch_card(&icons::LAPTOP, toggle, p)))
         .child(setting_card(&icons::CODE, t!("settings.developer"), t!("settings.developer_hint"), hidden, p))
 }
 

@@ -91,6 +91,11 @@ rather than marking existing ones.
 at startup and hourly; only clicking the icon downloads, replaces the install and restarts it.
 Available for installed macOS and Windows release builds.
 
+**Open at login**
+: The General setting that has the system start Better Matrix when the user signs in. The
+system keeps it, not the app's settings (`OpenAtLogin`). See
+[ADR 0005](adr/0005-navigation-and-settings.md).
+
 **Close to tray**
 : Closing the desktop window while Better Matrix keeps running. The system tray icon (menu bar on
 macOS) is there the whole time the app runs and offers Open and Quit. General settings can make closing quit, and closing quits whenever

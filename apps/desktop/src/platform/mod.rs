@@ -73,6 +73,8 @@ pub struct Shell {
     /// The widget windows open, each in a process of its own; headless, none (what was asked is
     /// kept).
     widget_windows: widget_window::Windows,
+    /// Whether the app opens at login, headless: the system's stand-in.
+    login_item: Mutex<bool>,
     /// The files asked to be opened or shown in their folder, kept headless only.
     path_requests: Mutex<Vec<rune::PathRequest>>,
 }
@@ -141,6 +143,7 @@ impl Shell {
         Self {
             updates: updates::start(app.clone(), scratch.with_file_name("updates")),
             widget_windows: widget_window::Windows::native(app.clone()),
+            login_item: Mutex::default(),
             path_requests: Mutex::default(),
             app: Some(app),
             notifier,
@@ -186,6 +189,7 @@ impl Shell {
             key_saves: Arc::default(),
             scratch: std::env::temp_dir(),
             widget_windows: widget_window::Windows::headless(),
+            login_item: Mutex::default(),
             path_requests: Mutex::default(),
         }
     }
@@ -217,6 +221,7 @@ impl Shell {
                 key_saves: Arc::default(),
                 scratch: std::env::temp_dir(),
                 widget_windows: widget_window::Windows::headless(),
+                login_item: Mutex::default(),
                 path_requests: Mutex::default(),
             },
             posted,
@@ -336,6 +341,45 @@ impl Shell {
                 app.update(move |s: &mut State, _| s.gif_key_not_kept(key, previous, &error));
             }
         });
+    }
+
+    /// Asks the system whether the app opens at login, off the UI thread (it may touch files,
+    /// the registry or a daemon); the answer arrives through [`State::open_at_login_read`].
+    /// Headless, the stand-in answers at once.
+    pub fn read_login_item(&self) -> Option<rune::LoginItemStatus> {
+        let Some(app) = self.app.clone() else { return Some(self.headless_login_item()) };
+        let spawned = std::thread::Builder::new().name("login-item".into()).spawn(move || {
+            let status = rune::login_item_status();
+            app.update(move |s: &mut State, _| s.open_at_login_read(status));
+        });
+        if let Err(error) = spawned {
+            eprintln!("better-matrix: could not ask whether the app opens at login: {error}");
+        }
+        None
+    }
+
+    /// Has the system open the app at login, or not, off the UI thread; the result arrives
+    /// through [`State::open_at_login_set`]. Headless, the stand-in changes at once.
+    pub fn set_login_item(&self, on: bool) -> Option<Result<rune::LoginItemStatus, rune::LoginItemError>> {
+        let Some(app) = self.app.clone() else {
+            if let Ok(mut login_item) = self.login_item.lock() {
+                *login_item = on;
+            }
+            return Some(Ok(self.headless_login_item()));
+        };
+        let spawned = std::thread::Builder::new().name("login-item".into()).spawn(move || {
+            let result = rune::set_login_item(on);
+            app.update(move |s: &mut State, _| s.open_at_login_set(result));
+        });
+        spawned.err().map(|error| Err(rune::LoginItemError::Failed(error.to_string())))
+    }
+
+    fn headless_login_item(&self) -> rune::LoginItemStatus {
+        if self.login_item.lock().is_ok_and(|on| *on) {
+            rune::LoginItemStatus::Enabled
+        } else {
+            rune::LoginItemStatus::Disabled
+        }
     }
 
     /// The folder for files made for a moment.

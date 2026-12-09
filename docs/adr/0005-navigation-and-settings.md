@@ -357,7 +357,14 @@ Date: 2026-11-22
     layout and emoticons use radio rows.
     On/off options use switches with their explanations visible in either state.
   - The navigation groups preferences and account pages. General holds language, name
-    format, close to tray (desktop) and developer tools. Appearance holds theme, interface size and message layout
+    format, close to tray and open at login (desktop) and developer tools. Open at login is the
+    system's own setting (Rune's `login_item`: macOS `SMAppService`, the Windows `Run` key, an
+    XDG autostart entry on Linux), not one the app keeps: the user can change it in the system's
+    settings too, so General asks the system each time it opens (`OpenAtLogin`, on a worker),
+    the switch shows a change until the system answers, and a refusal puts it back with a
+    notice. Its switch shows only where the system can do it (not an unbundled macOS binary,
+    nor a Flatpak, whose portal can't be asked), and says when macOS or Windows waits for the
+    user to allow it. Appearance holds theme, interface size and message layout
     ([0006](0006-timelines.md)).
     Messages & media holds emoticons, room changes, link previews, GIFs, GIF search and maps
     ([0007](0007-composer-and-media.md)). Settings sit in a single centered column, with switches on the right of their descriptions. Phones use the same General, Appearance, and Messages & media sections (ADR 0010).

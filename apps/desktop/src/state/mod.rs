@@ -28,6 +28,7 @@ mod jump;
 mod link_previews;
 mod links;
 mod location;
+mod login_item;
 mod media;
 mod message_actions;
 mod navigation;
@@ -97,6 +98,7 @@ pub use gifs::GifCache;
 pub use link_previews::LinkPreviews;
 pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
+pub use login_item::OpenAtLogin;
 pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
 pub use message_actions::{MessageAt, MessageHover};
 pub use navigation::{navigate, navigate_now};
@@ -1276,6 +1278,8 @@ pub struct State {
     pub notice: Option<Notice>,
     /// A permalink that came before any account was ready: it opens with the first room list.
     pending_link: Option<matrix_core::Permalink>,
+    /// Whether the app opens at login, as the system last said (Settings › General).
+    pub open_at_login: OpenAtLogin,
     /// The notice on screen and since when, so it goes after a while.
     notice_shown: Option<(String, f64)>,
     /// Where a dialog's text field types when its dialog has just closed.
@@ -1403,6 +1407,7 @@ impl State {
             breath: breath::Breath::Asked,
             notice: None,
             pending_link: None,
+            open_at_login: OpenAtLogin::default(),
             notice_shown: None,
             scratch: TextEdit::new(""),
             near_top: Arc::new(AtomicBool::new(false)),
@@ -5391,6 +5396,7 @@ impl State {
         self.modal = Some(Modal::Settings(SettingsSection::default()));
         self.third_party_shown = false;
         self.reset_name_format_draft();
+        self.read_open_at_login();
     }
 
     /// Shows or hides the full third-party list in Settings → Info.
@@ -5408,6 +5414,7 @@ impl State {
             SettingsSection::Sessions => self.load_sessions(),
             SettingsSection::VoiceVideo => self.list_devices(),
             SettingsSection::Profile => self.load_profile(),
+            SettingsSection::General => self.read_open_at_login(),
             _ => {}
         }
     }

@@ -2725,6 +2725,16 @@ mod tests {
     }
 
     #[test]
+    fn the_general_switch_should_have_the_system_open_the_app_at_login() {
+        let mut rt = runtime(|s| {
+            demo::seed(s);
+            s.open_settings();
+        });
+        press(&mut rt, "open-at-login");
+        assert_eq!(rt.state.open_at_login.shown(), Some(true));
+    }
+
+    #[test]
     fn the_general_name_format_should_reorder_a_direct_chat_label_without_renaming_it() {
         const ROOM: &str = "!dm-grace:example.org";
         let mut rt = runtime(|s| {
