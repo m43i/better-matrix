@@ -99,7 +99,7 @@ pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
 pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
 pub use navigation::{navigate, navigate_now};
-pub use newest::{JumpButton, NewestJump, ROOM_TIMELINE};
+pub use newest::{JumpButton, NewestJump, ROOM_TIMELINE, UNREAD_TOP};
 pub use pack_manager::{ImageForm, PackField, PackManager};
 pub use packs::{PACK_IMAGE_SIZE, RecentStickers};
 pub use panes::{Pane, PaneLayout, PaneSize, PaneWidths};

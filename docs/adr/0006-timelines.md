@@ -367,17 +367,25 @@ see who is typing there.
 - **Jump to newest** (desktop, room timeline): a pill over the timeline's top once it is
   scrolled more than a screen above its end, hidden at or near the bottom
   (`state::newest::NewestJump`). While the "New" divider lies below what shows it reads "Jump
-  to unread" and lands the divider under itself (`Tx::scroll_key_to`); once the divider was
+  to unread" and lands the divider under itself (`Tx::scroll_key_to`, `UNREAD_TOP`); once the divider was
   reached (it fades), the first new message it stood above takes its place until the read boundary
   moves on (`RoomTimeline::reached_new`); pressed again it glides to
   the bottom (`Tx::scroll_to_bottom`), where the viewport follows new messages again. Its cross
   hides it until the timeline is back near its bottom. The distance comes from Rune's
   `on_far_from_bottom_if` (more than the viewport's height above the bottom), which reports only
   changes and can change state, not from the scroll-offset handler, which can't. The same
-  viewport shows every room, so a room switch keeps the last report and resets only the rest;
-  the next room's rows report in its first frame but the viewport only a frame later, so the
-  button waits three frames after a switch (`NewestJump::poll`) rather than flash the last
-  room's.
+  viewport shows every room, and another room opens at its newest message: a switch hides the
+  button, counts the viewport near its bottom and sends it there on the next poll
+  (`NewestJump::poll`, `Tx::scroll_to_bottom_instant`: Rune pins a `stick_bottom` viewport only
+  while it overflows, so one that showed a short room wouldn't follow a longer room down). The
+  viewport then reports only if it stood far from the last room's bottom, and the next room's
+  rows, which report before it, never show the last room's button.
+  - Following new messages at the bottom stops once the "New" divider that stays (not one
+    reached and fading) would scroll off the top: Rune's `stick_bottom_stop_at` with
+    `UNREAD_TOP` holds it near the top, so messages arriving while the window is away wait below
+    where the unread ones began. Scrolling back to the bottom follows again. Rune parks it about
+    a row lower than `Tx::scroll_key_to` with the same offset (a virtual-row quirk), still well
+    inside the top quarter.
 - **Room events:** `EntryKind::RoomEvent` holds the sender (a `Person`), a `RoomChange` and when
   it happened (`timestamp_ms`), converted from matrix-sdk-ui's membership, profile and state items.
   - Kinds: created; joined, left; invited, invite withdrawn or declined; removed, banned,

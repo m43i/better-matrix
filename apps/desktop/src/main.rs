@@ -1396,6 +1396,20 @@ mod tests {
     }
 
     #[test]
+    fn a_long_room_opened_after_a_short_one_should_open_at_its_newest_without_the_button() {
+        let mut rt = runtime(demo::stress);
+        rt.settle_all();
+        rt.update(|s, _| s.select_room("!stress-1:example.org"));
+        frames(&mut rt, 30);
+        rt.update(|s, _| s.select_room("!big:example.org"));
+        for _ in 0..10 {
+            rt.frame(1.0 / 60.0);
+            assert!(rt.find("jump-newest").is_none(), "no flash of the button");
+        }
+        assert_eq!(rt.scroll_at_bottom("timeline"), Some(true));
+    }
+
+    #[test]
     fn a_room_opened_from_the_overview_should_not_flash_the_last_rooms_button() {
         let mut rt = runtime(demo::stress);
         rt.settle_all();
@@ -1939,6 +1953,48 @@ mod tests {
             rt.frame(1.0 / 60.0);
         }
         assert_faded(&rt, "incoming-marker");
+    }
+
+    #[test]
+    fn following_new_messages_while_away_should_stop_before_the_new_line_scrolls_off() {
+        use matrix_core::{EntryKind, Event, Message, TimelineDiff, TimelineEntry};
+        let mut rt = runtime(|s| history_with_new_line(s, 60, 0));
+        rt.update(|s, _| {
+            let account = matrix_core::AccountId::new(demo::ADA);
+            let key = matrix_core::TimelineKey::room(demo::DEMO_THREAD.0);
+            s.accounts.timeline_mut(&account, &key).expect("the room's timeline").see_current_read_marker();
+        });
+        frames(&mut rt, 240);
+        rt.update(|s, _| s.focus_changed(false));
+        rt.update(incoming_boundary);
+        frames(&mut rt, 60);
+        let message = |i: usize| TimelineEntry {
+            id: format!("later-{i}"),
+            kind: EntryKind::Message(Box::new(Message {
+                event_id: format!("$later-{i}"),
+                sender_id: "@grace:example.org".into(),
+                sender_name: "Grace".into(),
+                content: matrix_core::MessageContent::Text { body: "And another".into(), html: None },
+                ..Default::default()
+            })),
+        };
+        for i in 0..40 {
+            rt.update(|s, tx| {
+                let diffs = vec![TimelineDiff::PushBack(message(i))];
+                let (account, key) =
+                    (matrix_core::AccountId::new(demo::ADA), matrix_core::TimelineKey::room(demo::DEMO_THREAD.0));
+                s.apply(Event::TimelineChanged { account, key, diffs }, tx);
+            });
+            frames(&mut rt, 4);
+        }
+        frames(&mut rt, 60);
+        let viewport = rt.presented("timeline").expect("the timeline").0;
+        let marker = rt.presented("incoming-marker").expect("the new line on screen").0;
+        // Below the jump to newest button, near the top: Rune holds it a row lower than
+        // `scroll_key_to` lands it.
+        let top = marker[1] - viewport[1];
+        assert!(top >= state::UNREAD_TOP - 1.0 && top < viewport[3] / 4.0, "the new line is {top} below the top");
+        assert_eq!(rt.scroll_at_bottom("timeline"), Some(false), "the newest messages wait below");
     }
 
     #[test]

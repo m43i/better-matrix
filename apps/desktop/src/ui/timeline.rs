@@ -587,6 +587,13 @@ pub fn timeline(
     // Everyone left out as ignored (shown, saved or being saved): the rows change with them.
     let version = plan_version(revision, cx.data.ignores_fingerprint());
     let (plan, markers) = cached_plan(view_key, cx, timeline, version);
+    // The "New" divider that stays, if any: following new messages stops before it scrolls away.
+    let unread = timeline.and_then(|timeline| {
+        markers.iter().find_map(|&at| match plan.get(at) {
+            Some((key, Row::ReadMarker(id))) if !timeline.read_marker_leaving(id) => Some(key.clone()),
+            _ => None,
+        })
+    });
     let (keys, shown) = (Rc::clone(&plan), Rc::clone(&plan));
     let (account, key, palette) = (cx.account.clone(), cx.key.clone(), *p);
     // The room's timeline (the one that reports reaching its bottom) drives the jump to
@@ -709,6 +716,11 @@ pub fn timeline(
             }
         })
         .child(list);
+    // Following new messages at the bottom stops once the first unread one would scroll off
+    // the top: the "New" divider stays where the jump to newest button lands it.
+    if watch && let Some(unread) = unread {
+        viewport = viewport.stick_bottom_stop_at(unread, crate::state::UNREAD_TOP);
+    }
     // More than a screen above the bottom, the jump to newest button shows. Only a change to
     // the button runs the view.
     if watch {
