@@ -750,3 +750,30 @@ fn a_widget_confirmation_that_waited_should_show_in_the_room_window_that_asked()
     assert!(matches!(s.modal, Some(Modal::WidgetPrompt(_))), "the prompt came up");
     assert!(in_window(&mut s, |s| s.modal_here().is_some()), "over the room window");
 }
+
+#[test]
+fn a_widget_confirmation_coming_up_as_another_window_closes_should_show_where_it_was_asked() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.open_room_window("!two:x");
+    const OTHER: &str = "room-window-1";
+    let account = AccountId::new(ACCOUNT);
+    let command = Command::ManageWidgetPermissions { account, room_id: "!two:x".into(), widget_id: "w".into() };
+    s.enter_window(Some(OTHER));
+    let request = s.dispatch(command, Purpose::WidgetRun { closed: false });
+    s.leave_window(Some(OTHER));
+    in_window(&mut s, State::start_adding_account);
+    let access = matrix_core::WidgetAccess {
+        name: "Board".into(),
+        origin: "https://board.example".into(),
+        user_id: ACCOUNT.into(),
+        room: "!two:x".into(),
+        kind: matrix_core::WidgetAccessKind::Saved(Vec::new()),
+    };
+    apply(&mut s, Event::WidgetAccess { request, access });
+    in_window(&mut s, State::room_window_closed);
+    assert!(matches!(s.modal, Some(Modal::WidgetPrompt(_))), "the prompt came up");
+    s.enter_window(Some(OTHER));
+    assert!(s.modal_here().is_some(), "over the window that asked");
+    s.leave_window(Some(OTHER));
+}

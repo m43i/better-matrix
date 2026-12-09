@@ -492,8 +492,11 @@ impl State {
         }
         if self.modal.is_some() && self.windows.modal_window == mine {
             self.close_modal();
-            // Seen as it is now, even with no room window left: it stays in the main window.
-            self.windows.modal_window = Some(None);
+            // Seen as it is now, even with no room window left: what it closed into stays in the
+            // main window, and a prompt that came up for another window (`dialog_for`) there.
+            if self.windows.modal_window == mine {
+                self.windows.modal_window = Some(None);
+            }
             self.windows.modal_seen = Some(self.modal.clone());
         }
         self.nav = Nav::default();
