@@ -284,18 +284,26 @@ pub(crate) async fn thread_unread(room: &matrix_sdk::Room, root: &str, sender: &
     read_at(room, &threads).await.is_some_and(|read| latest_at > read)
 }
 
-/// When the user last read along any of `threads`: the newest of their public and private
-/// receipts there, in milliseconds since the Unix epoch.
-pub(crate) async fn read_at(room: &matrix_sdk::Room, threads: &[ReceiptThread]) -> Option<u64> {
+/// How far the user read along any of `threads`: the newest event their public and private
+/// receipts there acknowledge, by when it was sent, in milliseconds since the Unix epoch. What a
+/// receipt covers is where its event stands, not when the receipt went (which can be long
+/// after); for an event this device doesn't hold, the receipt's own time stands in.
+async fn read_at(room: &matrix_sdk::Room, threads: &[ReceiptThread]) -> Option<u64> {
     use matrix_sdk::ruma::events::receipt::ReceiptType;
     let me = room.own_user_id();
+    let cache = room.event_cache().await.ok();
     let mut newest = None;
     for thread in threads {
         for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
-            if let Ok(Some((_, receipt))) = room.load_user_receipt(kind, thread, me).await
-                && let Some(ts) = receipt.ts
-            {
-                newest = newest.max(Some(u64::from(ts.0)));
+            let Ok(Some((event_id, receipt))) = room.load_user_receipt(kind, thread, me).await else { continue };
+            let sent = match &cache {
+                Some((cache, _)) => {
+                    cache.find_event(&event_id).await.ok().flatten().and_then(|event| event.timestamp())
+                }
+                None => None,
+            };
+            if let Some(at) = sent.or(receipt.ts) {
+                newest = newest.max(Some(u64::from(at.0)));
             }
         }
     }

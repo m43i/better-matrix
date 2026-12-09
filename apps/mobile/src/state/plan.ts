@@ -326,19 +326,27 @@ export function wantsOlder(
 
 /**
  * Whether `next` only brings history above the rows `shown` draws: a page of older messages
- * arriving, or the first content of a timeline that drew nothing. Such a change waits until the
+ * arriving (above everything, or under rows that stay on top, as a thread's root and its replies
+ * divider), or the first content of a timeline that drew nothing. Such a change waits until the
  * page has landed whole (`useLandedRows`), so it shows at once rather than row by row; one that
  * reaches the newest rows (a new message, a change to one) shows as it comes.
  */
 export function bringsHistory(shown: readonly Row[], next: readonly Row[]): boolean {
-  const before = shown.filter(drawn);
-  const first = before[0];
-  const last = before[before.length - 1];
+  const keys = (rows: readonly Row[]) => rows.flatMap((row) => (drawn(row) ? [row.key] : []));
+  const before = keys(shown);
+  const after = keys(next);
 
-  if (first === undefined || last === undefined) return next.some(drawn);
-  const after = next.filter(drawn);
+  if (before.length === 0) return after.length > 0;
 
-  return after[after.length - 1]?.key === last.key && after[0]?.key !== first.key;
+  if (after.length <= before.length) return false;
+  // `after` is `before` with rows put in at one place, short of its end: what stays on top, the
+  // history, then the rest as it was.
+  let top = 0;
+
+  while (top < before.length && before[top] === after[top]) top += 1;
+  const rest = before.length - top;
+
+  return rest > 0 && before.slice(top).every((key, i) => key === after[after.length - rest + i]);
 }
 
 /** The row showing the message with this event ID. */

@@ -412,6 +412,13 @@ describe('bringsHistory', () => {
   it('should show a change to a drawn message at once', () => {
     expect(bringsHistory(rows('c', 'd'), rows('c', 'd'))).toBe(false);
   });
+
+  it('should hold older replies arriving under a thread root that stays on top', () => {
+    const replies = (...ids: string[]) =>
+      planTimeline(timelineOf(ids.map(entry)), { thread: 'root', root: message('root') });
+
+    expect(bringsHistory(replies('c', 'd'), replies('a', 'b', 'c', 'd'))).toBe(true);
+  });
 });
 
 describe('wantsOlder', () => {

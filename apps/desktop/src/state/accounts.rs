@@ -815,6 +815,14 @@ pub fn rich_body(plain: &str, html: Option<&str>) -> Option<RichText> {
     Some(RichText { edit, code, markdown })
 }
 
+/// Whether the kept timeline of `room_id` shows a thread with a reply the user hasn't read: the
+/// room's counts still hold that reply, as reading the room leaves its threads unread.
+fn shows_unread_thread(timelines: &HashMap<TimelineKey, RoomTimeline>, room_id: &str) -> bool {
+    timelines.get(&TimelineKey::room(room_id)).is_some_and(|timeline| {
+        timeline.messages().any(|message| message.thread.as_ref().is_some_and(|thread| thread.unread))
+    })
+}
+
 /// How many timelines off screen keep their entries, per account.
 const KEPT_TIMELINES: usize = 8;
 
@@ -1727,6 +1735,7 @@ impl Accounts {
             for room in &mut list.rooms {
                 if let Some(old) = cleared.remove(&room.room_id)
                     && old.still_cleared(room)
+                    && !shows_unread_thread(&account.timelines, &room.room_id)
                 {
                     account.cleared_unread.insert(room.room_id.clone(), old);
                     UnreadSnapshot::clear(room);
@@ -2197,6 +2206,19 @@ impl Accounts {
             && let Some(account) = self.get_mut(id)
         {
             account.cleared_unread.insert(room_id.to_owned(), old);
+        }
+    }
+
+    /// The user opened `room_id`: as [`Self::mark_read`], but the counts stay while its timeline
+    /// shows a thread with an unread reply, which opening the room doesn't read.
+    pub fn mark_seen(&mut self, id: &AccountId, room_id: &str) {
+        let threads = self.get(id).is_some_and(|account| shows_unread_thread(&account.timelines, room_id));
+        if threads {
+            if let Some(room) = self.room_mut(id, room_id) {
+                room.marked_unread = false;
+            }
+        } else {
+            self.mark_read(id, room_id);
         }
     }
 

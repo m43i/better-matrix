@@ -3005,7 +3005,7 @@ impl State {
                 continue;
             }
             self.unmark(&account, &key.room_id);
-            self.accounts.mark_read(&account, &key.room_id);
+            self.accounts.mark_seen(&account, &key.room_id);
             self.conversation_seen(&account, &key.room_id);
             let marker = self
                 .accounts
@@ -4834,7 +4834,7 @@ impl State {
             return;
         }
         self.unmark(&account, room_id);
-        self.accounts.mark_read(&account, room_id);
+        self.accounts.mark_seen(&account, room_id);
         self.conversation_seen(&account, room_id);
         let direct = self
             .accounts

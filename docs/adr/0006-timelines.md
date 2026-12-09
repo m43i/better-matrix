@@ -231,7 +231,10 @@ see who is typing there.
     bubble holds sizes itself to the bubble (desktop: `message_parts`'s card width; phones:
     `ContentWidthContext`).
   - The time (with "edited" or "sending") closes the bubble in `bubble_meta`, which keeps 4.5:1
-    on either bubble, as do muted words inside it (a quote, a notice; phones: `InBubble`); reactions and the thread hang below it, on its side. The readers' column,
+    on either bubble, as do muted words inside it (a quote, a notice; phones: `InBubble`); reactions hang below it, on its side. A thread
+    closes the bubble under the time as a footer (`thread_footer`; phones: `ThreadFooter`): a hairline,
+    the thread icon (or the unread dot), the reply count, when the latest reply came and a chevron;
+    media drawn without a bubble keeps the classic row's thread link below it. The readers' column,
     menu and press-to-open-thread are the classic row's.
   - The hover toolbar is one component in both layouts (`ToolbarAt`). It floats on the top edge
     of what the message says, reaching `TOOLBAR_OVERLAP` (10 points) down over it. In a classic
@@ -518,11 +521,21 @@ see who is typing there.
   (`state/readers.ts`, indexes per immutable list).
 - **Read receipts:** the desktop sends `Command::MarkRead` when an open timeline changes while
   the window is focused, and for each open timeline when focus returns.
-  - Room reads send both the read receipt (public `m.read`, or `m.read.private` when the user
-    keeps reads private, ADR 0011) and the private, cross-device `m.fully_read` marker in one
-    request. While a "New" boundary remains unseen, only the
-    receipt advances; reaching the boundary advances the fully-read marker too. Thread reads
-    use their threaded receipt and never advance the room-wide fully-read marker.
+  - Room reads send the main timeline's read receipt (public `m.read`, or `m.read.private` when
+    the user keeps reads private, ADR 0011; `thread_id: main`) and then the private,
+    cross-device `m.fully_read` marker. A room read never covers threads: a thread's reply stays
+    unread (its notification, its dot) until the thread itself is read. While a "New" boundary
+    remains unseen, only the receipt advances; reaching the boundary advances the fully-read
+    marker too. Thread reads use their threaded receipt and never advance the room-wide
+    fully-read marker. Since the SDK counts thread replies after the main timeline's receipt as
+    unread, a thread read is followed by one unthreaded receipt on the room's newest event once
+    every message the device holds since the last room-wide read is covered by the main
+    timeline's receipt or its own thread's (`read_room_once_all_read`), judged by where the
+    receipts stand, never by when they were sent. The room list's "Mark as read" reads the
+    whole room, threads included. A thread root's summary carries `unread` (its latest reply is
+    someone else's and newer than the event the user's thread or unthreaded receipt
+    acknowledges); apps clear it at once when the thread is read, and the desktop keeps an opened
+    room's counts while its timeline shows such a thread.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

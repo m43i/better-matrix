@@ -2168,6 +2168,42 @@ fn reading_a_thread_should_clear_its_roots_unread_reply_at_once() {
     assert_eq!(room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread), Some(false));
 }
 
+/// Opens `!one:x` (of `!one:x` and `!two:x`, two unread each) on a timeline whose root has a
+/// thread with an unread reply.
+fn room_with_unread_thread(s: &mut State, id: &AccountId) {
+    with_rooms(s, id, &["!one:x", "!two:x"], Vec::new());
+    s.select_room("!one:x");
+    let mut root = message_from("$root", "@grace:x", "Grace", None);
+    if let matrix_core::EntryKind::Message(message) = &mut root.kind {
+        message.thread =
+            Some(matrix_core::ThreadSummary { replies: 1, latest: None, latest_at: Some(2), unread: true });
+    }
+    let diffs = vec![matrix_core::TimelineDiff::Reset(vec![root])];
+    apply(s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
+}
+
+#[test]
+fn an_opened_rooms_counts_should_come_back_while_its_thread_is_unread() {
+    let (mut s, _) = state();
+    let id = AccountId::new("@a:example.org");
+    room_with_unread_thread(&mut s, &id);
+    let list = RoomList { rooms: vec![room("!one:x"), room("!two:x")], spaces: Vec::new(), invitations: Vec::new() };
+    apply(&mut s, Event::RoomsUpdated { account: id.clone(), list });
+    assert_eq!(s.accounts.get(&id).and_then(|data| data.room("!one:x")).map(|room| room.unread), Some(2));
+}
+
+#[test]
+fn opening_a_room_should_keep_its_counts_while_its_thread_is_unread() {
+    let (mut s, _) = state();
+    let id = AccountId::new("@a:example.org");
+    room_with_unread_thread(&mut s, &id);
+    let list = RoomList { rooms: vec![room("!one:x"), room("!two:x")], spaces: Vec::new(), invitations: Vec::new() };
+    apply(&mut s, Event::RoomsUpdated { account: id.clone(), list });
+    s.select_room("!two:x");
+    s.select_room("!one:x");
+    assert_eq!(s.accounts.get(&id).and_then(|data| data.room("!one:x")).map(|room| room.unread), Some(2));
+}
+
 #[test]
 fn a_thread_arriving_before_its_senders_are_looked_up_should_keep_what_the_room_knows_of_them() {
     let (mut s, _) = state();

@@ -435,7 +435,12 @@ export function Timeline({
       quote: quote !== null,
       wanted: jump?.() !== false,
       loaded: rowOf(rows, wanted) >= 0,
-      busy: timeline.opening || timeline.loadingOlder || timeline.historyError !== null,
+      // History held back (`useLandedRows`) counts as on its way: it may hold the message.
+      busy:
+        timeline.opening ||
+        timeline.loadingOlder ||
+        timeline.historyError !== null ||
+        landed !== planned,
       atStart: reachedStart,
       pages: targetPages.current,
       budget: TARGET_PAGES,
@@ -504,6 +509,8 @@ export function Timeline({
     reach,
     wanted,
     rows,
+    landed,
+    planned,
     reachedStart,
     timeline.opening,
     timeline.loadingOlder,
