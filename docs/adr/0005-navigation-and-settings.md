@@ -188,7 +188,10 @@ Date: 2026-11-22
     timelines followed are every window's (`shown_anywhere`), notifications and read receipts
     go by the window in front showing the room (`focused_on`, `looking_at`), and an answer for
     another window's composer (a draft read, a refused schedule) runs with that window's state
-    in (`within`). The dialog and the preview stay shared, since their answers arrive the same
+    in (`within`). More generally, every answer to a command a room window sent (one carrying
+    its request, `Event::request`) applies with that window's state in while it is open
+    (`asked_here`, `window_asked`), so its existing account and room checks run where it was
+    asked (an upgraded room opens there). The dialog and the preview stay shared, since their answers arrive the same
     way; each shows (and takes Escape) only in the window whose turn opened it. A dialog the
     user opens or changes in a turn (compared with how the turn found it, engine events'
     changes included) shows in that turn's window, even in place of another window's; so does
@@ -200,7 +203,8 @@ Date: 2026-11-22
     opens only in the window that asked, while it still shows the room. Following a link
     closes only a dialog shown in the window following it, and a room window opens a linked
     room only once its account lists it (else the main window does). Only a search result
-    picked clears the top bar's search. The
+    picked clears the top bar's search, and a room window moving to another account leaves the
+    main window's searches and sign-in alone. The
     top bar's and the new chat's people searches run in the main window only; the invite
     dialog searches as the account it invites into. The GIF picker's search and previews run
     while any window shows it, the call's layout follows the room showing it, and a share

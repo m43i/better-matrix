@@ -150,6 +150,8 @@ pub struct Windows {
     focus: Option<String>,
     /// Room windows whose first turn hasn't run: it follows their timelines.
     fresh: HashSet<String>,
+    /// The room window each request still waiting was sent from: its answer applies there.
+    asked: HashMap<RequestId, String>,
     /// The dialog as the turn running found it, engine events' changes included, while room
     /// windows are open: one that differs when the turn ends was opened or changed in that turn,
     /// so it shows in that turn's window.
@@ -212,6 +214,25 @@ impl State {
             return Some(None);
         }
         self.windows.stashed.iter().find(|(_, own)| asked(own)).map(|(key, _)| Some(key.clone()))
+    }
+
+    /// Notes that `request` was sent from the room window whose turn it is, if one is.
+    pub(super) fn asked_here(&mut self, request: RequestId) {
+        if let Some(key) = &self.windows.current {
+            self.windows.asked.insert(request, key.clone());
+        }
+    }
+
+    /// The open room window, other than this one, that sent `request`.
+    pub(super) fn window_asked(&self, request: RequestId) -> Option<String> {
+        let key = self.windows.asked.get(&request)?;
+        let open = self.windows.open.iter().any(|window| window.key == *key);
+        (open && self.windows.current.as_ref() != Some(key)).then(|| key.clone())
+    }
+
+    /// `request` is answered for good: where it was sent from is forgotten.
+    pub(super) fn answered(&mut self, request: RequestId) {
+        self.windows.asked.remove(&request);
     }
 
     /// Brings the main window forward.
@@ -443,6 +464,7 @@ impl State {
         let Some(key) = self.windows.current.clone() else { return };
         self.windows.open.retain(|window| window.key != key);
         self.windows.fresh.remove(&key);
+        self.windows.asked.retain(|_, asked| *asked != key);
         // Its dialog and preview go with it. A dialog that closes into another (a theme back to
         // Settings) shows in the main window.
         let mine = Some(Some(key));

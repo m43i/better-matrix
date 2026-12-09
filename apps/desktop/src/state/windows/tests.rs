@@ -644,3 +644,40 @@ fn a_message_found_for_a_room_window_should_leave_the_top_bars_search_alone() {
     apply(&mut s, Event::MessageLocated { request, account, key, event_id: "$far".into() });
     assert_eq!(s.search.field.text, "typed meanwhile");
 }
+
+#[test]
+fn an_upgraded_room_should_open_in_the_room_window_that_upgraded_it() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.select_room("!two:x");
+    let account = AccountId::new(ACCOUNT);
+    let command = Command::UpgradeRoom { account: account.clone(), room_id: "!one:x".into(), version: "11".into() };
+    let purpose = Purpose::Upgrade { account, from: "!one:x".into() };
+    let request = in_window(&mut s, |s| s.dispatch(command, purpose));
+    rooms(&mut s, &["!one:x", "!two:x", "!new:x"]);
+    apply(&mut s, Event::RoomCreated { request, room_id: "!new:x".into() });
+    assert_eq!(s.active_room_id(), Some("!two:x"));
+    assert_eq!(in_window(&mut s, |s| s.active_room_id().map(str::to_owned)), Some("!new:x".into()));
+}
+
+#[test]
+fn a_room_window_moving_to_another_account_should_leave_the_main_windows_sign_in() {
+    let (mut s, _) = state();
+    let other = second_account(&mut s);
+    s.open_room_window("!one:x");
+    s.enter_window(Some(MAIN_WINDOW));
+    s.start_adding_account();
+    s.leave_window(Some(MAIN_WINDOW));
+    in_window(&mut s, |s| s.select_account(&other));
+    assert_eq!(s.modal, Some(Modal::SignIn));
+}
+
+#[test]
+fn a_room_window_moving_to_another_account_should_leave_the_main_windows_search() {
+    let (mut s, _) = state();
+    let other = second_account(&mut s);
+    s.open_room_window("!one:x");
+    s.search.field.insert("lunch");
+    in_window(&mut s, |s| s.select_account(&other));
+    assert_eq!(s.search.field.text, "lunch");
+}

@@ -1857,6 +1857,49 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// The command this event answers, if it answers one: the app hands it to whatever asked.
+    pub fn request(&self) -> Option<RequestId> {
+        match self {
+            Self::ContactCodeSent { request, .. }
+            | Self::DirectChat { request, .. }
+            | Self::DirectoryFound { request, .. }
+            | Self::DraftLoaded { request, .. }
+            | Self::EventSource { request, .. }
+            | Self::Finished { request, .. }
+            | Self::GifsFound { request, .. }
+            | Self::HomeserverDiscovered { request, .. }
+            | Self::ImagePackEdited { request, .. }
+            | Self::IntegrationTerms { request, .. }
+            | Self::KeysImported { request, .. }
+            | Self::LiveLocationStarted { request, .. }
+            | Self::MediaLoaded { request, .. }
+            | Self::MessageLocated { request, .. }
+            | Self::MessagesFound { request, .. }
+            | Self::OpenUrl { request, .. }
+            | Self::PasswordNeeded { request, .. }
+            | Self::PeopleFound { request, .. }
+            | Self::PlacesFound { request, .. }
+            | Self::PositionFound { request, .. }
+            | Self::PublicRooms { request, .. }
+            | Self::PushContent { request, .. }
+            | Self::QrCodeRead { request, .. }
+            | Self::QrLogin { request, .. }
+            | Self::Registration { request, .. }
+            | Self::RoomCreated { request, .. }
+            | Self::RoomJoined { request, .. }
+            | Self::RoomPreview { request, .. }
+            | Self::SignedIn { request, .. }
+            | Self::VerificationRequested { request, .. }
+            | Self::WidgetAccess { request, .. }
+            | Self::WidgetMessage { request, .. }
+            | Self::WidgetPage { request, .. }
+            | Self::WidgetPermissions { request, .. } => Some(*request),
+            Self::Members { request, .. } => *request,
+            _ => None,
+        }
+    }
+}
 /// Receives the engine's events. Called from the engine's threads, so it must hand them to the
 /// UI thread itself (a channel, a UI framework's update handle).
 pub trait EventSink: Send + Sync + 'static {
@@ -6251,6 +6294,18 @@ mod tests {
         .await;
         sync.abort();
         assert_eq!(listed, Ok(true), "the room the sliding sync brought is listed");
+    }
+
+    #[test]
+    fn an_answer_should_name_the_command_it_answers() {
+        let finished = Event::Finished { request: RequestId(3), result: Ok(()) };
+        let room = Event::DirectChat { request: RequestId(4), room_id: "!a:x".into() };
+        assert_eq!((finished.request(), room.request()), (Some(RequestId(3)), Some(RequestId(4))));
+    }
+
+    #[test]
+    fn news_nobody_asked_for_should_answer_no_command() {
+        assert_eq!(Event::AccountRemoved(AccountId::new("@a:x")).request(), None);
     }
 
     #[tokio::test]

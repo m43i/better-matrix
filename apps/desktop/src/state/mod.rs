@@ -1586,12 +1586,22 @@ impl State {
             self.receipts.sent(&account, &key, request);
         }
         self.pending.insert(request, purpose);
+        self.asked_here(request);
         request
     }
 
     /// Folds one engine event into the state.
     pub fn apply(&mut self, event: Event, tx: &mut Tx) {
-        self.apply_event(event, tx);
+        // An answer goes to the room window that asked, while it is open (ADR 0005): engine
+        // events arrive in the main window's turns.
+        let request = event.request();
+        match request.and_then(|request| self.window_asked(request)) {
+            Some(window) => self.within(Some(&window), |s| s.apply_event(event, tx)),
+            None => self.apply_event(event, tx),
+        }
+        if let Some(request) = request.filter(|request| !self.pending.contains_key(request)) {
+            self.answered(request);
+        }
         // What the engine changed in the dialog doesn't move it to the window whose turn this is.
         self.modal_seen();
     }
@@ -4063,8 +4073,11 @@ impl State {
     fn open_chat(&mut self, command: impl FnOnce(AccountId) -> Command) {
         let Some(account) = self.nav.account.clone() else { return };
         self.popover = None;
-        self.reset_search();
-        self.chat_search = PeopleSearch::default();
+        // The searches it may come from are the main window's.
+        if !self.in_room_window() {
+            self.reset_search();
+            self.chat_search = PeopleSearch::default();
+        }
         let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen: false };
         self.dispatch(command(account), purpose);
     }
@@ -4728,12 +4741,16 @@ impl State {
 
     pub fn select_account(&mut self, id: &AccountId) {
         if self.accounts.get(id).is_some() {
-            if self.nav.account.as_ref() != Some(id) {
+            let changed = self.nav.account.as_ref() != Some(id);
+            // The top bar's search is the main window's: a room window moving on leaves it.
+            if changed && !self.in_room_window() {
                 self.reset_search();
             }
             self.nav.account = Some(id.clone());
             self.remember_account();
-            if matches!(self.modal, Some(Modal::SignIn)) {
+            // A sign-in done (another account now shown where it showed) closes; another
+            // window moving on leaves it going.
+            if changed && matches!(self.modal_here(), Some(Modal::SignIn)) {
                 self.close_modal();
             }
             self.sync_timeline();
