@@ -70,9 +70,6 @@ pub struct Shell {
     /// Where files made for a moment go (audio to play, voice memos being recorded): private to
     /// the user, and emptied at launch and exit.
     scratch: std::path::PathBuf,
-    /// Where a later launch of the app leaves its permalinks for this process
-    /// ([`launch`]); none headless.
-    handoff: Option<std::path::PathBuf>,
     /// The widget windows open, each in a process of its own; headless, none (what was asked is
     /// kept).
     widget_windows: widget_window::Windows,
@@ -163,7 +160,6 @@ impl Shell {
             secrets: None,
             key_saves: Arc::default(),
             scratch,
-            handoff: None,
         }
     }
 
@@ -189,7 +185,6 @@ impl Shell {
             secrets: None,
             key_saves: Arc::default(),
             scratch: std::env::temp_dir(),
-            handoff: None,
             widget_windows: widget_window::Windows::headless(),
             path_requests: Mutex::default(),
         }
@@ -221,7 +216,6 @@ impl Shell {
                 secrets: None,
                 key_saves: Arc::default(),
                 scratch: std::env::temp_dir(),
-                handoff: None,
                 widget_windows: widget_window::Windows::headless(),
                 path_requests: Mutex::default(),
             },
@@ -342,27 +336,6 @@ impl Shell {
                 app.update(move |s: &mut State, _| s.gif_key_not_kept(key, previous, &error));
             }
         });
-    }
-
-    /// Reads the permalinks later launches leave in `handoff` (see [`launch`]).
-    pub fn with_handoff(mut self, handoff: std::path::PathBuf) -> Self {
-        self.handoff = Some(handoff);
-        self
-    }
-
-    /// Takes the permalinks a later launch handed on, off the UI thread; each opens through
-    /// [`State::open_permalink`].
-    pub fn take_handed_links(&self) {
-        let (Some(app), Some(handoff)) = (self.app.clone(), self.handoff.clone()) else { return };
-        let spawned = std::thread::Builder::new().name("handed-links".into()).spawn(move || {
-            let links = launch::take(&handoff);
-            if !links.is_empty() {
-                app.update(move |s: &mut State, _| links.iter().for_each(|link| s.open_permalink(link)));
-            }
-        });
-        if let Err(error) = spawned {
-            eprintln!("better-matrix: could not read the links handed on: {error}");
-        }
     }
 
     /// The folder for files made for a moment.

@@ -11,6 +11,7 @@ use matrix_core::{AccountId, Command, LinkTarget, Permalink, Person, RequestId, 
 
 use super::{Modal, Purpose, Scope, Screen, State};
 use crate::i18n::{t, tf};
+use crate::platform::launch;
 
 /// The link dialog: what the link names, the account it acts for, and where it stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -99,9 +100,16 @@ impl State {
         self.open_permalink(link);
     }
 
-    /// The app was launched again while it runs: opens the permalinks that launch handed on.
-    pub fn take_handed_links(&self) {
-        self.shell.take_handed_links();
+    /// The app was launched again while it runs (`App::on_open_args`): its window comes forward
+    /// and the permalinks Rune doesn't pass on by itself open ([`launch::links`]); the others
+    /// arrive through `App::on_open_url`.
+    pub fn launched_again(&mut self, args: &[std::ffi::OsString]) {
+        // In this turn: the tray settles at its end, and a lost one mustn't quit a closed window
+        // just before it comes back.
+        self.shell.bring_forward();
+        for link in launch::links(args) {
+            self.open_permalink(&link);
+        }
     }
 
     pub fn reopen_window(&self) -> bool {
@@ -468,6 +476,23 @@ mod tests {
         signed_in(&mut s, ADA, &["!lab:example.org"]);
         s.open_permalink("https://matrix.to/#/!lab:example.org/$event");
         assert_eq!((s.active_room_id(), s.modal.is_none()), (Some("!lab:example.org"), true));
+    }
+
+    #[test]
+    fn a_later_launch_with_an_opaque_matrix_link_should_open_its_room() {
+        let (mut s, _) = state();
+        signed_in(&mut s, ADA, &["!lab:example.org"]);
+        s.launched_again(&["matrix:roomid/lab:example.org".into()]);
+        assert_eq!(s.active_room_id(), Some("!lab:example.org"));
+    }
+
+    #[test]
+    fn a_later_launch_should_leave_matrix_to_links_to_rune() {
+        let (mut s, _) = state();
+        signed_in(&mut s, ADA, &["!lab:example.org", "!other:example.org"]);
+        s.open_permalink("https://matrix.to/#/!other:example.org");
+        s.launched_again(&["https://matrix.to/#/!lab:example.org".into()]);
+        assert_eq!(s.active_room_id(), Some("!other:example.org"));
     }
 
     #[test]
