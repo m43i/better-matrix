@@ -1052,8 +1052,9 @@ the store with one notification to the views (`Engine.subscribeBatches`). See
 [ADR 0010](adr/0010-mobile.md).
 
 **Launch handoff**
-: The folder where a second desktop launch leaves its permalinks for the running app, which reads
-them when Rune reopens it (`platform::launch`). See [ADR 0001](adr/0001-stack-and-tooling.md).
+: A second desktop launch handing its arguments to the running app: Rune forwards them
+(`App::on_open_url`, `App::on_open_args`), and the app opens the permalinks among them
+(`platform::launch::links`, `State::launched_again`). See [ADR 0001](adr/0001-stack-and-tooling.md).
 
 **Link inbox**
 : On phones, where permalinks the system opened the app with wait until an account can open them

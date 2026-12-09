@@ -623,10 +623,12 @@ mod tests {
                 thumbnails.done.recv_timeout(std::time::Duration::from_secs(10)).expect("the worker read it");
             thumbnails.land(&media, finished);
         }
+        // Still waiting for Rune's answer, the sync that hears the refusal says so; a quick
+        // refusal was heard by the first sync already.
         if let Look::Rasterizing(image) = &thumbnails.shown[0].look {
             let _ = image.wait();
+            assert!(thumbnails.sync(&media, [&broken].into_iter()), "Rune refusing it is a change to draw");
         }
-        assert!(thumbnails.sync(&media, [&broken].into_iter()), "Rune refusing it is a change to draw");
         assert!(thumbnails.get(&broken).is_none());
     }
 

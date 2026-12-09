@@ -969,8 +969,11 @@ enum Purpose {
     /// Inviting someone.
     Invite,
     /// Opening a direct chat, from search or a member list; it opens if the account is still
-    /// the one shown.
-    DirectChat(AccountId),
+    /// the one shown in the window that asked (`window`, `None` for the main one).
+    DirectChat {
+        account: AccountId,
+        window: Option<String>,
+    },
     /// Kicking, banning or changing a member's role, or answering a join request.
     Moderate,
     /// Changing an account's safety choices; failing, the account shows the saved ones again.
@@ -986,10 +989,11 @@ enum Purpose {
     },
     /// Voting in or ending a poll.
     Poll,
-    /// A direct chat being opened (or started) to call its person.
+    /// A direct chat being opened (or started) to call its person, from `window`.
     DirectCall {
         account: AccountId,
         video: bool,
+        window: Option<String>,
     },
     /// Saving an account's sidebar arrangement. One save per account runs at a time, so the
     /// server never ends on an older arrangement.
@@ -1585,6 +1589,12 @@ impl State {
 
     /// Folds one engine event into the state.
     pub fn apply(&mut self, event: Event, tx: &mut Tx) {
+        self.apply_event(event, tx);
+        // What the engine changed in the dialog doesn't move it to the window whose turn this is.
+        self.modal_seen();
+    }
+
+    fn apply_event(&mut self, event: Event, tx: &mut Tx) {
         let location = navigation::Location::of(self);
         match event {
             Event::Finished { request, result } => self.finish(request, result),
@@ -1980,13 +1990,12 @@ impl State {
                 self.request_avatars();
             }
             Event::DirectChat { request, room_id } => match self.pending.get(&request).cloned() {
-                Some(Purpose::DirectChat(account)) if self.nav.account.as_ref() == Some(&account) => {
-                    self.open_room(&account, &room_id);
+                Some(Purpose::DirectChat { account, window }) => {
+                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, None));
                 }
                 // The chat is there: open it and call.
-                Some(Purpose::DirectCall { account, video }) if self.nav.account.as_ref() == Some(&account) => {
-                    self.open_room(&account, &room_id);
-                    self.start_call(video);
+                Some(Purpose::DirectCall { account, video, window }) => {
+                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, Some(video)));
                 }
                 _ => {}
             },
@@ -2742,7 +2751,7 @@ impl State {
             }
             Purpose::Poll => self.notice = Some(Notice::problem(tf!("notice.poll", error = error))),
             Purpose::Permalink => self.link_failed(request, error),
-            Purpose::DirectChat(_) | Purpose::DirectCall { .. } => {
+            Purpose::DirectChat { .. } | Purpose::DirectCall { .. } => {
                 self.notice = Some(Notice::problem(tf!("notice.direct_chat", error = error)));
             }
         }
@@ -2911,7 +2920,9 @@ impl State {
     /// The user closes the window. Closing quits when the app doesn't stay in the tray: during
     /// a call, only once the user agreed.
     pub fn close_requested(&mut self) -> rune::CloseResponse {
-        if self.settings.close_to_tray || self.call.is_none() || self.shell.confirm_quit() {
+        // Closed to a tray that shows, the app (and its call) goes on.
+        let stays = self.settings.close_to_tray && self.shell.tray_ready();
+        if stays || self.call.is_none() || self.shell.confirm_quit() {
             rune::CloseResponse::Close
         } else {
             rune::CloseResponse::Defer
@@ -3036,7 +3047,8 @@ impl State {
         self.upload_thumbnails = thumbnails;
         changed |= self.preview.as_mut().is_some_and(|preview| preview.content.poll());
         // However the preview moved (a key, an arrow, a thumbnail, opening), its thumbnail shows.
-        if std::mem::take(&mut self.reveal_thumbnail)
+        if self.preview_here().is_some()
+            && std::mem::take(&mut self.reveal_thumbnail)
             && let Some(preview) = self.preview.as_ref().filter(|preview| preview.batch.len() > 1)
         {
             tx.scroll_into_view_in("preview-strip", format!("preview-thumb-{}", preview.index));
@@ -3995,9 +4007,10 @@ impl State {
     /// Sends the user-directory searches (the top bar's, the invite dialog's, the new chat's)
     /// whose text has rested by `now`.
     pub fn search_people(&mut self, now: std::time::Instant) {
-        // The invite dialog searches as the account it invites into, in whichever window it shows.
-        if let Some(Modal::Invite { account, .. }) = &self.modal
-            && let Some(term) = self.invite_search.due(now)
+        // The invite dialog searches as the account it invites into, in whichever window it
+        // shows; its search left behind by a closed dialog is let go.
+        if let Some(term) = self.invite_search.due(now)
+            && let Some(Modal::Invite { account, .. }) = &self.modal
         {
             let request = self.dispatch(Command::SearchPeople { account: account.clone(), term }, Purpose::People);
             self.invite_search.request = Some(request);
@@ -4058,7 +4071,7 @@ impl State {
         self.popover = None;
         self.reset_search();
         self.chat_search = PeopleSearch::default();
-        let purpose = Purpose::DirectChat(account.clone());
+        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key() };
         self.dispatch(command(account), purpose);
     }
 
@@ -4971,6 +4984,19 @@ impl State {
         }
     }
 
+    /// The direct chat asked for in this window is ready: it opens, and calls (`Some(video)`),
+    /// while the window still shows the account that asked.
+    fn direct_chat_ready(&mut self, account: &AccountId, room_id: &str, call: Option<bool>) {
+        if self.nav.account.as_ref() != Some(account) {
+            return;
+        }
+        self.open_room_and(account, room_id, |s| {
+            if let Some(video) = call {
+                s.start_call(video);
+            }
+        });
+    }
+
     /// Calls someone in the direct chat with them, starting that chat if there is none.
     pub fn call_person(&mut self, user_id: &str, video: bool) {
         let Some(account) = self.nav.account.clone() else { return };
@@ -4981,12 +5007,9 @@ impl State {
             .and_then(|data| data.direct_chat_with(user_id))
             .map(|room| room.room_id.clone());
         match existing {
-            Some(room_id) => {
-                self.open_room(&account, &room_id);
-                self.start_call(video);
-            }
+            Some(room_id) => self.open_room_and(&account, &room_id, |s| s.start_call(video)),
             None => {
-                let purpose = Purpose::DirectCall { account: account.clone(), video };
+                let purpose = Purpose::DirectCall { account: account.clone(), video, window: self.window_key() };
                 self.dispatch(Command::OpenDirectChat { account, user_id: user_id.to_owned() }, purpose);
             }
         }
@@ -6272,6 +6295,11 @@ impl State {
     pub fn files_picked(&mut self, picked_for: PickFor, paths: &[PathBuf]) {
         match picked_for {
             PickFor::Attachments { target, account, key } => {
+                let room_id = key.room_id.clone();
+                let routed = PickFor::Attachments { target, account: account.clone(), key: key.clone() };
+                if self.in_window_showing(&account, &room_id, |s| s.files_picked(routed, paths)) {
+                    return;
+                }
                 if self.nav.account.as_ref() == Some(&account)
                     && self.composer_key(target).as_ref() == Some(&key)
                     && self.composer(target).editing.is_none()

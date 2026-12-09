@@ -5086,7 +5086,16 @@ fn closing_the_window_to_the_tray_during_a_call_should_not_ask() {
     let (mut s, _commands) = state();
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
     apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
+    s.shell.stub_tray();
     assert_eq!((s.close_requested(), s.shell.quit_asked()), (rune::CloseResponse::Close, 0));
+}
+
+#[test]
+fn closing_the_window_during_a_call_should_ask_when_no_tray_shows_to_close_to() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
+    assert_eq!((s.close_requested(), s.shell.quit_asked()), (rune::CloseResponse::Defer, 1));
 }
 
 #[test]

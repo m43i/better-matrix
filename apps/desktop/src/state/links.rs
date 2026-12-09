@@ -163,7 +163,8 @@ impl State {
         let (account, user_id) = (account.clone(), person.id.clone());
         self.modal = None;
         self.select_account(&account);
-        self.dispatch(Command::OpenDirectChat { account: account.clone(), user_id }, Purpose::DirectChat(account));
+        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key() };
+        self.dispatch(Command::OpenDirectChat { account, user_id }, purpose);
     }
 
     /// Asks for what the dialog shows: the room's preview, or the person's profile (through the

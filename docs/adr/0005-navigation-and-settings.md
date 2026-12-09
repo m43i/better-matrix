@@ -189,8 +189,10 @@ Date: 2026-11-22
     go by the window in front showing the room (`focused_on`, `looking_at`), and an answer for
     another window's composer (a draft read, a refused schedule) runs with that window's state
     in (`within`). The dialog and the preview stay shared, since their answers arrive the same
-    way; each shows (and takes Escape) only in the window whose turn opened it, and one opened
-    over another window's (a dialog of another kind, a new preview) shows where it opened. The
+    way; each shows (and takes Escape) only in the window whose turn opened it. A dialog the
+    user opens or changes in a turn (compared with how the turn found it, engine events'
+    changes included) shows in that turn's window, even in place of another window's; so does
+    a new preview. The
     top bar's and the new chat's people searches run in the main window only; the invite
     dialog searches as the account it invites into. The GIF picker's search and previews run
     while any window shows it, the call's layout follows the room showing it, and a share
@@ -198,8 +200,11 @@ Date: 2026-11-22
     closed).
   - **One window per room:** opening a room a room window shows (the sidebar, a notification, a
     link) brings that window forward instead (`Tx::focus_window`); what goes on in that room
-    (a found message and its thread, a draft, a reply from a notification) runs there
-    (`in_window_showing`). A link to another room followed in a room window opens that room
+    (a found message and its thread, a located message, a draft, a reply from a notification,
+    files picked for its composer, a call to someone whose chat it is) runs there
+    (`in_window_showing`, `open_room_and`). A direct chat asked for answers in the window that
+    asked. A hashtag pressed in a room window searches in the main window, as the room's
+    account. A link to another room followed in a room window opens that room
     there, as it would in the main window. An account coming back to a room another window
     shows now leaves it there and shows its overview, so two composers never write one draft.
   - **Closing:** a room window whose room is gone (left, its account signed out) closes itself;

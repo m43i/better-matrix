@@ -2,7 +2,7 @@ use matrix_core::{AccountSummary, DetachedCommands, EngineHandle, Event, Request
 
 use super::*;
 use crate::platform::Shell;
-use crate::state::{Command, Modal, Settings};
+use crate::state::{Command, Modal, Purpose, Settings};
 
 const ACCOUNT: &str = "@a:example.org";
 const WINDOW: &str = "room-window-0";
@@ -363,4 +363,108 @@ fn what_a_room_window_asked_for_should_show_there_or_in_the_main_window_once_it_
     assert!(in_window(&mut s, |s| s.shows_for(Some(WINDOW)) && !s.shows_for(None)));
     in_window(&mut s, State::room_window_closed);
     assert!(s.shows_for(Some(WINDOW)));
+}
+
+#[test]
+fn calling_someone_whose_chat_a_room_window_shows_should_call_there() {
+    let (mut s, mut commands) = state();
+    let dm = RoomSummary { kind: RoomKind::Direct, dm_users: vec!["@bob:x".into()], ..room("!dm:x") };
+    let list = RoomList { rooms: vec![room("!one:x"), dm], spaces: Vec::new(), invitations: Vec::new() };
+    apply(&mut s, Event::RoomsUpdated { account: AccountId::new(ACCOUNT), list });
+    s.open_room_window("!dm:x");
+    s.select_room("!one:x");
+    drain(&mut commands);
+    s.call_person("@bob:x", false);
+    let called: Vec<String> = drain(&mut commands)
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::StartCall { room_id, .. } => Some(room_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(called, ["!dm:x"]);
+    assert_eq!(s.active_room_id(), Some("!one:x"));
+}
+
+#[test]
+fn a_direct_chat_asked_for_in_a_room_window_should_open_there() {
+    let (mut s, mut commands) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| s.call_person("@bob:x", false));
+    let request = drain(&mut commands).into_iter().find_map(|command| match command {
+        Command::OpenDirectChat { .. } => Some(()),
+        _ => None,
+    });
+    assert!(request.is_some());
+    let asked = *s.pending.iter().find(|(_, purpose)| matches!(purpose, Purpose::DirectCall { .. })).expect("asked").0;
+    rooms(&mut s, &["!one:x", "!two:x", "!dm:x"]);
+    apply(&mut s, Event::DirectChat { request: asked, room_id: "!dm:x".into() });
+    assert_eq!(s.active_room_id(), None);
+    assert_eq!(in_window(&mut s, |s| s.active_room_id().map(str::to_owned)), Some("!dm:x".into()));
+}
+
+#[test]
+fn a_dialog_of_the_same_kind_opened_in_another_window_should_show_where_it_opened() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.select_room("!two:x");
+    in_window(&mut s, |s| s.ask_to_leave("!one:x"));
+    s.enter_window(Some(MAIN_WINDOW));
+    s.ask_to_leave("!two:x");
+    s.leave_window(Some(MAIN_WINDOW));
+    assert!(s.modal_here().is_some());
+    assert!(in_window(&mut s, |s| s.modal_here().is_none()));
+}
+
+#[test]
+fn a_dialog_the_engine_changes_should_stay_in_its_window() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, State::open_invite);
+    s.enter_window(Some(MAIN_WINDOW));
+    if let Some(Modal::Invite { invited, .. }) = &mut s.modal {
+        invited.push("@changed-by-an-answer:x".into());
+    }
+    s.modal_seen();
+    s.leave_window(Some(MAIN_WINDOW));
+    assert!(s.modal_here().is_none());
+    assert!(in_window(&mut s, |s| s.modal_here().is_some()));
+}
+
+#[test]
+fn a_message_located_for_a_room_window_should_open_there() {
+    let (mut s, mut commands) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| s.jump_to_message(&AccountId::new(ACCOUNT), "!one:x", "$far"));
+    let asked = drain(&mut commands).into_iter().any(|command| matches!(command, Command::LocateMessage { .. }));
+    let request = s.locating.as_ref().map(|(request, _, _)| *request).expect("a lookup");
+    let key = TimelineKey::thread("!one:x", "$root");
+    let account = AccountId::new(ACCOUNT);
+    apply(&mut s, Event::MessageLocated { request, account, key, event_id: "$far".into() });
+    let there = in_window(&mut s, |s| s.active_thread().map(str::to_owned));
+    assert_eq!((asked, there), (true, Some("$root".into())));
+}
+
+#[test]
+fn a_hashtag_pressed_in_a_room_window_should_search_in_the_main_window() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| s.search_hashtag("release"));
+    assert_eq!(s.popover, Some(crate::state::Popover::Search));
+    assert_eq!(s.windows.focus.as_deref(), Some(MAIN_WINDOW));
+    assert!(in_window(&mut s, |s| s.popover.is_none()));
+}
+
+#[test]
+fn an_invite_search_left_by_its_closed_dialog_should_not_keep_waking_the_app() {
+    let (mut s, _) = state();
+    s.select_room("!one:x");
+    s.open_invite();
+    s.invite_search.field.insert("ada");
+    let now = std::time::Instant::now();
+    s.search_people(now);
+    s.close_modal();
+    let later = now + std::time::Duration::from_secs(5);
+    s.search_people(later);
+    assert_eq!(s.invite_search.wait(later), None);
 }

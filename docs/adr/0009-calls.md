@@ -39,8 +39,9 @@ Date: 2026-11-16
   During a call the desktop asks before quitting, in the system's own alert (Rune's
   `MessageDialog`, `platform::quit`), since the window may be closed to the tray: the tray's
   Quit, macOS's ⌘Q and Dock Quit (`App::on_quit_request`), and closing the window when the app
-  doesn't stay in the tray (`App::on_close_request`). Closing to the tray asks nothing: the call
-  goes on. macOS asks on the main thread, as `NSAlert` must; elsewhere the dialog (zenity or
+  doesn't stay in the tray (`App::on_close_request`). Closing to a tray that shows asks nothing:
+  the call goes on. With no tray to close to (none shows, and showing one fails), closing quits,
+  so it asks. macOS asks on the main thread, as `NSAlert` must; elsewhere the dialog (zenity or
   kdialog on Linux) waits on a worker, which quits once the user agrees. With no dialog to show,
   the app quits as asked. The hang-up stays after the loop (`EngineStopped::wait`) rather than in
   Rune's `App::on_quit_cleanup`: the state, and with it the engine's handle, must be gone

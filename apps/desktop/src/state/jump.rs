@@ -23,6 +23,10 @@ impl State {
     /// Goes to the message `event_id` in `room_id` of `account`: in the timeline on screen when
     /// it holds it, else wherever the engine finds it.
     pub fn jump_to_message(&mut self, account: &AccountId, room_id: &str, event_id: &str) {
+        // The window showing the room jumps there.
+        if self.in_window_showing(account, room_id, |s| s.jump_to_message(account, room_id, event_id)) {
+            return;
+        }
         let shown = self.open_timelines.iter().find(|(open, key)| open == account && key.room_id == room_id).cloned();
         let held = shown.as_ref().is_some_and(|(account, key)| {
             self.accounts
@@ -56,6 +60,10 @@ impl State {
             return;
         }
         self.locating = None;
+        // Asked from a room window, it lands there: engine answers come in the main window's turns.
+        if self.in_window_showing(account, &key.room_id, |s| s.open_message(key, event_id)) {
+            return;
+        }
         if self.nav.account.as_ref() != Some(account) || self.active_room_id() != Some(key.room_id.as_str()) {
             return;
         }

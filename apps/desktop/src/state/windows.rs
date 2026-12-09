@@ -11,7 +11,6 @@
 //! draft for the room's next visit.
 
 use std::collections::{HashMap, HashSet};
-use std::mem::Discriminant;
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,9 +148,10 @@ pub struct Windows {
     focus: Option<String>,
     /// Room windows whose first turn hasn't run: it follows their timelines.
     fresh: HashSet<String>,
-    /// The dialog's kind as the turn running found it: one of another kind when it ends was
-    /// opened in that turn, over the one another window showed.
-    modal_kind: Option<Discriminant<super::Modal>>,
+    /// The dialog as the turn running found it, engine events' changes included, while room
+    /// windows are open: one that differs when the turn ends was opened or changed in that turn,
+    /// so it shows in that turn's window.
+    modal_seen: Option<Option<super::Modal>>,
     /// The windows the dialog and the preview show in: the one whose turn opened them.
     /// `None` until that turn ends, which counts as the window whose turn it is.
     modal_window: Option<Option<String>>,
@@ -179,6 +179,17 @@ impl State {
     /// Whether the window whose turn it is is a room window.
     pub fn in_room_window(&self) -> bool {
         self.windows.in_room_window()
+    }
+
+    /// Takes the dialog as it is now as seen: a turn ending with it unchanged leaves it where it
+    /// shows. Watched only while a room window is open.
+    pub(super) fn modal_seen(&mut self) {
+        self.windows.modal_seen = (!self.windows.open.is_empty()).then(|| self.modal.clone());
+    }
+
+    /// Brings the main window forward.
+    pub(super) fn focus_main_window(&mut self) {
+        self.windows.focus = Some(MAIN_WINDOW.to_owned());
     }
 
     /// The preview just opened shows in the window whose turn it is.
@@ -225,7 +236,7 @@ impl State {
     /// its first turn its timelines are followed and its drafts come back; once its room is gone
     /// (left, its account signed out) it shows none, and its poll closes it.
     pub fn enter_window(&mut self, key: Option<&str>) {
-        self.windows.modal_kind = self.modal.as_ref().map(std::mem::discriminant);
+        self.modal_seen();
         let Some(key) = key.filter(|key| is_room_window(key)) else { return };
         if self.windows.current.is_some() {
             self.swap_out();
@@ -248,8 +259,8 @@ impl State {
     /// Rune's turn scope, on leaving a window's turn: the dialog and preview opened in it are
     /// its, and a room window's own state moves out again for the main window's.
     pub fn leave_window(&mut self, key: Option<&str>) {
-        // A dialog of another kind opened here, in place of one shown elsewhere.
-        if self.modal.as_ref().map(std::mem::discriminant) != self.windows.modal_kind {
+        // A dialog opened or changed here shows here, even in place of another window's.
+        if self.windows.modal_seen.as_ref().is_none_or(|seen| *seen != self.modal) {
             self.windows.modal_window = None;
         }
         let current = self.windows.current.clone();
@@ -365,6 +376,20 @@ impl State {
         true
     }
 
+    /// Opens `room_id` of `account` and runs `then` where it shows: in the window showing it
+    /// already (brought forward), or here once it opened.
+    pub(super) fn open_room_and(&mut self, account: &AccountId, room_id: &str, then: impl FnOnce(&mut State)) {
+        if let Some(window) = self.window_showing(account, room_id) {
+            self.focus_room_window(account, room_id);
+            self.within(window.as_deref(), then);
+            return;
+        }
+        self.open_room(account, room_id);
+        if self.nav.account.as_ref() == Some(account) && self.active_room_id() == Some(room_id) {
+            then(self);
+        }
+    }
+
     /// Runs `run` in the window other than this one showing `room_id` of `account`, and brings
     /// it forward: what goes to a room (a message, a thread, a reply) goes to the window showing
     /// it. False when no other window shows it.
@@ -400,6 +425,7 @@ impl State {
         if self.modal.is_some() && self.windows.modal_window == mine {
             self.close_modal();
             self.windows.modal_window = Some(None);
+            self.modal_seen();
         }
         self.nav = Nav::default();
         self.sync_timeline();

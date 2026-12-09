@@ -77,6 +77,9 @@ pub struct Shell {
     widget_windows: widget_window::Windows,
     /// How often quitting asked first, headless.
     quit_asked: Mutex<u32>,
+    /// Headless, whether a tray stands in as shown.
+    #[cfg(test)]
+    tray_stub: bool,
     /// The computer kept awake during a call.
     awake: awake::Awake,
     /// Whether the app opens at login, headless: the system's stand-in.
@@ -150,6 +153,8 @@ impl Shell {
             updates: updates::start(app.clone(), scratch.with_file_name("updates")),
             widget_windows: widget_window::Windows::native(app.clone()),
             quit_asked: Mutex::default(),
+            #[cfg(test)]
+            tray_stub: false,
             awake: awake::Awake::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
@@ -198,6 +203,8 @@ impl Shell {
             scratch: std::env::temp_dir(),
             widget_windows: widget_window::Windows::headless(),
             quit_asked: Mutex::default(),
+            #[cfg(test)]
+            tray_stub: false,
             awake: awake::Awake::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
@@ -232,6 +239,8 @@ impl Shell {
                 scratch: std::env::temp_dir(),
                 widget_windows: widget_window::Windows::headless(),
                 quit_asked: Mutex::default(),
+                #[cfg(test)]
+                tray_stub: false,
                 awake: awake::Awake::default(),
                 login_item: Mutex::default(),
                 path_requests: Mutex::default(),
@@ -432,6 +441,23 @@ impl Shell {
         if !close_to_tray || self.tray.is_none() {
             tx.quit();
         }
+    }
+
+    /// Whether closing the window leaves the app reachable through the tray: it shows, or
+    /// showing it now works.
+    pub fn tray_ready(&mut self) -> bool {
+        #[cfg(test)]
+        if self.app.is_none() {
+            return self.tray_stub;
+        }
+        self.show_tray();
+        !self.tray_lost()
+    }
+
+    /// Headless, a tray shows from now on.
+    #[cfg(test)]
+    pub fn stub_tray(&mut self) {
+        self.tray_stub = true;
     }
 
     /// No tray icon, or one the system no longer shows.

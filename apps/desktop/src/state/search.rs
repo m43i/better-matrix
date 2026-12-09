@@ -479,6 +479,16 @@ impl super::State {
         if !matrix_core::hashtags::is_tag(tag) {
             return;
         }
+        // A room window has no top bar: the main window searches, as the room's account.
+        if self.in_room_window() {
+            let Some(account) = self.nav.account.clone() else { return };
+            self.within(None, |s| {
+                s.select_account(&account);
+                s.search_hashtag(tag);
+            });
+            self.focus_main_window();
+            return;
+        }
         self.reset_search();
         self.open_search();
         if self.popover == Some(super::Popover::Search) {
