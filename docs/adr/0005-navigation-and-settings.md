@@ -120,7 +120,10 @@ Date: 2026-11-22
 - **Desktop pane widths:** the sidebar's right edge and the side panel's or thread's left
   edge are six-point drag handles with the column-resize cursor. Arrow keys adjust a focused
   handle by ten points (Right/Up widens, Left/Down narrows); Home and End choose its limits.
-  Escape or losing window focus cancels a drag and restores the previous width.
+  Escape or losing window focus cancels a drag and restores the previous width. A drag runs
+  through Rune's clamped splitter machine (`rune_kit::headless::split_drag`); rune-kit's
+  `SplitPane` itself doesn't fit, as it splits by ratio (widths would change with the window)
+  and has no maximum.
   - `PaneWidths` keeps preferred widths for the window's session, across rooms and accounts:
     sidebar 260, side panel 320, thread 420 points. The rail stays fixed at 68.
   - The sidebar stays between 220 and 420 points; right-hand panels between 300 and 640.
