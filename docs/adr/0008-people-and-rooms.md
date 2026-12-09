@@ -62,7 +62,11 @@ Date: 2026-11-22
     made while one save is still pending (offline, say) can end on an earlier one, which shows
     and can be chosen again.
   - Synapse turns Away (`unavailable`) back into online when the user sends a message, types or
-    reads; the next sync or change sets it again. Hidden is not affected. Servers with presence
+    reads. A status chosen here is the user's word, so it holds: when the user's own presence,
+    read again after a sync reports a change, says online while the status is Away and this
+    session announced it, the session announces Away again at once and reports Away. Only the
+    chosen status does this; a server's own idle `unavailable` (no status chosen, or Online)
+    still turns online with activity. Hidden is not affected. Servers with presence
     switched off accept the status but show nobody's.
 - **Status message:** what the user says they are up to ("🌴 On vacation"), Matrix presence's
   `status_msg`. An emoji is the message's first character. Both apps can set an optional expiry.

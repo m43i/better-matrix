@@ -11,6 +11,9 @@ use rune::{TextEdit, Tx};
 
 /// Seconds reserved for the "New" divider's fade before its row closes.
 pub const READ_MARKER_FADE: f32 = 2.5;
+/// Seconds the "New" divider stays once reached, before it fades: in a chat kept open, it still
+/// shows where the new messages began while they are read.
+pub const READ_MARKER_STAY: f64 = 30.0;
 
 /// Whether an attachment is visual media the user's media choice may hold back: a picture
 /// (stickers included) or a video, poster or not. Audio and other files never wait.
@@ -194,19 +197,19 @@ enum ReadBoundary {
     Loaded(String),
 }
 
-/// The divider keeps its row until its opacity has finished fading, and after, its space, until
-/// that space is out of view: closing it on screen would move the messages around it.
+/// A reached divider: just reached (`Pending`), staying [`READ_MARKER_STAY`] seconds (`Shown`),
+/// then fading (`Running`); its row closes when the fade ends.
 #[derive(Debug)]
 enum ReadMarkerFade {
     Pending(ReadMarker),
+    Shown { marker: ReadMarker, until: f64 },
     Running { marker: ReadMarker, until: f64 },
-    Faded(ReadMarker),
 }
 
 impl ReadMarkerFade {
     fn marker(&self) -> &ReadMarker {
         match self {
-            Self::Pending(marker) | Self::Running { marker, .. } | Self::Faded(marker) => marker,
+            Self::Pending(marker) | Self::Shown { marker, .. } | Self::Running { marker, .. } => marker,
         }
     }
 }
@@ -302,53 +305,50 @@ impl RoomTimeline {
         Some((&marker.id, index))
     }
 
+    /// Whether the view already reached this divider: it stays a while, fades, then goes.
+    pub fn read_marker_leaving(&self, id: &str) -> bool {
+        self.read_marker_fade.as_ref().is_some_and(|fade| fade.marker().id == id)
+    }
+
     pub fn read_marker_opacity(&self, id: &str) -> f32 {
-        if matches!(&self.read_marker_fade, Some(ReadMarkerFade::Running { marker, .. } | ReadMarkerFade::Faded(marker)) if marker.id == id)
-        {
+        if matches!(&self.read_marker_fade, Some(ReadMarkerFade::Running { marker, .. }) if marker.id == id) {
             0.0
         } else {
             1.0
         }
     }
 
-    /// Starts or ends the "New" divider's fade. `hold` keeps a fade from starting in a frame
+    /// Moves the reached "New" divider on: its stay starts, its fade starts once the stay is
+    /// over, and its row closes once the fade ends. `hold` keeps a fade from starting in a frame
     /// whose change lands at once, which would land the fade too: it starts the next frame.
     fn poll_read_marker(&mut self, tx: &mut Tx, reduced_motion: bool, hold: bool) -> bool {
         let Some(fade) = self.read_marker_fade.take() else { return false };
-        let mut started = false;
-        let (marker, until) = match fade {
-            ReadMarkerFade::Pending(marker) if hold => {
-                self.read_marker_fade = Some(ReadMarkerFade::Pending(marker));
-                tx.wake_at(tx.clock());
-                return false;
-            }
+        let now = tx.clock();
+        let (fade, changed) = match fade {
             ReadMarkerFade::Pending(marker) => {
-                // Viewport reports are not input. Explicitly animate this acknowledgement,
-                // including when the marker was visible on the room's first frame.
-                tx.animated();
-                self.revision = next_revision();
-                started = true;
+                (Some(ReadMarkerFade::Shown { marker, until: now + READ_MARKER_STAY }), false)
+            }
+            ReadMarkerFade::Shown { marker, until } if now < until || hold => {
+                (Some(ReadMarkerFade::Shown { marker, until: until.max(now) }), false)
+            }
+            ReadMarkerFade::Shown { marker, .. } => {
                 let duration = if reduced_motion { 0.15 } else { f64::from(READ_MARKER_FADE) };
-                (marker, tx.clock() + duration)
+                (Some(ReadMarkerFade::Running { marker, until: now + duration }), true)
             }
-            ReadMarkerFade::Running { marker, until } => (marker, until),
-            faded @ ReadMarkerFade::Faded(_) => {
-                self.read_marker_fade = Some(faded);
-                return false;
-            }
+            running @ ReadMarkerFade::Running { until, .. } if now < until => (Some(running), false),
+            ReadMarkerFade::Running { .. } => (None, true),
         };
-        if tx.clock() >= until {
-            // Scrolled away while it faded: nothing on screen moves as its space closes.
-            if self.visible_read_marker.as_deref() != Some(marker.id.as_str()) {
-                self.revision = next_revision();
-                return true;
-            }
-            self.read_marker_fade = Some(ReadMarkerFade::Faded(marker));
-            return started;
+        if changed {
+            // Viewport reports are not input: the fade, and the messages closing up after it,
+            // ask for motion themselves.
+            tx.animated();
+            self.revision = next_revision();
         }
-        self.read_marker_fade = Some(ReadMarkerFade::Running { marker, until });
-        tx.wake_at(until);
-        started
+        if let Some(ReadMarkerFade::Shown { until, .. } | ReadMarkerFade::Running { until, .. }) = &fade {
+            tx.wake_at(*until);
+        }
+        self.read_marker_fade = fade;
+        changed
     }
 
     pub fn set_read_boundary(&mut self, event_id: Option<String>, loaded: bool) {
@@ -1941,19 +1941,6 @@ impl Accounts {
         if let Some(timeline) = self.get_mut(id).and_then(|account| account.timelines.get_mut(key)) {
             timeline.visible_read_marker = marker;
         }
-    }
-
-    /// Closes the space a faded "New" divider kept, once it isn't `visible` (the divider row in
-    /// the viewport, if any): out of view, the messages around it don't move on screen.
-    pub fn close_faded_read_marker(&mut self, id: &AccountId, key: &TimelineKey, visible: Option<&str>) -> bool {
-        let Some(timeline) = self.get_mut(id).and_then(|account| account.timelines.get_mut(key)) else { return false };
-        if !matches!(&timeline.read_marker_fade, Some(ReadMarkerFade::Faded(marker)) if visible != Some(marker.id.as_str()))
-        {
-            return false;
-        }
-        timeline.read_marker_fade = None;
-        timeline.revision = next_revision();
-        true
     }
 
     pub fn dismiss_read_marker(&mut self, id: &AccountId, key: &TimelineKey, marker: &str) -> bool {

@@ -78,6 +78,8 @@ use rune::{TextEdit, Tx};
 
 pub use account_actions::{KeyFile, KeyFileStep, KeyTransfer, PasswordForm, RecoveryKeyFor};
 pub use accounts::READ_MARKER_FADE;
+#[cfg(test)]
+pub use accounts::READ_MARKER_STAY;
 pub use accounts::{
     AccountData, Accounts, Entry, EntryView, Landing, PlacedCode, RichText, RoomTimeline, Scope, TimelineItem,
     continues_group, now_ms, place_code, rich_body, visual, wants_attention,
@@ -3129,8 +3131,7 @@ impl State {
 
     pub fn read_marker_visible(&mut self, account: &AccountId, key: &TimelineKey, marker: Option<String>) -> bool {
         self.accounts.set_visible_read_marker(account, key, marker.clone());
-        let closed = self.accounts.close_faded_read_marker(account, key, marker.as_deref());
-        marker.is_some_and(|id| self.read_marker_reached(account, key, &id)) || closed
+        marker.is_some_and(|id| self.read_marker_reached(account, key, &id))
     }
 
     fn mark_timeline_read(&mut self, account: AccountId, key: TimelineKey) {

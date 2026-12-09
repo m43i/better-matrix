@@ -257,10 +257,17 @@ fn switching_scopes_should_show_the_new_overview_at_once() {
     assert_eq!(rt.presented("overview-hero").unwrap().1, 1.0);
 }
 
+/// Lets a reached "New" divider's stay run out: its fade starts the next frame.
+fn pass_the_stay(rt: &mut Runtime<State>) {
+    rt.frame(1.0 / 60.0);
+    rt.frame(crate::state::READ_MARKER_STAY);
+}
+
 #[test]
 fn a_fading_new_marker_should_stay_between_messages() {
     let mut rt = runtime(unread_timeline);
     rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
     let mut fading_frames = 0;
     for frame in 0..240 {
         rt.frame(1.0 / 60.0);
@@ -283,10 +290,11 @@ fn reduced_motion_should_fade_the_new_marker_out_quickly() {
     rt.set_system_reduced_motion(true);
     rt.frame(1.0 / 60.0);
     rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }
-    let (_, opacity) = rt.presented("new-marker").expect("the divider's space");
+    let opacity = rt.presented("new-marker").map_or(0.0, |(_, opacity)| opacity);
     assert!(opacity < 0.01, "reduced motion should not fade for 2.5 seconds: {opacity}");
 }
 
@@ -354,6 +362,7 @@ fn marker_changed(s: &mut State, tx: &mut rune::Tx, diffs: Vec<TimelineDiff>) {
 fn fading_timeline() -> Runtime<State> {
     let mut rt = runtime(unread_timeline);
     rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }
@@ -2798,6 +2807,7 @@ fn the_profile_of_someone_the_member_list_lacks_should_still_offer_the_member_me
 fn history_landing_while_the_new_marker_fades_should_keep_the_fade() {
     let mut rt = window_runtime(unread_timeline);
     rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
     for _ in 0..10 {
         rt.frame(1.0 / 60.0);
     }
@@ -2814,10 +2824,11 @@ fn history_landing_while_the_new_marker_fades_should_keep_the_fade() {
 #[test]
 fn history_landing_as_the_new_marker_starts_fading_should_keep_the_fade() {
     let mut rt = window_runtime(unread_timeline);
-    rt.update(|s, tx| {
-        s.focus_changed(true);
-        marker_changed(s, tx, vec![TimelineDiff::PushFront(short_message("older", 0))]);
-    });
+    rt.update(|s, _| s.focus_changed(true));
+    rt.frame(1.0 / 60.0);
+    // Just short of the stay's end; the history lands in the frame the fade is due.
+    rt.frame(crate::state::READ_MARKER_STAY - 1.0 / 120.0);
+    rt.update(|s, tx| marker_changed(s, tx, vec![TimelineDiff::PushFront(short_message("older", 0))]));
     rt.frame(1.0 / 60.0);
     let older = rt.presented("msg-older").expect("the older message").0[3];
     let mut seen = Vec::new();
@@ -4469,17 +4480,28 @@ fn a_gif_before_its_first_frame_should_keep_its_placeholders_ground() {
 }
 
 #[test]
-fn a_faded_new_marker_should_keep_its_space_while_on_screen() {
+fn a_reached_new_marker_should_keep_its_place_until_its_fade_ends() {
     let mut rt = runtime(unread_timeline);
     let after = rt.presented("msg-after").unwrap().0;
     rt.update(|s, _| s.focus_changed(true));
-    for frame in 0..240 {
+    pass_the_stay(&mut rt);
+    // The fade takes 2.5 s: 150 frames.
+    for frame in 0..140 {
         rt.frame(1.0 / 60.0);
         let now = rt.presented("msg-after").unwrap().0;
         assert!((now[1] - after[1]).abs() < 0.5, "frame {frame}: the message moved from {} to {}", after[1], now[1]);
     }
-    let (_, opacity) = rt.presented("new-marker").expect("the divider's space");
-    assert!(opacity < 0.01, "the divider faded: {opacity}");
+}
+
+#[test]
+fn a_faded_new_marker_should_close_its_space() {
+    let mut rt = runtime(unread_timeline);
+    rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
+    for _ in 0..240 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("new-marker").is_none(), "no blank space stays between the messages");
 }
 
 /// Many messages, the "New" divider, then a few: the divider shows at the bottom, and
@@ -4501,24 +4523,10 @@ fn long_unread_timeline(s: &mut State) {
 }
 
 #[test]
-fn a_faded_new_marker_should_leave_once_out_of_view() {
-    let mut rt = runtime(long_unread_timeline);
-    rt.update(|s, _| s.focus_changed(true));
-    for _ in 0..240 {
-        rt.frame(1.0 / 60.0);
-    }
-    assert!(rt.presented("new-marker").is_some(), "the faded divider keeps its space on screen");
-    rt.update(|_, tx| tx.scroll_to_instant("timeline", 0.0, 0.0));
-    for _ in 0..60 {
-        rt.frame(1.0 / 60.0);
-    }
-    assert!(rt.find("new-marker").is_none(), "the divider leaves once scrolled away");
-}
-
-#[test]
 fn a_new_marker_scrolled_away_while_fading_should_leave_when_its_fade_ends() {
     let mut rt = runtime(long_unread_timeline);
     rt.update(|s, _| s.focus_changed(true));
+    pass_the_stay(&mut rt);
     for _ in 0..30 {
         rt.frame(1.0 / 60.0);
     }

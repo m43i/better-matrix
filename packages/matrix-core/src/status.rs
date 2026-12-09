@@ -310,17 +310,27 @@ impl Account {
 
     /// `report`s the user's own presence as read when `before` status messages had been saved,
     /// unless one was saved since; under the status's lock, so no save reports in between.
+    /// Synapse turns Away back into online whenever the user sends, types or reads: a session
+    /// that announced Away announces it again, so the user's choice holds.
     async fn report_read_presence(
         &self,
         before: u64,
-        shown: crate::PersonPresence,
+        mut shown: crate::PersonPresence,
         report: impl Fn(crate::PersonPresence),
     ) {
-        let known = self.known().await;
-        if known.messages_saved == before {
-            report(shown);
+        let mut known = self.known().await;
+        if known.messages_saved != before {
+            return;
         }
-        drop(known);
+        let away =
+            known.announced == Some(Status::Away) && known.saved.is_some_and(|saved| saved.status == Status::Away);
+        if away && shown.presence == crate::Presence::Online {
+            self.settle(&mut known, true).await;
+            if known.announced == Some(Status::Away) {
+                shown.presence = crate::Presence::Away;
+            }
+        }
+        report(shown);
     }
 
     /// `report`s the status known now, if any: at start, in turn with saves and syncs.
@@ -847,6 +857,28 @@ mod tests {
         answer.send(()).unwrap();
         reading.await.unwrap();
         assert!(status.is_ok(), "a sync could read the status while presence was being read");
+    }
+
+    #[tokio::test]
+    async fn away_the_server_turned_online_should_be_announced_again() {
+        // The server answers every presence read with online, as Synapse does after a message.
+        let server = Homeserver::new(Value::Null, Some("Lunch"), || true);
+        let account = server.account().await;
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        let (heard, report) = shown();
+        account.report_own_presence(report).await;
+        assert_eq!(server.presence(), [json!("unavailable"), json!("unavailable")]);
+        assert_eq!(server.sent("/presence/")[1]["status_msg"], "Lunch");
+        assert_eq!(heard.lock().unwrap().pop().map(|me| me.presence), Some(crate::Presence::Away));
+    }
+
+    #[tokio::test]
+    async fn online_read_while_online_was_chosen_should_announce_nothing_again() {
+        let server = Homeserver::plain();
+        let account = server.account().await;
+        account.set_status(Status::Online, 10, |_| {}).await.unwrap();
+        account.report_own_presence(|_| {}).await;
+        assert_eq!(server.presence(), [json!("online")]);
     }
 
     #[tokio::test]
