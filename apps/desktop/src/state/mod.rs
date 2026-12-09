@@ -912,6 +912,8 @@ enum Purpose {
     Verification,
     /// Asking whether the user verified someone; a failure leaves it unknown.
     Identity,
+    /// Waking the engine's syncs after the computer slept; nothing to report.
+    Resync,
     /// Exporting or importing message keys; the key file dialog shows how it went.
     KeyFile,
     /// Linking a new device with a QR code; its dialog shows each step.
@@ -2610,7 +2612,7 @@ impl State {
             Purpose::OpenFile(_) => self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error))),
             Purpose::RecoveryKey | Purpose::Security => self.notice = Some(Notice::problem(error)),
             Purpose::Verification => self.verification_failed(request, error),
-            Purpose::Identity => {}
+            Purpose::Identity | Purpose::Resync => {}
             Purpose::KeyFile => self.key_file_failed(request, error),
             Purpose::LinkDevice => {
                 if let Some(Modal::LinkDevice { flow, .. }) = &mut self.modal {
@@ -2868,6 +2870,15 @@ impl State {
 
     pub fn settle_tray(&mut self) {
         self.shell.settle_tray();
+    }
+
+    /// The computer slept, woke or locked (`App::on_power`). Waking, the accounts sync again at
+    /// once: a wait begun before sleeping would otherwise still run its course. Nothing follows
+    /// a lock: the app has no away status to set.
+    pub fn power_changed(&mut self, event: rune::PowerEvent) {
+        if let rune::PowerEvent::DidWake { .. } = event {
+            self.dispatch(Command::Resync, Purpose::Resync);
+        }
     }
 
     /// The window gained or lost focus. Coming back marks what is on screen read: messages that

@@ -5055,6 +5055,20 @@ fn ring(account: &AccountId, room_id: &str) -> matrix_core::IncomingCall {
 }
 
 #[test]
+fn waking_from_sleep_should_have_the_engine_sync_again_at_once() {
+    let (mut s, mut commands) = state();
+    s.power_changed(rune::PowerEvent::DidWake { user: true });
+    assert!(all_commands(&mut commands).contains(&Command::Resync));
+}
+
+#[test]
+fn locking_the_screen_should_ask_nothing_of_the_engine() {
+    let (mut s, mut commands) = state();
+    s.power_changed(rune::PowerEvent::ScreenLocked);
+    assert!(all_commands(&mut commands).is_empty());
+}
+
+#[test]
 fn a_voice_call_should_keep_the_system_awake_while_the_display_may_sleep() {
     let (mut s, _commands) = state();
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);

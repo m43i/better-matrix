@@ -1128,6 +1128,7 @@ fn run_app() {
     let app = App::new(spec())
         .on_focus(|s, focused, _| s.focus_changed(focused))
         .on_visibility(|s, visible, _| s.visibility_changed(visible))
+        .on_power(|s, event, _| s.power_changed(event))
         .on_window({
             let taskbar = taskbar.clone();
             move |window| taskbar.attach(window)

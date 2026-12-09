@@ -94,6 +94,15 @@ Date: 2026-11-14
     from a room's summary arrive through the unread listener's notable updates.
   - Every room is read once when the sync starts. The unread listener lives as long as the
     sync loop, through failed syncs and the waits between them, so a retry re-reads nothing.
+  - A failed sync waits before the next (2 s, doubling to a minute, started over after a sync
+    that ran a minute). `Command::Resync` ends every account's wait at once, starting the
+    waits over: the desktop sends it when the computer wakes (`App::on_power`'s `DidWake`).
+    Tokio's timers run on the monotonic clock, which stops while the computer sleeps, so a
+    wait begun before sleeping would otherwise still run its whole length after waking, and the
+    first sync after a wake usually fails while the network comes back. It is a command of its
+    own, not a side effect of another, because only the app hears the system's power events
+    (and phones can send it on coming back online). A sync under way isn't cut short: the SDK's
+    sync applies its response as it reads it, so dropping it midway could keep half a response.
 - **Idle costs nothing on the desktop:** the engine's runtime has at most four workers
   (`WORKERS`), and nothing polls: both syncs long-poll, and a store shared with no other process
   takes no cross-process locks ([0010](0010-mobile.md)).
