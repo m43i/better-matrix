@@ -314,7 +314,11 @@ async fn read_at(room: &matrix_sdk::Room, read: &[matrix_sdk::ruma::OwnedEventId
     let mut newest = None;
     for event_id in read {
         let sent = match &cache {
-            Some((cache, _)) => cache.find_event(event_id).await.ok().flatten().and_then(|event| event.timestamp()),
+            // As the server stamped it: the SDK caps the time it keeps for an event known only
+            // from its thread root's summary at the root's.
+            Some((cache, _)) => cache.find_event(event_id).await.ok().flatten().and_then(|event| {
+                event.raw().get_field::<matrix_sdk::ruma::MilliSecondsSinceUnixEpoch>("origin_server_ts").ok().flatten()
+            }),
             None => None,
         };
         newest = newest.max(Some(sent.map_or(0, |at| u64::from(at.0))));

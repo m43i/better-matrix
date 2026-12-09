@@ -5519,7 +5519,7 @@ async fn wait_turn(
 /// Sends a timeline's read as `receipt` (public `m.read` or `m.read.private`, as the user chose),
 /// with the fully-read marker when `fully_read`. The receipt is the timeline's own: a room's
 /// covers its main timeline alone, so opening a room leaves its threads' replies unread until each
-/// thread is read; a thread's covers that thread. The event read, when it was a given one.
+/// thread is read; a thread's covers that thread. The event read, when a receipt went.
 async fn mark_timeline_read(
     timeline: &matrix_sdk_ui::timeline::Timeline,
     event_id: Option<&str>,
@@ -5530,8 +5530,9 @@ async fn mark_timeline_read(
         Some(id) => Some(matrix_sdk::ruma::EventId::parse(id)?),
         None if fully_read => timeline.latest_event_id().await,
         None => {
-            timeline.mark_as_read(receipt).await?;
-            return Ok(None);
+            let latest = timeline.latest_event_id().await;
+            let sent = timeline.mark_as_read(receipt).await?;
+            return Ok(latest.filter(|_| sent));
         }
     };
     let Some(event_id) = event_id else { return Ok(None) };
@@ -7206,6 +7207,35 @@ mod tests {
         let read = matrix_sdk::ruma::event_id!("$reply2");
         read_room_once_all_read(&room, &thread_read("$root", read), ReceiptType::Read).await.expect("read room");
         assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
+    }
+
+    #[tokio::test]
+    async fn a_thread_read_to_a_reply_known_only_from_its_roots_summary_should_be_read() {
+        // The latest reply comes only inside its root's summary; the receipt is on it.
+        let server = crate::test_server::Server::new(move |request| {
+            let mut response = crate::test_server::thread_response(request);
+            if request.contains("/sync?") {
+                let reply = serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$reply2","sender":"@b:example.org","origin_server_ts":200,"content":{"msgtype":"m.text","body":"Reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}});
+                let room = &mut response["rooms"]["join"]["!room:example.org"];
+                room["timeline"]["events"][0]["origin_server_ts"] = serde_json::json!(100);
+                room["timeline"]["events"][0]["unsigned"] = serde_json::json!({"m.relations":{"m.thread":{"latest_event":reply,"count":1,"current_user_participated":false}}});
+                room["ephemeral"] = serde_json::json!({"events":[{"type":"m.receipt","content":{"$reply2":{"m.read":{"@a:example.org":{"ts":200,"thread_id":"$root"}}}}}]});
+            }
+            response
+        });
+        let (_account, room) = synced_room(&server).await;
+        assert!(!crate::timeline::thread_unread(&room, &Default::default(), "$root", "@b:example.org", 200).await);
+    }
+
+    #[tokio::test]
+    async fn reading_a_room_to_its_newest_should_tell_the_event_it_read() {
+        let main = serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$main","sender":"@b:example.org","origin_server_ts":4,"content":{"msgtype":"m.text","body":"Main"}});
+        let (server, received) = later_server("$root", serde_json::json!({"ts": 1}), vec![main]);
+        let (account, _room) = synced_room(&server).await;
+        let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        let read = mark_timeline_read(&timeline, None, false, ReceiptType::Read).await.expect("room read");
+        received.recv_timeout(Duration::from_secs(1)).expect("room's receipt");
+        assert_eq!(read.as_ref().map(|id| id.as_str()), Some("$main"));
     }
 
     #[tokio::test]
