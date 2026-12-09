@@ -1108,16 +1108,22 @@ mod tests {
         account.set_status(Status::Away, 10, |_| {}).await.unwrap();
         let correcting = {
             let account = Arc::clone(&account);
-            tokio::spawn(async move { account.report_own_presence(|_| {}).await })
+            tokio::spawn(async move {
+                let (heard, report) = shown();
+                let retry = account.report_own_presence(report).await;
+                let heard = heard.lock().unwrap().pop();
+                (retry, heard)
+            })
         };
         let wait = std::time::Duration::from_secs(5);
         tokio::task::spawn_blocking(move || arrival.recv_timeout(wait)).await.unwrap().unwrap();
+        // As a sync brings it, without announcing: the server answers one request at a time.
         let online = json!({ "type": EVENT_TYPE, "content": { "status": "Online", "changed_at": 20 } });
-        account
-            .follow_status(&[Raw::new(&online).unwrap().cast_unchecked()], Some(&PresenceState::Online), |_| {})
-            .await;
+        account.follow_status(&[Raw::new(&online).unwrap().cast_unchecked()], None, |_| {}).await;
         answer.send(()).unwrap();
-        assert_eq!(correcting.await.unwrap(), None, "Online holds: nothing to retry");
+        let (retry, heard) = correcting.await.unwrap();
+        assert_eq!(retry, None, "Online holds: nothing to retry");
+        assert_eq!(heard.map(|me| me.presence), Some(crate::Presence::Online), "the check was read");
     }
 
     #[tokio::test]
@@ -1134,7 +1140,7 @@ mod tests {
         // Unanswered: the check reads nothing.
         drop(answer);
         let retry = correcting.await.unwrap();
-        assert!(retry.is_some_and(|retry| retry >= Duration::from_secs(29)), "{retry:?}");
+        assert_eq!(retry, Some(OUTVOTED_FIRST));
     }
 
     #[tokio::test]

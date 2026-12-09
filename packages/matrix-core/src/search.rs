@@ -398,10 +398,7 @@ fn search_events(room: &str, events: &[TimelineEvent], term: &str) -> Vec<(Fit, 
             })
             .unwrap_or(&e["content"]);
         let Some(body) = message_body(kind, content) else { continue };
-        let Some((body, matched)) = shown_match(kind, content, body, term) else { continue };
-        if !holds_hashtags(&body, &tags) {
-            continue;
-        }
+        let Some((body, matched)) = shown_match(kind, content, body, term, &tags) else { continue };
         let (body, highlights) = excerpt(&body, &matched.positions);
         found.push((
             matched.fit,
@@ -421,30 +418,57 @@ fn search_events(room: &str, events: &[TimelineEvent], term: &str) -> Vec<(Fit, 
     found
 }
 
-/// The hashtags among `term`'s words (`#release`), lowercase and without `#`: a message found
-/// for them must hold each as a whole hashtag, not `#release-2` or the room `#release:x.org`.
-fn hashtags_in(term: &str) -> Vec<String> {
-    let words = term.split_whitespace().map(|word| word.trim_matches('"'));
-    let tags = words.filter_map(|word| word.strip_prefix('#')).filter(|tag| crate::hashtags::is_tag(tag));
-    tags.map(str::to_lowercase).collect()
+/// The hashtags among `query`'s terms, as [`phrases`] reads them (quoted or not), folded as
+/// search compares text ([`fold`]) and without `#`: a message is found for them only where each
+/// stands as a whole hashtag (not `#release-2`, not the room `#release:x.org`).
+fn hashtags_in(query: &str) -> Vec<String> {
+    let terms = phrases(query);
+    let words = terms.iter().flat_map(|term| term.split_whitespace());
+    words.filter_map(|word| word.strip_prefix('#')).filter(|tag| crate::hashtags::is_tag(tag)).map(folded).collect()
 }
 
-/// Whether `text` holds each of `tags` ([`hashtags_in`]) as a hashtag.
-fn holds_hashtags(text: &str, tags: &[String]) -> bool {
-    if tags.is_empty() {
-        return true;
+/// `text` as search compares it ([`fold`]).
+fn folded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        fold(c, |c| out.push(c));
     }
-    let held: Vec<String> = crate::hashtags::ranges(text).map(|range| text[range][1..].to_lowercase()).collect();
-    tags.iter().all(|tag| held.contains(tag))
+    out
+}
+
+/// What stands in for a `#` that starts none of the hashtags searched for: one character for
+/// one, so the match's positions hold in the text shown.
+const NOT_SEARCHED: char = '\u{fffc}';
+
+/// `text` with every `#` that doesn't start one of `tags` ([`hashtags_in`]) as a whole hashtag
+/// (as Markdown reads them: an escaped `\#` counts) hidden from matching; `None` without tags.
+fn searched_hashtags_only(text: &str, tags: &[String]) -> Option<String> {
+    if tags.is_empty() {
+        return None;
+    }
+    let found = crate::hashtags::in_markdown(text);
+    let starts: Vec<usize> = found
+        .into_iter()
+        .filter(|found| tags.contains(&folded(&found.tag)))
+        .filter_map(|found| text[found.range.clone()].find('#').map(|at| found.range.start + at))
+        .collect();
+    Some(text.char_indices().map(|(at, c)| if c == '#' && !starts.contains(&at) { NOT_SEARCHED } else { c }).collect())
 }
 
 /// `body` matched as it shows, and the words it was matched in: Markdown's marks (`**bot**`)
 /// are no part of the words, a reply's quoted fallback is not its words, and a hidden spoiler's
 /// words neither find it nor show. Failing that, the body as written (without a reply's
 /// fallback): a link's address, a mention's ID, Markdown as the phones show it.
-fn shown_match(kind: &str, content: &Value, body: &str, term: &str) -> Option<(String, FuzzyMatch)> {
+fn shown_match(kind: &str, content: &Value, body: &str, term: &str, tags: &[String]) -> Option<(String, FuzzyMatch)> {
     let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let found = |text: String| word_match(&text, term).map(|matched| (text, matched));
+    // A hashtag searched for matches only where it stands whole, in each text tried.
+    let found = |text: String| {
+        let matched = match searched_hashtags_only(&text, tags) {
+            Some(searched) => word_match(&searched, term),
+            None => word_match(&text, term),
+        };
+        matched.map(|matched| (text, matched))
+    };
     let body = match content["m.relates_to"]["m.in_reply_to"].is_object() {
         true => matrix_sdk::ruma::events::room::message::sanitize::remove_plain_reply_fallback(body),
         false => body,
