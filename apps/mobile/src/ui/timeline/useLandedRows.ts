@@ -12,9 +12,9 @@ export const SETTLE_MS = 120;
 
 /**
  * The rows to draw: `rows` as they are, but held back while the timeline is `opening` (its first
- * rows, or a thread's replies under its root, come in several changes), and for history arriving
- * above what is drawn while `paging`; shown at once when the changes have stopped for
- * `SETTLE_MS`.
+ * rows, or a thread's replies under its root, come in several changes), and while changes leave
+ * the newest drawn row as it was (history arriving above it); shown once the timeline isn't
+ * `paging` and the changes have stopped for `SETTLE_MS`.
  */
 export function useLandedRows(rows: Row[], opening: boolean, paging: boolean): Row[] {
   const [landed, setLanded] = useState(rows);

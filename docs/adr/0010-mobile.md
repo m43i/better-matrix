@@ -703,10 +703,11 @@ Date: 2026-11-16
   screen (found by its key, or at its last reported place when the SDK replaced it, as a date
   divider; the loading and failure rows aside) is one of the plan's first three (`wantsOlder`),
   until a page moves the start off screen or history begins. History lands whole: while a
-  timeline opens every change is held, and while it pages back rows that only add older history
-  above what is drawn (or under rows that stay on top, as a thread's root) are held, until the
-  pages stop arriving and a moment passes (`useLandedRows`, `bringsHistory`), so they appear in
-  one frame instead of one by one; anything else (a new message, an edit) draws at once. What is
+  timeline opens every change is held, and a change that leaves the newest drawn row as it was
+  (older history arriving, which may join the top group of events, or a change further up) is
+  held until the pages stop arriving and a moment passes (`useLandedRows`, `bringsHistory`), so
+  a page appears in one frame instead of row by row; a change reaching the newest row (a new
+  message, an edit of it) draws at once, with whatever was held. What is
   held isn't on screen: a linked message is looked for once it lands, and read receipts wait
   for the newest message to be drawn. The page's spinner floats over the list's top as a pill rather than being its first row:
   FlashList holds its first visible row in place as rows land above it, and a loading row there

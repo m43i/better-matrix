@@ -576,8 +576,7 @@ see who is typing there.
     its marker, an omitted marker remains unresolved and cannot authorize a fully-read update.
     Phones hold the fully-read marker the same way until the "New" row has been in view
     (`markerAcknowledged`), and mark again once it has. Their room list's "Mark as read"
-    opens the room's timeline for the request (the engine marks through open timelines) and
-    closes it after.
+    sends `Command::MarkRoomRead`, as the desktop's does.
   - The engine re-reads rooms on the SDK's room-info updates (receipts, unread markers), so
     badges follow the counts the SDK works out after sync. Desktop keeps a locally cleared unread
     count clear while the room list repeats the same latest event and counts still settling.

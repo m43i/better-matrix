@@ -66,6 +66,9 @@ pub struct ClientIdentity {
     pub uri: Url,
 }
 
+/// The reads of a room's threads: by thread root, the event read up to.
+pub(crate) type ThreadReads = HashMap<matrix_sdk::ruma::OwnedEventId, matrix_sdk::ruma::OwnedEventId>;
+
 /// A signed-in account and the client that talks to its homeserver. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct Account {
@@ -110,6 +113,8 @@ pub struct Account {
     pub(crate) pack_edits: Arc<tokio::sync::Mutex<()>>,
     /// The rooms open timelines show, which the room list's sliding sync subscribes to.
     followed: Arc<Mutex<std::collections::HashSet<String>>>,
+    /// The thread reads sent this run, by room and thread root (`Account::thread_read_sent`).
+    thread_reads: Arc<Mutex<HashMap<String, ThreadReads>>>,
     /// Held while the room list's subscriptions are updated (`Account::subscribe_followed`).
     subscribing: Arc<tokio::sync::Mutex<()>>,
     /// Call memberships in Element Call's matrix_2_0 mode, which the SDK doesn't keep.
@@ -499,6 +504,7 @@ impl Account {
             extra_state: Arc::default(),
             pack_edits: Arc::default(),
             followed: Arc::default(),
+            thread_reads: Arc::default(),
             subscribing: Arc::default(),
             sticky: crate::calls::StickyMembers::default(),
             organising: crate::drafts::DraftQueue::default(),
@@ -545,6 +551,7 @@ impl Account {
             extra_state: Arc::default(),
             pack_edits: Arc::default(),
             followed: Arc::default(),
+            thread_reads: Arc::default(),
             subscribing: Arc::default(),
             sticky: crate::calls::StickyMembers::default(),
             organising: crate::drafts::DraftQueue::default(),
@@ -708,6 +715,7 @@ impl Account {
             extra_state: Arc::default(),
             pack_edits: Arc::default(),
             followed: Arc::default(),
+            thread_reads: Arc::default(),
             subscribing: Arc::default(),
             sticky: crate::calls::StickyMembers::default(),
             organising: crate::drafts::DraftQueue::default(),
@@ -780,6 +788,20 @@ impl Account {
     /// The rooms open timelines show.
     pub(crate) fn followed_rooms(&self) -> Vec<String> {
         self.followed.lock().map(|followed| followed.iter().cloned().collect()).unwrap_or_default()
+    }
+
+    /// Notes that the thread under `root` in `room_id` was read up to `read`, which the store
+    /// holds only once sync brings it back: the room's thread reads sent this run, this one too.
+    pub(crate) fn thread_read_sent(
+        &self,
+        room_id: &str,
+        root: matrix_sdk::ruma::OwnedEventId,
+        read: matrix_sdk::ruma::OwnedEventId,
+    ) -> ThreadReads {
+        let Ok(mut reads) = self.thread_reads.lock() else { return HashMap::from([(root, read)]) };
+        let room = reads.entry(room_id.to_owned()).or_default();
+        room.insert(root, read);
+        room.clone()
     }
 
     /// Subscribes the room list's sliding sync to the rooms followed now, and only those: the
@@ -1818,6 +1840,7 @@ mod tests {
             extra_state: Arc::default(),
             pack_edits: Arc::default(),
             followed: Arc::default(),
+            thread_reads: Arc::default(),
             subscribing: Arc::default(),
             sticky: crate::calls::StickyMembers::default(),
             organising: crate::drafts::DraftQueue::default(),

@@ -325,21 +325,25 @@ export function wantsOlder(
 }
 
 /**
- * Whether `next` only brings history above the rows `shown` draws: more rows under the same
- * newest one (a page of older messages, which may join the top group of events), or the first
- * content of a timeline that drew nothing. Such a change waits until the page has landed whole
- * (`useLandedRows`), so it shows at once rather than row by row; one that reaches the newest row
- * (a new message, a change to one) shows as it comes.
+ * Whether `next` changes only rows above the newest one `shown` draws, which stays as it was: a
+ * page of older messages arriving (which may join the top group of events), or a change further
+ * up; or it brings the first content of a timeline that drew nothing. Such a change waits until
+ * the changes have settled (`useLandedRows`), so a page shows at once rather than row by row; one
+ * that reaches the newest row (a new message, an edit of it) shows as it comes.
  */
 export function bringsHistory(shown: readonly Row[], next: readonly Row[]): boolean {
-  const keys = (rows: readonly Row[]) => rows.flatMap((row) => (drawn(row) ? [row.key] : []));
-  const before = keys(shown);
-  const after = keys(next);
-
-  if (after.length <= before.length) return false;
+  const before = shown.filter(drawn);
+  const after = next.filter(drawn);
+  const newest = before.at(-1);
+  const now = after.at(-1);
 
   // A thread showing only its root and replies divider has drawn none of its own yet.
-  return before.length === 0 || shown.at(-1)?.kind === 'replies' || before.at(-1) === after.at(-1);
+  if (newest === undefined || newest.kind === 'replies') return after.length > before.length;
+
+  return (
+    now?.key === newest.key &&
+    (newest.kind !== 'message' || (now.kind === 'message' && now.message === newest.message))
+  );
 }
 
 /** The row showing the message with this event ID. */

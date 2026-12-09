@@ -395,7 +395,22 @@ describe('atStart', () => {
 });
 
 describe('bringsHistory', () => {
-  const rows = (...ids: string[]) => planTimeline(timelineOf(ids.map(entry)), room);
+  // The same entries across changes, as the store keeps those a change leaves.
+  const entries = new Map<string, TimelineEntry>();
+
+  const at = (id: string, make: () => TimelineEntry = () => entry(id)) => {
+    const known = entries.get(id) ?? make();
+    entries.set(id, known);
+
+    return known;
+  };
+
+  beforeEach(() => entries.clear());
+  const rows = (...ids: string[]) => planTimeline(timelineOf(ids.map((id) => at(id))), room);
+  const join = (id: string) => at(id, () => roomEventEntry(id, ada, { type: 'Joined' }));
+
+  const replies = (...ids: string[]) =>
+    planTimeline(timelineOf(ids.map((id) => at(id))), { thread: 'root', root: message('root') });
 
   it('should hold a page of older messages arriving above what is drawn', () => {
     expect(bringsHistory(rows('c', 'd'), rows('a', 'b', 'c', 'd'))).toBe(true);
@@ -409,32 +424,38 @@ describe('bringsHistory', () => {
     expect(bringsHistory(rows('c', 'd'), rows('a', 'b', 'c', 'd', 'e'))).toBe(false);
   });
 
-  it('should show a change to a drawn message at once', () => {
-    expect(bringsHistory(rows('c', 'd'), rows('c', 'd'))).toBe(false);
+  it('should show an edit of the newest message at once', () => {
+    const shown = rows('c', 'd');
+    entries.set('d', messageEntry('d', { edited: true }));
+
+    expect(bringsHistory(shown, rows('c', 'd'))).toBe(false);
+  });
+
+  it('should show an edit of the newest message at once while history arrives', () => {
+    const shown = rows('c', 'd');
+    entries.set('d', messageEntry('d', { edited: true }));
+
+    expect(bringsHistory(shown, rows('b', 'c', 'd'))).toBe(false);
   });
 
   it('should hold the first replies of a thread showing only its root', () => {
-    const replies = (...ids: string[]) =>
-      planTimeline(timelineOf(ids.map(entry)), { thread: 'root', root: message('root') });
-
     expect(bringsHistory(replies(), replies('a'))).toBe(true);
   });
 
   it('should hold older replies arriving under a thread root that stays on top', () => {
-    const replies = (...ids: string[]) =>
-      planTimeline(timelineOf(ids.map(entry)), { thread: 'root', root: message('root') });
-
     expect(bringsHistory(replies('c', 'd'), replies('a', 'b', 'c', 'd'))).toBe(true);
   });
 
   it('should hold older history whose events join the top group of events', () => {
-    const join = (id: string, who: typeof ada) => roomEventEntry(id, who, { type: 'Joined' });
-    const shown = planTimeline(timelineOf([join('b', grace), entry('2')]), room);
+    const shown = planTimeline(timelineOf([join('b'), at('2')]), room);
+    const next = planTimeline(timelineOf([at('1'), join('a'), join('b'), at('2')]), room);
 
-    const next = planTimeline(
-      timelineOf([entry('1'), join('a', ada), join('b', grace), entry('2')]),
-      room,
-    );
+    expect(bringsHistory(shown, next)).toBe(true);
+  });
+
+  it('should hold older events that only extend the top group of events', () => {
+    const shown = planTimeline(timelineOf([join('b'), at('2')]), room);
+    const next = planTimeline(timelineOf([join('a'), join('b'), at('2')]), room);
 
     expect(bringsHistory(shown, next)).toBe(true);
   });
