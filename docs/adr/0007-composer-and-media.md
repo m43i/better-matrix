@@ -128,10 +128,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     `markdown::html_as_typed`), else its HTML read back as
     Markdown (`matrix_core::html::to_markdown`: mentions as matrix.to links drawn as chips (their
     words padded with a narrow no-break space each side, `CHIP_PAD`, which takes room in the line
-    where the chip's painted padding wouldn't, so chips side by side stay apart; a word joiner
-    after it keeps a block's trailing trim from taking it. Accepted limit: a selection copied by
-    dragging carries the padding, as rune-kit can't mark a link's bytes uncopied; Copy text
-    copies the body as sent), custom
+    where the chip's painted padding wouldn't, so chips side by side stay apart; rune-kit pads
+    inline code that way but not links. A word joiner on its outer side marks the padding as the
+    chip's and keeps a block's trailing trim from taking it. A copied selection leaves it out
+    (`message_text::copied`, the timeline's and each message's `El::selection_copy`); the HTML
+    copied beside it, Rune's of the words as drawn, keeps it inside the chip's link), custom
     emoji as their short code drawn as the picture, tables as pipe tables, code blocks as fences in
     their language, the reply fallback dropped, ☑/☐ list items as tasks, an empty item keeping its
     place). HTML Markdown can't hold keeps the classic layout below: spoilers, formulas,
@@ -145,7 +146,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     layout. A table's alignment is in Markdown alone (Matrix HTML holds none), so a body that
     makes the HTML it came with (`html::same`), as this client sends, shows as its own Markdown.
     A link opens only to a web or mail address (`<ada@x.org>` too, a bare mailbox only) or a
-    permalink, never the app's own scheme (a spoiler's), which a sender could write to uncover one.
+    permalink, never the app's own scheme (a spoiler's), which a sender could write to uncover one;
+    a link to anywhere else reads as its words, with no hand, press or Tab stop
+    (`Markdown::link_targets`).
     Line breaks stay line breaks; links open as the app opens them. Received HTML is also parsed
     once on arrival with `TextEdit::from_html` (a sanitising parser) for what reads the message's
     words (previews, notifications, quotes, search, the classic layout). Every bare web address in a
@@ -161,7 +164,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     message (in a quote or list too) starts below the reach of the message's hover toolbar
     (`TOOLBAR_OVERLAP`), which would otherwise cover that button.
   - **A thematic break** (`---`) is a 2 pt line in the divider colour, on phones too. rune-kit
-    draws its own a hairline thin and hands only code blocks back to the app, so the renderer
+    draws its own half a point thin, with no option for more, and hands only code blocks back to
+    the app, so the renderer
     gets each break (`markdown::rules`) as an empty code block in a marked language, which
     `code_frame` draws as the line; the fence's second line repeats the break's quote marks and
     list indent, so the block stays where the break was. A diagram's code card works the same way.

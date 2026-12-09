@@ -6144,3 +6144,69 @@ fn picking_a_hashtag_should_write_it_out() {
     });
     assert_eq!(rt.state.composer.edit.text, "see #release ");
 }
+
+/// A room of one message from Grace, written in HTML.
+fn formatted_message(body: &'static str, html: &'static str) -> Runtime<State> {
+    let mut rt = runtime(|s| short_room(s, 1));
+    change_short_message(&mut rt, |message| {
+        message.content = MessageContent::Text { body: body.into(), html: Some(html.into()) };
+    });
+    for _ in 0..30 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt
+}
+
+/// Selects all of the element `key` (a message's text, or the whole timeline) and copies it,
+/// giving the clipboard's text and HTML.
+fn copied(rt: &mut Runtime<State>, key: &str) -> (String, Option<String>) {
+    let key = key.to_owned();
+    rt.update(move |_, tx| tx.select_all_text(key));
+    rt.frame(1.0 / 60.0);
+    let mut job = rt.begin_selection_copy().expect("a selection");
+    loop {
+        match rt.step_selection_copy(&mut job, rune::SelectionCopyBudget::default()) {
+            rune::SelectionCopyStep::Complete(copy) => return copy.into_parts(),
+            rune::SelectionCopyStep::Pending(_) => {}
+            rune::SelectionCopyStep::Invalidated(why) => panic!("copy invalidated: {why:?}"),
+        }
+    }
+}
+
+const MENTION_BODY: &str = "Ada Lovelace: see #design, **now**";
+const MENTION_HTML: &str = "<a href=\"https://matrix.to/#/@ada:example.org\">Ada Lovelace</a>: see #design, \
+                            <strong>now</strong>";
+
+#[test]
+fn a_copied_mention_should_leave_its_chips_padding_behind() {
+    let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
+    let (text, _) = copied(&mut rt, "rich-$short-0");
+    assert_eq!(text, "Ada Lovelace: see #design, now");
+}
+
+#[test]
+fn messages_copied_together_should_leave_their_chips_padding_behind() {
+    let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
+    let (text, _) = copied(&mut rt, "timeline");
+    assert!(text.contains("Ada Lovelace: see #design, now"), "{text:?}");
+    assert!(!text.contains(['\u{202f}', '\u{2060}']), "{text:?}");
+}
+
+#[test]
+fn copied_messages_should_keep_their_formatting_as_html() {
+    let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
+    let (_, html) = copied(&mut rt, "rich-$short-0");
+    let html = html.expect("HTML beside the text");
+    assert!(html.contains("<strong>now</strong>"), "{html}");
+    assert!(html.contains("href=\"https://matrix.to/#/@ada:example.org\""), "{html}");
+}
+
+#[test]
+fn a_link_the_app_wont_open_should_read_as_plain_words() {
+    let rt = formatted_message(
+        "[hosts](file:///etc/hosts) and [site](https://example.org)",
+        "<a href=\"file:///etc/hosts\">hosts</a> and <a href=\"https://example.org\">site</a>",
+    );
+    assert!(rt.find("https://example.org").is_some(), "the web address is a link");
+    assert!(rt.find("file:///etc/hosts").is_none(), "the file is words");
+}

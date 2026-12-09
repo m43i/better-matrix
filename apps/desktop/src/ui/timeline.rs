@@ -634,6 +634,8 @@ pub fn timeline(
         .py(16.0)
         .growth(rune::GrowthSpec::default())
         .selection_group(true)
+        // Words as written: mentions and hashtags without their chips' padding.
+        .selection_copy(super::message_text::copied)
         .virtual_rows(
             plan.len(),
             ESTIMATED_ROW,
