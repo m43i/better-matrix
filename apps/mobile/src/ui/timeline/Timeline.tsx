@@ -252,8 +252,10 @@ export function Timeline({
   // A page loading shows over the list, not as its first row: the list holds its first visible
   // row in place as history lands above it, and a loading row on top would be that row, so the
   // history would push the view down instead of growing above it.
-  const loadingOlder = landed[0]?.kind === 'loading';
-  const rows = useMemo(() => (loadingOlder ? landed.slice(1) : landed), [loadingOlder, landed]);
+  // It shows while the page loads, though the rows drawn still are those from before it.
+  const loadingOlder = planned[0]?.kind === 'loading';
+
+  const rows = useMemo(() => (landed[0]?.kind === 'loading' ? landed.slice(1) : landed), [landed]);
 
   const list = useRef<FlashListRef<Row>>(null);
   // The list starts drawing at the newest; opened at a linked message, it is positioned once it

@@ -453,6 +453,20 @@ describe('bringsHistory', () => {
     expect(bringsHistory(shown, next)).toBe(true);
   });
 
+  it('should hold older events joining a group that is all that is drawn', () => {
+    const shown = planTimeline(timelineOf([join('b')]), room);
+    const next = planTimeline(timelineOf([join('a'), join('b')]), room);
+
+    expect(bringsHistory(shown, next)).toBe(true);
+  });
+
+  it('should show a new event joining the newest group at once', () => {
+    const shown = planTimeline(timelineOf([join('a')]), room);
+    const next = planTimeline(timelineOf([join('a'), join('b')]), room);
+
+    expect(bringsHistory(shown, next)).toBe(false);
+  });
+
   it('should hold older events that only extend the top group of events', () => {
     const shown = planTimeline(timelineOf([join('b'), at('2')]), room);
     const next = planTimeline(timelineOf([join('a'), join('b'), at('2')]), room);

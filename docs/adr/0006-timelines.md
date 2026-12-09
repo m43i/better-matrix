@@ -533,7 +533,12 @@ see who is typing there.
     message the device holds back to the last room-wide read, or the room's start, is covered by
     the main timeline's receipt or its own thread's (`read_room_once_all_read`), judged by where
     the receipts stand, never by when they were sent; a cache reaching neither proves nothing
-    and sends nothing. The room list's "Mark as read" reads the whole room, threads included.
+    and sends nothing. The engine remembers the reads it sent this run, by room and timeline
+    (`SentReads`), as the store holds a receipt only once sync brings it back: the catch-up
+    and thread roots' `unread` count them, so reading the room and then a thread, or two
+    threads, before sync, or reopening a room just read, judges as the server will. The room
+    list's "Mark as read" reads the whole room, threads included, when it shows unread
+    messages; with none counted it only takes the user's unread mark away.
     A thread root's summary carries `unread`: its latest reply is someone else's and newer than
     the event the user's thread or unthreaded receipt acknowledges, or there is neither (the
     main timeline's receipt never counts; an event the device doesn't hold counts as older than
