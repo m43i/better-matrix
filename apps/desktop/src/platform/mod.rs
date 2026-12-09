@@ -409,22 +409,20 @@ impl Shell {
         self.settings_save = save(&self.prefs, &self.saves, "settings", move |prefs| write_settings(prefs, &settings));
     }
 
-    /// Show the tray icon unless it is up, on the UI thread (the native trays belong to it).
-    /// Linux finishes registration off the UI thread.
+    /// Show the tray icon unless it is up, on the UI thread (macOS makes its status item there).
     fn show_tray(&mut self) {
         if self.tray_lost()
             && let Some(app) = self.app.clone()
         {
-            // A lost tray goes first: on Windows and macOS its drop clears the process-wide menu
-            // handler the new tray sets.
+            // A lost tray goes first, so two icons never show at once.
             self.tray = None;
-            self.tray = tray::show(app, self.taskbar.count() > 0);
+            self.tray = tray::Tray::show(app, self.taskbar.count() > 0);
         }
     }
 
     /// Keep the closed window reachable through the tray, showing it again if it was lost, or
-    /// quit. Linux quits through the app handle if its tray is unavailable while the window is
-    /// closed ([`Shell::settle_tray`]).
+    /// quit. The app quits through its handle if the tray is lost while the window is closed
+    /// ([`Shell::settle_tray`]).
     pub fn close_window(&mut self, close_to_tray: bool, tx: &mut rune::Tx) {
         #[cfg(all(unix, not(target_os = "macos")))]
         self.file_dialog.cancel();
@@ -437,11 +435,8 @@ impl Shell {
     }
 
     /// No tray icon, or one the system no longer shows.
-    fn tray_lost(&mut self) -> bool {
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        return self.tray.as_mut().is_none_or(|tray| tray.unavailable());
-        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-        self.tray.is_none()
+    fn tray_lost(&self) -> bool {
+        self.tray.as_ref().is_none_or(tray::Tray::unavailable)
     }
 
     /// Rune has now applied this turn's window requests and published the visibility. The tray
@@ -472,10 +467,10 @@ impl Shell {
         }
     }
 
-    /// Shows the tray icon again, its menu in the language now chosen.
-    pub fn relabel_tray(&mut self) {
-        if self.tray.take().is_some() {
-            self.show_tray();
+    /// Relabels the tray icon's menu in the language now chosen.
+    pub fn relabel_tray(&self) {
+        if let Some(tray) = &self.tray {
+            tray.relabel();
         }
     }
 

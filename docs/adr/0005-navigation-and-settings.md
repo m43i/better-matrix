@@ -306,7 +306,8 @@ Date: 2026-11-22
   tray dot in its bottom-right corner (`tray::mark`, red, with a clear ring so it reads apart
   from the icon; a template shape on macOS): the badge's count is passed on in
   `Shell::show_badge`, and a tray shown again starts with it. Linux hosts are told the picture
-  changed (ksni's update, `NewIcon`); macOS and Windows set the new icon. It shows from `State::settle_tray`, the end of each turn,
+  changed (`NewIcon`); macOS and Windows set the new icon (all through `rune::Tray::set_icon`). A
+  language change relabels its menu in place (`Tray::set_menu`). It shows from `State::settle_tray`, the end of each turn,
   once the window is visible: `App::on_visibility` reports only changes after the first frame.
   By default, closing the main window leaves the engine and app state running with the icon;
   a tray lost while the window shows (a panel started late, or restarting) is let go and
@@ -322,11 +323,19 @@ Date: 2026-11-22
   GNOME with AppIndicator, Hyprland with the Waybar or Quickshell tray, Xfce's Notification Area,
   and Cinnamon with its XApp Status Applet. A failed registration or a lost host quits if the
   window is still closed. Give a previously working tray time to return after a panel or
-  Explorer restart, and verify that the app's own icon is registered.
-  Plasma's watcher and host can outlive the tray widget, so check for the widget on a screen
-  when Plasma owns the host. The app uses `tray-icon` for the macOS menu-bar item and for a
-  Windows tray that receives Explorer's restart broadcast. It uses `ksni` on Linux so it can
-  detect an absent host. Native quit and the General preference to quit on close use Rune's
+  Explorer restart (five missed checks, two seconds apart; a new icon gets five seconds to
+  show), and verify that the app's own icon is registered.
+  The tray is Rune's on every platform (`rune::Tray`: StatusNotifierItem and dbusmenu on Linux,
+  `NSStatusItem` on macOS, `Shell_NotifyIcon` on Windows, re-registered after Explorer's
+  restart broadcast). Its `host_shown`/`HostChanged` decide on Windows; a watcher thread
+  (`tray::Watch`) turns them into a verdict and wakes the app only once the tray is lost, so an
+  idle app isn't woken. On Linux Rune trusts the watcher's `IsStatusNotifierHostRegistered`,
+  which stays true where nothing shows the icon, so the app also checks over D-Bus
+  (`tray/linux.rs`): Plasma's watcher and host can outlive the tray widget, so it checks for the
+  widget on a screen when Plasma owns the host; KDE's watcher in KDED reports a host with no
+  panel tray; and the watcher must list this process's item (Rune registers its connection's
+  unique name, matched by process id). The tray's Quit asks first during a call
+  ([0009](0009-calls.md)). Native quit and the General preference to quit on close use Rune's
   orderly exit so the app can finish the latest settings save, stop the engine and release the
   instance.
 - **Toasts:** one at a time at the window's top right (`State::notice`), gone after six seconds
