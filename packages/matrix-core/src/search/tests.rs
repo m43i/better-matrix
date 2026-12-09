@@ -396,3 +396,13 @@ fn an_unvocalized_arabic_word_should_find_its_vocalized_form() {
 fn an_unpointed_hebrew_word_should_find_its_pointed_form() {
     assert!(word_match("סְלִיחָה", "סליחה").is_some());
 }
+
+#[test]
+fn a_hashtag_searched_should_find_only_messages_with_that_whole_hashtag() {
+    let messages = [
+        message("$ops", "deploy at noon #ops"),
+        message("$team", "see #ops-team for that"),
+        message("$room", "ask in #ops:example.org"),
+    ];
+    assert_eq!(found(&messages, "#ops"), ["$ops"]);
+}

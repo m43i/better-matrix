@@ -358,6 +358,7 @@ impl Account {
 
 /// Each hit with how well its terms fit their words.
 fn search_events(room: &str, events: &[TimelineEvent], term: &str) -> Vec<(Fit, MessageHit)> {
+    let tags = hashtags_in(term);
     let events: Vec<Value> = events.iter().filter_map(|e| e.raw().deserialize_as_unchecked().ok()).collect();
     let mut redacted = HashSet::new();
     let mut edits: HashMap<&str, BTreeMap<(u64, &str), &Value>> = HashMap::new();
@@ -398,6 +399,9 @@ fn search_events(room: &str, events: &[TimelineEvent], term: &str) -> Vec<(Fit, 
             .unwrap_or(&e["content"]);
         let Some(body) = message_body(kind, content) else { continue };
         let Some((body, matched)) = shown_match(kind, content, body, term) else { continue };
+        if !holds_hashtags(&body, &tags) {
+            continue;
+        }
         let (body, highlights) = excerpt(&body, &matched.positions);
         found.push((
             matched.fit,
@@ -415,6 +419,23 @@ fn search_events(room: &str, events: &[TimelineEvent], term: &str) -> Vec<(Fit, 
         ));
     }
     found
+}
+
+/// The hashtags among `term`'s words (`#release`), lowercase and without `#`: a message found
+/// for them must hold each as a whole hashtag, not `#release-2` or the room `#release:x.org`.
+fn hashtags_in(term: &str) -> Vec<String> {
+    let words = term.split_whitespace().map(|word| word.trim_matches('"'));
+    let tags = words.filter_map(|word| word.strip_prefix('#')).filter(|tag| crate::hashtags::is_tag(tag));
+    tags.map(str::to_lowercase).collect()
+}
+
+/// Whether `text` holds each of `tags` ([`hashtags_in`]) as a hashtag.
+fn holds_hashtags(text: &str, tags: &[String]) -> bool {
+    if tags.is_empty() {
+        return true;
+    }
+    let held: Vec<String> = crate::hashtags::ranges(text).map(|range| text[range][1..].to_lowercase()).collect();
+    tags.iter().all(|tag| held.contains(tag))
 }
 
 /// `body` matched as it shows, and the words it was matched in: Markdown's marks (`**bot**`)
