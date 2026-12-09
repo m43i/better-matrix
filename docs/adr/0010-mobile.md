@@ -839,6 +839,10 @@ Date: 2026-11-16
     `default_payload.account`; the gateway sends it with the room, event and count as the push's
     data, so the device knows whose push it is. iOS pushers add a fallback `alert` (in the
     user's language), which the gateway sends as a mutable alert; Android's are data only.
+  - _Sync after launch or resume:_ a message sent before the phone app started or last came
+    back from the background can fill in a provisional push silently. It does not raise a new
+    system notification. The cutoff uses the message's server timestamp and applies across
+    accounts. Live messages still notify while the engine runs in the background.
   - _Engine:_ `Command::RegisterPusher` / `RemovePusher` (matrix-sdk's pusher API) and
     `Command::FetchNotification`, answered by `Event::PushContent` (`Message`, `Invite`,
     `Call` for a ring, `Hidden` for what can't be read, `Nothing` for what doesn't notify),

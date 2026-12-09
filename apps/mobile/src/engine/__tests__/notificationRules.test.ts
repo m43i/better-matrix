@@ -18,6 +18,7 @@ import {
   replyTargetOf,
   ringingOfPush,
   shouldPresent,
+  SyncAlerts,
   tapRoute,
   targetOf,
   THREAD_ACTION,
@@ -54,6 +55,35 @@ describe('shouldPresent', () => {
 
   it('a notification should show while the app is in the background', () => {
     expect(shouldPresent(false, true)).toBe(true);
+  });
+});
+
+describe('SyncAlerts', () => {
+  it('opening the phone should alert only for live messages when sync catches up', () => {
+    const alerts = new SyncAlerts(false, 1_000);
+    alerts.appStateChanged('background', 2_000);
+    alerts.appStateChanged('inactive', 5_000);
+    alerts.appStateChanged('active', 5_100);
+
+    expect([2_500, 4_999, 5_000].filter((sent) => alerts.canAlert(sent))).toEqual([5_000]);
+  });
+
+  it('a cold launch should leave older messages quiet', () => {
+    const alerts = new SyncAlerts(false, 1_000);
+    expect(alerts.canAlert(999)).toBe(false);
+  });
+
+  it('a live message should notify while the phone still runs in the background', () => {
+    const alerts = new SyncAlerts(false, 1_000);
+    alerts.appStateChanged('background', 2_000);
+    expect(alerts.canAlert(2_100)).toBe(true);
+  });
+
+  it('a brief interruption in the foreground should keep a live message eligible', () => {
+    const alerts = new SyncAlerts(false, 1_000);
+    alerts.appStateChanged('inactive', 2_000);
+    alerts.appStateChanged('active', 3_000);
+    expect(alerts.canAlert(2_500)).toBe(true);
   });
 });
 
