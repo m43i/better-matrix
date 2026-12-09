@@ -124,7 +124,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     number going on a paragraph's line (`2. Dezember`) and a last paragraph opening with `|` as
     words, which rune-kit would otherwise draw as a list or a table still arriving,
     `markdown::html_as_typed`), else its HTML read back as
-    Markdown (`matrix_core::html::to_markdown`: mentions as matrix.to links drawn as chips, custom
+    Markdown (`matrix_core::html::to_markdown`: mentions as matrix.to links drawn as chips (their
+    words padded with a narrow no-break space each side, `CHIP_PAD`, which takes room in the line
+    where the chip's painted padding wouldn't, so chips side by side stay apart), custom
     emoji as their short code drawn as the picture, tables as pipe tables, code blocks as fences in
     their language, the reply fallback dropped, ☑/☐ list items as tasks, an empty item keeping its
     place). HTML Markdown can't hold keeps the classic layout below: spoilers, formulas,
@@ -196,7 +198,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   letters, digits, `_` or `-` (`#release-2`); not `#42`, not a room address
   (`#team.ops:example.org`). Matrix has no hashtag event, so a hashtag is only text: every
   client sees it and the local message search finds it as written. Messages draw hashtags as
-  links outside code, links and spoilers (`markdown::hashtags`, which reads Markdown's escapes
+  links outside code, links and spoilers, chips padded as mentions are in Markdown (`markdown::hashtags`, which reads Markdown's escapes
   as the characters they stand for, as other clients' HTML read back as Markdown escapes `#`
   and `_`; and link marks in `rich_body` for text drawn without Markdown) to `HASHTAG_LINK`.
   Pressing one opens the top bar's search for it across the account's chats, messages alone

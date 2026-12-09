@@ -378,6 +378,7 @@ impl State {
     pub fn choose_recent_status_message(&mut self, recent: &RecentStatusMessage) {
         self.choose_status_suggestion(&recent.message);
         self.status_expiry.choice = recent.expiry();
+        self.status_expiry.custom = false;
         self.status_expiry.picker = ExpiryPicker::Closed;
     }
 

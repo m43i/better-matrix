@@ -79,9 +79,10 @@ pub(crate) struct Known {
     saved: Option<Content>,
     /// What this session last announced as presence, if that went through.
     announced: Option<Status>,
-    /// Away was announced again and the server still shows online: another session is online,
-    /// and the server shows the most present one. No more corrections until it shows otherwise.
-    outvoted: bool,
+    /// Away was announced again and the server still showed online: another session is likely
+    /// online (the server shows the most present one), or this one was active meanwhile. No
+    /// correction until the backoff passes, or the server shows otherwise.
+    outvoted: Option<Outvoted>,
     /// Whether a sync has brought the status yet: until then `saved` may be stale.
     synced: bool,
     /// The number of the latest status message set ([`Account::set_status_message`]).
@@ -92,6 +93,24 @@ pub(crate) struct Known {
     expiry_loaded: bool,
     expiry: Option<StatusMessageExpiry>,
     expiry_changed: Arc<tokio::sync::Notify>,
+}
+
+/// When Away may be announced again after the server kept showing online.
+#[derive(Clone, Copy, Debug)]
+struct Outvoted {
+    retry_at: tokio::time::Instant,
+    backoff: Duration,
+}
+
+/// The first wait after the server kept showing online, doubled each time, up to the last.
+const OUTVOTED_FIRST: Duration = Duration::from_secs(30);
+const OUTVOTED_LAST: Duration = Duration::from_secs(600);
+
+impl Outvoted {
+    fn after(before: Option<Self>) -> Self {
+        let backoff = before.map_or(OUTVOTED_FIRST, |before| (before.backoff * 2).min(OUTVOTED_LAST));
+        Self { retry_at: tokio::time::Instant::now() + backoff, backoff }
+    }
 }
 
 impl Account {
@@ -159,6 +178,8 @@ impl Account {
     ) -> Result<(), Error> {
         let me = self.user_id()?;
         let message = crate::people::status_message(message);
+        // After an Away being announced again, which puts back the message it read.
+        let _one_at_a_time = self.status_saves.lock().await;
         let mut known = self.known().await;
         if known.message_number > number {
             return Ok(());
@@ -224,6 +245,8 @@ impl Account {
         };
         loop {
             let wait = {
+                // After an Away being announced again, which puts back the message it read.
+                let _one_at_a_time = self.status_saves.lock().await;
                 let mut known = self.known().await;
                 if let Some(expiry) = &known.expiry {
                     let remaining = Duration::from_millis(expiry.clear_at_ms.saturating_sub(crate::engine::now_ms()));
@@ -295,27 +318,32 @@ impl Account {
     /// can't be read.
     ///
     /// Synapse turns Away back into online whenever the user sends, types or reads: when the
-    /// user chose Away and this session announced it, it announces Away again (with saves held,
-    /// outside the status's lock) and reports what the server shows after.
-    pub(crate) async fn report_own_presence(&self, report: impl Fn(crate::PersonPresence)) {
-        let Ok(me) = self.user_id() else { return };
+    /// user chose Away and this session announced it, it announces Away again (with saves and
+    /// status-message writes held, outside the status's lock) and reports what the server shows
+    /// after. While the server keeps showing online, the time to read again and retry.
+    pub(crate) async fn report_own_presence(&self, report: impl Fn(crate::PersonPresence)) -> Option<Duration> {
+        let me = self.user_id().ok()?;
         let before = self.known().await.messages_saved;
-        let Some(mut current) = self.read_own_presence(&me).await else { return };
+        let mut current = self.read_own_presence(&me).await?;
         if current.presence == PresenceState::Online && self.away_overridden().await {
             let _one_at_a_time = self.status_saves.lock().await;
-            if self.away_overridden().await && self.announce_status(Status::Away).await {
+            if self.away_overridden().await {
+                let announced = self.announce_status(Status::Away).await;
                 let mut known = self.known().await;
-                // Another status synced in meanwhile: the next sync announces it again.
-                if known.saved.map(|saved| saved.status) != Some(Status::Away) {
+                // Another status synced in meanwhile, or this failed: the next sync announces.
+                if !announced || known.saved.is_none_or(|saved| saved.status != Status::Away) {
                     known.announced = None;
                 }
                 drop(known);
-                let Some(again) = self.read_own_presence(&me).await else { return };
-                current = again;
-                self.known().await.outvoted = current.presence == PresenceState::Online;
+                if announced {
+                    current = self.read_own_presence(&me).await?;
+                    let mut known = self.known().await;
+                    let online = current.presence == PresenceState::Online;
+                    known.outvoted = online.then(|| Outvoted::after(known.outvoted));
+                }
             }
         } else if current.presence != PresenceState::Online {
-            self.known().await.outvoted = false;
+            self.known().await.outvoted = None;
         }
         let presence = crate::people::presence(&current.presence);
         let status_message = match presence {
@@ -324,6 +352,8 @@ impl Account {
         };
         let shown = crate::PersonPresence { user_id: me.to_string(), presence, status_message };
         self.report_read_presence(before, shown, report).await;
+        let outvoted = self.known().await.outvoted;
+        outvoted.map(|outvoted| outvoted.retry_at.saturating_duration_since(tokio::time::Instant::now()))
     }
 
     /// The user's own presence as the server says now; `None` when it can't be read.
@@ -346,7 +376,8 @@ impl Account {
     async fn away_overridden(&self) -> bool {
         let known = self.known().await;
         let away = known.saved.is_some_and(|saved| saved.status == Status::Away);
-        away && known.announced == Some(Status::Away) && !known.outvoted
+        let due = known.outvoted.is_none_or(|outvoted| tokio::time::Instant::now() >= outvoted.retry_at);
+        away && known.announced == Some(Status::Away) && due
     }
 
     /// `report`s the user's own presence as read when `before` status messages had been saved,
@@ -418,7 +449,7 @@ impl Account {
         let Some(saved) = known.saved else { return };
         if again || known.announced != Some(saved.status) {
             known.announced = self.announce_status(saved.status).await.then_some(saved.status);
-            known.outvoted = false;
+            known.outvoted = None;
         }
     }
 
@@ -966,6 +997,83 @@ mod tests {
         answer.send(()).unwrap();
         reading.await.unwrap();
         assert!(status.is_ok(), "a sync could read the status while Away was announced again");
+    }
+
+    #[tokio::test]
+    async fn away_still_online_after_its_backoff_should_be_announced_again() {
+        let server = Homeserver::new(Value::Null, Some("Lunch"), || true);
+        let account = server.account().await;
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        let retry = account.report_own_presence(|_| {}).await;
+        assert!(retry.is_some_and(|retry| retry > Duration::from_secs(20)), "{retry:?}");
+        if let Some(outvoted) = account.known().await.outvoted.as_mut() {
+            outvoted.retry_at = tokio::time::Instant::now();
+        }
+        account.report_own_presence(|_| {}).await;
+        assert_eq!(server.presence(), [json!("unavailable"), json!("unavailable"), json!("unavailable")]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_away_announcement_should_be_tried_again_after_the_next_sync() {
+        let puts = Arc::new(Mutex::new(0));
+        let counted = puts.clone();
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains("/presence/") && request.starts_with("PUT") {
+                let mut puts = counted.lock().unwrap();
+                *puts += 1;
+                // Refused outright, so the client doesn't retry it.
+                let refused =
+                    json!({ crate::test_server::NOT_FOUND_STATUS: true, "errcode": "M_NOT_FOUND", "error": "no" });
+                return if *puts == 2 { refused } else { json!({}) };
+            }
+            if request.contains("/presence/") {
+                return json!({ "presence": "online", "status_msg": "Lunch" });
+            }
+            if request.starts_with("PUT") {
+                return json!({});
+            }
+            crate::test_server::thread_response(request)
+        });
+        let account = Account::for_test(&server.url()).await;
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        account.report_own_presence(|_| {}).await;
+        assert_eq!(*puts.lock().unwrap(), 2, "the second announcement failed");
+        account.follow_status(&[], Some(&PresenceState::Unavailable), |_| {}).await;
+        assert_eq!(*puts.lock().unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_status_message_cleared_while_away_is_announced_again_should_stay_cleared() {
+        // The third presence read (the one announcing Away again) waits until told to answer.
+        let reads = std::sync::atomic::AtomicUsize::new(0);
+        let (arrived, arrival) = std::sync::mpsc::channel::<()>();
+        let (answer, answered) = std::sync::mpsc::channel::<()>();
+        let (arrived, answered) = (Mutex::new(arrived), Mutex::new(answered));
+        let server = Homeserver::new(Value::Null, Some("Lunch"), move || {
+            if reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 2 {
+                let _ = arrived.lock().unwrap().send(());
+                return answered.lock().unwrap().recv_timeout(std::time::Duration::from_secs(5)).is_ok();
+            }
+            true
+        });
+        let account = Arc::new(server.account().await);
+        account.set_status(Status::Away, 10, |_| {}).await.unwrap();
+        let correcting = {
+            let account = Arc::clone(&account);
+            tokio::spawn(async move { account.report_own_presence(|_| {}).await })
+        };
+        let wait = std::time::Duration::from_secs(5);
+        tokio::task::spawn_blocking(move || arrival.recv_timeout(wait)).await.unwrap().unwrap();
+        let clearing = {
+            let account = Arc::clone(&account);
+            tokio::spawn(async move { account.set_status_message(None, None, 1, |_, _| {}).await })
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        answer.send(()).unwrap();
+        correcting.await.unwrap();
+        clearing.await.unwrap().unwrap();
+        let last = server.sent("/presence/").pop().unwrap();
+        assert_eq!(last.get("status_msg"), None, "the message came back: {last}");
     }
 
     #[tokio::test]

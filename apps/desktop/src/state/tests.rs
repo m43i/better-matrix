@@ -11097,3 +11097,20 @@ fn backspace_in_the_deadline_should_keep_the_emoji() {
     assert!(!s.status_expiry_key(&backspace, &mut Tx::default()));
     assert_eq!(s.status_emoji.as_deref(), Some("🌴"));
 }
+
+#[test]
+fn a_recent_status_message_chosen_after_a_custom_deadline_should_keep_how_long_it_lasts() {
+    let (mut s, mut commands) = state();
+    let id = writing_status(&mut s);
+    s.recent_status_messages.used(&id, "Lunch", StatusExpiry::Hour);
+    s.choose_status_expiry(StatusExpiry::Custom);
+    s.status_expiry.time = rune::TextEdit::new("12:00");
+    s.close_status_expiry();
+    let lunch = s.recent_status_messages.of(&id).next().cloned().unwrap();
+    s.choose_recent_status_message(&lunch);
+    s.save_status_message();
+    let [(request, _)] = drain(&mut commands)[..] else { panic!("one command") };
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    let kept = s.recent_status_messages.of(&id).next().map(|recent| recent.expiry());
+    assert_eq!(kept, Some(StatusExpiry::Hour));
+}

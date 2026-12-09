@@ -64,11 +64,14 @@ Date: 2026-11-22
   - Synapse turns Away (`unavailable`) back into online when the user sends a message, types or
     reads. A status chosen here is the user's word, so it holds: when the user's own presence,
     read again after a sync reports a change, says online while the status is Away and this
-    session announced it, the session announces Away again (saves held, outside the status's
-    lock, so syncs don't wait; a status synced in meanwhile is announced again by the next
-    sync) and reports what the server shows after. Still online means another session is
-    (Synapse shows the most present): no more corrections until the server shows otherwise or
-    a status is announced. Only the chosen status does this; a server's own idle
+    session announced it, the session announces Away again and reports what the server shows
+    after. It holds the saves' lock, which status-message saves and expiry clears take too, so
+    the message it read and puts back can't overwrite one cleared meanwhile; not the status's
+    lock, so syncs don't wait. A status synced in meanwhile, or a failed announcement, is
+    announced by the next sync. Still online after it means another session is online
+    (Synapse shows the most present) or this one was active meanwhile: it reads and tries again
+    after 30 s, doubling to at most 10 min, sooner when the server shows something else or a
+    status is announced. Only the chosen status does this; a server's own idle
     `unavailable` (no status chosen, or Online) still turns online with activity. Hidden is not affected. Servers with presence
     switched off accept the status but show nobody's.
 - **Status message:** what the user says they are up to ("🌴 On vacation"), Matrix presence's

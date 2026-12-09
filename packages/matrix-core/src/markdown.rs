@@ -186,16 +186,19 @@ pub fn rules(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Each person `text`'s links mention (`[words](https://matrix.to/#/@id)`, written inline): the
-/// byte range of the link's words in `text`, and the person's ID. Links in code aren't links.
+/// Each person or room `text`'s links mention (`[words](https://matrix.to/#/@id)`, written
+/// inline; a link to a message is no mention): the byte range of the link's words in `text`, and
+/// the person's ID or the room's ID or alias. Links in code aren't links.
 ///
 /// ```
 /// use matrix_core::markdown::mentions;
 /// let text = "hi [Ada](https://matrix.to/#/@ada:x.org) `[B](https://matrix.to/#/@b:x.org)`";
 /// assert_eq!(mentions(text), [(4..7, "@ada:x.org".to_owned())]);
+/// let room = "see [Ops](https://matrix.to/#/#ops:x.org)";
+/// assert_eq!(mentions(room), [(5..8, "#ops:x.org".to_owned())]);
 /// ```
 pub fn mentions(text: &str) -> Vec<(Range<usize>, String)> {
-    if !text.contains("matrix.to/#/@") {
+    if !text.contains("matrix.to/#/") {
         return Vec::new();
     }
     let mut found = Vec::new();
@@ -204,7 +207,9 @@ pub fn mentions(text: &str) -> Vec<(Range<usize>, String)> {
     for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
         match event {
             Event::Start(Tag::Link { link_type: LinkType::Inline, dest_url, .. }) if open.is_none() => {
-                if let Some(crate::LinkTarget::User(id)) = crate::Permalink::parse(&dest_url).map(|link| link.target) {
+                if let Some(crate::LinkTarget::User(id) | crate::LinkTarget::Room { room: id, event: None }) =
+                    crate::Permalink::parse(&dest_url).map(|link| link.target)
+                {
                     open = Some((id, range.start + 1, range.start + 1));
                 }
             }
