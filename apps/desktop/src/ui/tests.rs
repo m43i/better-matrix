@@ -5979,6 +5979,20 @@ fn the_rail_should_badge_the_emoji_the_status_message_starts_with() {
 }
 
 #[test]
+fn a_status_message_past_its_deadline_should_leave_the_rail_before_the_server_clears_it() {
+    let rt = runtime(|s| {
+        let ada = AccountId::new(demo::ADA);
+        s.set_status_message(&ada, "🍕 Lunch");
+        let expiry = matrix_core::status::StatusMessageExpiry { message: "🍕 Lunch".into(), clear_at_ms: 1 };
+        s.apply(Event::StatusMessageExpiry { account: ada, expiry: Some(expiry) }, &mut rune::Tx::default());
+    });
+    assert!(rt.find(super::rail::STATUS_EMOJI).is_none());
+    let elements = rt.elements();
+    let button = elements.iter().find(|element| element.key.as_deref() == Some(super::rail::ACCOUNT_BUTTON));
+    assert_eq!(button.and_then(|button| button.help.as_deref()), None);
+}
+
+#[test]
 fn a_status_message_without_an_emoji_should_leave_the_rail_unbadged() {
     let rt = runtime(|s| s.set_status_message(&AccountId::new(demo::ADA), "Back at 3"));
     assert!(rt.find(super::rail::STATUS_EMOJI).is_none());
@@ -6000,8 +6014,12 @@ fn a_saved_status_message_should_be_offered_again_with_how_long_it_lasted() {
     press(&mut rt, "status-suggestion-meeting");
     rt.update(|s, _| s.choose_status_expiry(crate::state::StatusExpiry::Hour));
     press(&mut rt, "status-message-save");
-    press(&mut rt, "account-button");
-    press(&mut rt, "status-message-clear");
+    // The server takes it.
+    let ada = AccountId::new(demo::ADA);
+    let request = rt.state.accounts.get(&ada).and_then(|account| account.saving_status_message);
+    if let Some(request) = request {
+        rt.update(|s, tx| s.apply(Event::Finished { request, result: Ok(()) }, tx));
+    }
     press(&mut rt, "account-button");
     press(&mut rt, "status-message");
     press(&mut rt, "status-recent-0");
@@ -6039,6 +6057,15 @@ fn the_filter_should_keep_the_open_chat_listed() {
         s.filter_rooms(crate::state::RoomFilter::Unread);
     });
     assert!(rt.find("room-!lab:example.org").is_some());
+}
+
+#[test]
+fn the_people_filter_should_not_list_an_open_room() {
+    let rt = runtime(|s| {
+        s.select_room("!lab:example.org");
+        s.filter_rooms(crate::state::RoomFilter::People);
+    });
+    assert!(rt.find("room-!lab:example.org").is_none());
 }
 
 #[test]

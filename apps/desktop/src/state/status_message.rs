@@ -42,10 +42,17 @@ impl RecentStatusMessage {
 pub struct RecentStatusMessages(Vec<RecentStatusMessage>);
 
 impl RecentStatusMessages {
-    /// Puts `message` first among the account's, once, with how long it lasts.
+    /// Puts `message` first among the account's, once, with how long it lasts. A deadline kept
+    /// from before (`Expiry::At`: the message saved again as it was) keeps the length it had.
     pub fn used(&mut self, account: &AccountId, message: &str, expiry: Expiry) {
-        self.0.retain(|recent| recent.account != account.as_str() || recent.message != message);
-        let expiry = matches!(expiry, Expiry::Hour | Expiry::Today | Expiry::Week).then(|| expiry.id().to_owned());
+        let same = |recent: &RecentStatusMessage| recent.account == account.as_str() && recent.message == message;
+        let before = self.0.iter().find(|recent| same(recent)).and_then(|recent| recent.expiry.clone());
+        self.0.retain(|recent| !same(recent));
+        let expiry = match expiry {
+            Expiry::Hour | Expiry::Today | Expiry::Week => Some(expiry.id().to_owned()),
+            Expiry::At(_) => before,
+            Expiry::Never | Expiry::Custom => None,
+        };
         let recent = RecentStatusMessage { account: account.as_str().to_owned(), message: message.to_owned(), expiry };
         self.0.insert(0, recent);
         let mut kept = 0;
@@ -237,6 +244,21 @@ impl State {
         join(self.status_emoji.as_deref(), &self.status_edit.text)
     }
 
+    /// Wakes the app at the local deadline of the status message of the account on screen, so
+    /// the rail stops showing it then, rather than when the server confirms it cleared; true
+    /// the first time the app is polled past it.
+    pub(super) fn status_deadline(&mut self, tx: &mut Tx) -> bool {
+        let Some(at) = self.active_account().and_then(super::AccountData::status_message_clear_at) else {
+            return false;
+        };
+        let now = super::now_ms();
+        if at > now {
+            tx.wake_after(std::time::Duration::from_millis(at - now));
+            return false;
+        }
+        self.status_deadline_passed.replace(at) != Some(at)
+    }
+
     /// Stops writing, keeping the message set.
     pub fn cancel_status_message(&mut self) {
         self.status_draft = None;
@@ -244,6 +266,12 @@ impl State {
 
     /// Escape closes the deadline choices first, then stops writing.
     pub fn status_message_key(&mut self, key: &rune::KeyEvent, tx: &mut Tx) -> bool {
+        // Backspace at the start of the words takes the emoji off the button.
+        let edit = &self.status_edit;
+        if key.key == rune::Key::Backspace && edit.anchor == 0 && edit.focus == 0 && self.status_emoji.is_some() {
+            self.status_emoji = None;
+            return true;
+        }
         if key.key != rune::Key::Escape {
             return false;
         }
@@ -268,10 +296,30 @@ impl State {
         let message = self.status_draft_message();
         self.status_edit = TextEdit::default();
         self.status_emoji = None;
-        if let Some(saved) = self.write_status_message(&account, &message, clear_at) {
-            self.recent_status_messages.used(&account, &saved, choice);
-            self.shell.save_recent_status_messages(self.recent_status_messages.clone());
+        self.write_status_message(&account, &message, clear_at, Some(choice));
+    }
+
+    /// Puts a status message saved on `account` first among its recent ones.
+    pub(super) fn remember_status_message(&mut self, account: &AccountId, message: &str, expiry: Expiry) {
+        self.recent_status_messages.used(account, message, expiry);
+        self.shell.save_recent_status_messages(self.recent_status_messages.clone());
+    }
+
+    /// An emoji typed or pasted at the start of the status message being written goes on the
+    /// field's button, as one picked does; true when one did.
+    pub(super) fn lift_status_emoji(&mut self) -> bool {
+        if self.status_draft.is_none() {
+            return false;
         }
+        let edit = &mut self.status_edit;
+        let Some(emoji) = leading_emoji(&edit.text).map(str::to_owned) else { return false };
+        let cut = edit.text.len() - edit.text[emoji.len()..].trim_start().len();
+        let (anchor, focus) = (edit.anchor, edit.focus);
+        edit.set_selection(0, cut);
+        edit.insert("");
+        edit.set_selection(anchor.saturating_sub(cut), focus.saturating_sub(cut));
+        self.status_emoji = Some(emoji);
+        true
     }
 
     pub fn status_message_ready(&self) -> bool {
@@ -326,27 +374,37 @@ impl State {
     /// Sets the status message of `account` to `message`, trimmed and cut at [`MAX_LENGTH`]
     /// characters (blank clears it), showing it at once; closes the account menu.
     pub fn set_status_message(&mut self, account: &AccountId, message: &str) {
-        let _ = self.write_status_message(account, message, None);
+        self.write_status_message(account, message, None, None);
     }
 
-    /// The message set, trimmed and cut, if there is one and the account is known.
-    fn write_status_message(&mut self, account: &AccountId, message: &str, clear_at_ms: Option<u64>) -> Option<String> {
+    /// With `remember`, how long it lasts, a message saved goes first among the account's
+    /// recent ones: at once when it is already set, else once the server takes it.
+    fn write_status_message(
+        &mut self,
+        account: &AccountId,
+        message: &str,
+        clear_at_ms: Option<u64>,
+        remember: Option<Expiry>,
+    ) {
         self.status_draft = None;
         self.popover = None;
         let cut: String = message.trim().chars().take(MAX_LENGTH).collect();
         let message = Some(cut.trim_end().to_owned()).filter(|message| !message.is_empty());
         let clear_at_ms = clear_at_ms.filter(|_| message.is_some());
-        let data = self.accounts.get(account)?;
+        let Some(data) = self.accounts.get(account) else { return };
+        let remember = message.clone().zip(remember);
         if data.saving_status_message.is_none()
             && data.status_message() == message.as_deref()
             && data.status_message_clear_at() == clear_at_ms
         {
-            return message;
+            if let Some((message, expiry)) = remember {
+                self.remember_status_message(account, &message, expiry);
+            }
+            return;
         }
         let command = Command::SetStatusMessage { account: account.clone(), message: message.clone(), clear_at_ms };
-        let request = self.dispatch(command, Purpose::StatusMessage { account: account.clone() });
-        self.accounts.status_message_chosen(account, message.clone(), request);
-        message
+        let request = self.dispatch(command, Purpose::StatusMessage { account: account.clone(), remember });
+        self.accounts.status_message_chosen(account, message, request);
     }
 
     /// An emoji picked for the message being written: it starts the message, on the field's
@@ -465,6 +523,15 @@ mod tests {
         assert_eq!(recent.of(&ada).count(), RECENT);
         assert_eq!(recent.of(&ada).next().map(|recent| recent.message.as_str()), Some("Message 6"));
         assert_eq!(recent.of(&bob).count(), 1, "another account's stay");
+    }
+
+    #[test]
+    fn a_status_message_saved_again_unchanged_should_keep_how_long_it_lasted() {
+        let ada = AccountId::new("@ada:example.org");
+        let mut recent = RecentStatusMessages::default();
+        recent.used(&ada, "Lunch", Expiry::Hour);
+        recent.used(&ada, "Lunch", Expiry::At(1_000));
+        assert_eq!(recent.of(&ada).next().map(RecentStatusMessage::expiry), Some(Expiry::Hour));
     }
 
     #[test]

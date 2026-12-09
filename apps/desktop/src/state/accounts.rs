@@ -73,6 +73,8 @@ pub struct TimelineItem {
     pub link: Option<String>,
     /// The custom emoji its text shows, to fetch while it is on screen.
     pub emotes: Vec<matrix_core::MediaRef>,
+    /// The hashtags its text shows as links, without `#`: what `#` offers in a composer.
+    pub hashtags: Vec<String>,
 }
 
 /// One entry of a room's timeline, ready to render.
@@ -640,6 +642,23 @@ pub struct RichText {
 }
 
 impl RichText {
+    /// The hashtags the text shows as links, without `#`: as Markdown draws them, or as the
+    /// links [`rich_body`] marks them with.
+    pub fn hashtags(&self) -> Vec<String> {
+        match &self.markdown {
+            Some(source) => matrix_core::markdown::hashtags(source).into_iter().map(|found| found.tag).collect(),
+            None => self
+                .edit
+                .marks()
+                .iter()
+                .filter_map(|mark| match &mark.mark {
+                    rune::Mark::Link(url) => url.strip_prefix(super::HASHTAG_LINK).map(str::to_owned),
+                    _ => None,
+                })
+                .collect(),
+        }
+    }
+
     /// Matrix HTML as it shows: its mentions, spoilers, maths and custom emoji as pills.
     pub fn from_html(html: &str) -> Self {
         let edit = TextEdit::from_html(&matrix_core::html::to_pills(html, matrix_core::html::Pills::Display));
@@ -716,13 +735,14 @@ impl TimelineItem {
             MessageContent::Emote { body, html } => (rich_body(body, html.as_deref()), None, None),
             _ => (None, None, None),
         };
-        let emotes = rich
-            .iter()
-            .chain(gif.as_ref().and_then(|gif| gif.rest.as_ref()).and_then(|rest| rest.rich.as_ref()))
+        let shown =
+            || rich.iter().chain(gif.as_ref().and_then(|gif| gif.rest.as_ref()).and_then(|rest| rest.rich.as_ref()));
+        let emotes = shown()
             .flat_map(|rich| rich.edit.pills())
             .filter_map(|(_, id)| id.strip_prefix("emote:").and_then(matrix_core::MediaRef::from_mxc))
             .collect();
-        Self { message, rich, gif, link, emotes }
+        let hashtags = shown().flat_map(RichText::hashtags).collect();
+        Self { message, rich, gif, link, emotes, hashtags }
     }
 }
 
@@ -1006,6 +1026,13 @@ impl AccountData {
             .map(|expiry| expiry.clear_at_ms)
     }
 
+    /// The status message the user set on this account while its local deadline is still to
+    /// come at `now_ms`: past it, the message is due to go, though the server may not have heard
+    /// yet (offline, say).
+    pub fn live_status_message(&self, now_ms: u64) -> Option<&str> {
+        self.status_message().filter(|_| self.status_message_clear_at().is_none_or(|at| at > now_ms))
+    }
+
     fn index(&self) -> &RoomIndex {
         self.index.get_or_init(|| RoomIndex::new(&self.rooms, &self.spaces))
     }
@@ -1263,21 +1290,14 @@ impl AccountData {
         })
     }
 
-    /// The hashtags in the messages of the timelines kept, without their `#`: the latest used
-    /// first, each once whatever its case (as last written).
+    /// The hashtags the messages of the timelines kept show, without their `#`: the latest
+    /// used first, each once whatever its case (as last written).
     pub fn hashtags(&self) -> Vec<String> {
         let mut used: Vec<(u64, &str)> = Vec::new();
-        for message in self.timelines.values().flat_map(RoomTimeline::messages) {
-            let (MessageContent::Text { body, .. }
-            | MessageContent::Notice { body, .. }
-            | MessageContent::Emote { body, .. }) = &message.content
-            else {
-                continue;
-            };
-            used.extend(
-                matrix_core::hashtags::ranges(body)
-                    .map(|range| (message.timestamp_ms, &body[range.start + 1..range.end])),
-            );
+        for entry in self.timelines.values().flat_map(|timeline| &timeline.entries) {
+            if let EntryView::Message(item) = &entry.kind {
+                used.extend(item.hashtags.iter().map(|tag| (item.message.timestamp_ms, tag.as_str())));
+            }
         }
         used.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
         let mut seen = std::collections::HashSet::new();
@@ -2244,6 +2264,20 @@ mod tests {
     fn a_hashtag_in_plain_text_should_link_to_its_search() {
         let edit = rich_body("ship it #release", None).map(|rich| rich.edit).unwrap_or_default();
         assert_eq!(links(&edit), [("#release", super::super::hashtag_link("#release"))]);
+    }
+
+    #[test]
+    fn a_hashtag_in_formatted_text_should_read_past_its_escapes() {
+        let opening = rich_body("#release", Some("<p>#release</p>")).unwrap_or_default();
+        assert_eq!(opening.hashtags(), ["release"]);
+        let underscored = rich_body("see #release_notes", Some("<p>see <b>#release_notes</b></p>")).unwrap_or_default();
+        assert_eq!(underscored.hashtags(), ["release_notes"]);
+    }
+
+    #[test]
+    fn a_hashtag_in_a_spoiler_should_not_be_offered() {
+        let html = r#"<p>see <span data-mx-spoiler="">#secret</span></p>"#;
+        assert!(rich_body("see #secret", Some(html)).unwrap_or_default().hashtags().is_empty());
     }
 
     #[test]

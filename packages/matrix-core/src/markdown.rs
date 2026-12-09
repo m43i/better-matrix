@@ -219,14 +219,15 @@ pub fn mentions(text: &str) -> Vec<(Range<usize>, String)> {
     found
 }
 
-/// The byte ranges of `text`'s hashtags ([`crate::hashtags`]) that Markdown shows as words:
-/// none in code, in a link's words or address, or in raw HTML.
+/// `text`'s hashtags ([`crate::hashtags::in_markdown`]) that Markdown shows as words: none in
+/// code, in a link's words or address, or in raw HTML.
 ///
 /// ```
 /// use matrix_core::markdown::hashtags;
-/// assert_eq!(hashtags("**#news** and `#code`"), [2..7]);
+/// let found = hashtags("**#news** and `#code`");
+/// assert_eq!((found[0].range.clone(), found.len()), (2..7, 1));
 /// ```
-pub fn hashtags(text: &str) -> Vec<Range<usize>> {
+pub fn hashtags(text: &str) -> Vec<crate::hashtags::Hashtag> {
     if !text.contains('#') {
         return Vec::new();
     }
@@ -241,8 +242,10 @@ pub fn hashtags(text: &str) -> Vec<Range<usize>> {
             _ => {}
         }
     }
-    crate::hashtags::ranges(text)
-        .filter(|tag| words.iter().any(|range| range.start <= tag.start && tag.start < range.end))
+    crate::hashtags::in_markdown(text)
+        .into_iter()
+        // An escape's backslash lies before the words it escapes: overlapping them is enough.
+        .filter(|found| words.iter().any(|range| range.start < found.range.end && found.range.start < range.end))
         .collect()
 }
 

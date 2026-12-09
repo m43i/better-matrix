@@ -470,9 +470,11 @@ impl super::State {
         }
     }
 
-    /// Searches every chat of the account for the hashtag `tag` (without its `#`): a hashtag
-    /// pressed in a message. The caret rests after it, so it is searched as written rather
-    /// than offering rooms to limit the search to; Ctrl+F's room pill narrows it to one chat.
+    /// Searches the messages of every chat of the account for the hashtag `tag` (without its
+    /// `#`): a hashtag pressed in a message. Messages alone, as this device searches them: the
+    /// people and public room directories would send the words of an encrypted chat to the
+    /// server. The caret rests after it, so it is searched as written rather than offering
+    /// rooms to limit the search to; Ctrl+F's room pill narrows it to one chat.
     pub fn search_hashtag(&mut self, tag: &str) {
         if !matrix_core::hashtags::is_tag(tag) {
             return;
@@ -480,6 +482,7 @@ impl super::State {
         self.reset_search();
         self.open_search();
         if self.popover == Some(super::Popover::Search) {
+            self.search.filter = SearchFilter::Messages;
             self.search.field.insert(&format!("#{tag} "));
         }
     }
@@ -501,6 +504,9 @@ impl super::State {
             self.open_search();
             return;
         }
+        // The words of a search showing (a hashtag pressed) carry on, in this chat alone.
+        let words =
+            Some(self.search.query()).filter(|words| self.popover == Some(super::Popover::Search) && !words.is_empty());
         self.reset_search();
         self.open_search();
         if self.popover == Some(super::Popover::Search) {
@@ -508,6 +514,9 @@ impl super::State {
             field.undo_group(|edit| {
                 edit.insert_pill(id, &label);
                 edit.insert(" ");
+                if let Some(words) = &words {
+                    edit.insert(&format!("{words} "));
+                }
             });
         }
     }

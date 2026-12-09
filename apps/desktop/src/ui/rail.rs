@@ -120,7 +120,7 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette) -> El {
             .focusable(true)
             .on_press(|s: &mut State| s.toggle_popover(Popover::AccountSwitcher))
             .child(status_dot(account.status, 14.0, p.rail_bg, p).absolute(TILE - 10.0, TILE - 10.0));
-        if let Some(message) = account.status_message() {
+        if let Some(message) = account.live_status_message(crate::state::now_ms()) {
             // The emoji the message starts with sits on the bottom left corner, clear of the
             // status dot (bottom right) and the unread dot (top right); the whole message, and
             // when it clears, are on hover.

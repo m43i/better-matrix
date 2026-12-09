@@ -13,6 +13,15 @@ use std::ops::Range;
 /// The characters that may come right before a hashtag's `#`, besides spaces.
 const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '\u{201c}', '\u{2018}', '«', '*', '_', '~', '>'];
 
+/// A hashtag found in text: where it is, `#` included, and the tag without its `#`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hashtag {
+    /// Its byte range in the text scanned, `#` (or its escape) included.
+    pub range: Range<usize>,
+    /// The tag as it reads, without `#`.
+    pub tag: String,
+}
+
 /// The byte ranges of `text`'s hashtags, `#` included, in order.
 ///
 /// ```
@@ -22,25 +31,61 @@ const OPENERS: &[char] = &['(', '[', '{', '"', '\'', '\u{201c}', '\u{2018}', '«
 /// assert_eq!(tags, ["#release-2"]);
 /// ```
 pub fn ranges(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
-    text.char_indices().filter(|&(_, c)| c == '#').filter_map(move |(at, _)| {
-        let before = text[..at].chars().next_back();
+    let chars: Vec<(char, Range<usize>)> = text.char_indices().map(|(at, c)| (c, at..at + c.len_utf8())).collect();
+    scan(&chars).into_iter().map(|found| found.range)
+}
+
+/// `text`'s hashtags as Markdown reads them: a backslash escape (`\#release`, `release\_notes`,
+/// as Matrix HTML read back as Markdown writes them) counts as the character it escapes.
+///
+/// ```
+/// use matrix_core::hashtags::in_markdown;
+/// let found = in_markdown("\\#release\\_notes");
+/// assert_eq!((found[0].range.clone(), found[0].tag.as_str()), (0..16, "release_notes"));
+/// ```
+pub fn in_markdown(text: &str) -> Vec<Hashtag> {
+    let mut chars = Vec::new();
+    let mut iter = text.char_indices().peekable();
+    while let Some((at, c)) = iter.next() {
+        match iter.peek() {
+            Some(&(next_at, next)) if c == '\\' && next.is_ascii_punctuation() => {
+                iter.next();
+                chars.push((next, at..next_at + next.len_utf8()));
+            }
+            _ => chars.push((c, at..at + c.len_utf8())),
+        }
+    }
+    scan(&chars)
+}
+
+/// The hashtags in `chars`: each character as it reads, with the bytes it takes in the text.
+fn scan(chars: &[(char, Range<usize>)]) -> Vec<Hashtag> {
+    let mut found = Vec::new();
+    for (at, (c, range)) in chars.iter().enumerate() {
+        if *c != '#' {
+            continue;
+        }
+        let before = at.checked_sub(1).map(|before| chars[before].0);
         if before.is_some_and(|c| !c.is_whitespace() && !OPENERS.contains(&c)) {
-            return None;
+            continue;
         }
-        let rest = &text[at + 1..];
-        if !rest.chars().next().is_some_and(char::is_alphabetic) {
-            return None;
+        let rest = &chars[at + 1..];
+        if !rest.first().is_some_and(|(c, _)| c.is_alphabetic()) {
+            continue;
         }
-        let len = rest.find(|c: char| !in_tag(c)).unwrap_or(rest.len());
+        // A room's address (`#team.ops:example.org`): the word runs on to a `:` and a server.
+        let word = rest.iter().take_while(|(c, _)| !c.is_whitespace());
+        let mut word = word.map(|(c, _)| *c).skip_while(|c| *c != ':');
+        if word.next() == Some(':') && word.next().is_some_and(char::is_alphanumeric) {
+            continue;
+        }
+        let len = rest.iter().take_while(|(c, _)| in_tag(*c)).count();
         // A dash or underscore ending it is the sentence's, not the tag's.
-        let tag = rest[..len].trim_end_matches(['-', '_']);
-        let after = &rest[tag.len()..];
-        // `#room:server` is a room's address.
-        if after.starts_with(':') && after[1..].chars().next().is_some_and(|c| !c.is_whitespace()) {
-            return None;
-        }
-        Some(at..at + 1 + tag.len())
-    })
+        let len = len - rest[..len].iter().rev().take_while(|(c, _)| matches!(c, '-' | '_')).count();
+        let tag: String = rest[..len].iter().map(|(c, _)| *c).collect();
+        found.push(Hashtag { range: range.start..rest[len - 1].1.end, tag });
+    }
+    found
 }
 
 /// Whether `c` can be part of a hashtag after its first letter.
@@ -84,7 +129,15 @@ mod tests {
 
     #[test]
     fn a_room_address_should_be_no_tag() {
-        assert_eq!(tags("join #rust:matrix.org"), Vec::<&str>::new());
+        assert_eq!(tags("join #rust:matrix.org or #team.ops:example.org."), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn an_escaped_hash_and_underscore_should_read_as_written() {
+        let found = in_markdown("\\#release and #release\\_notes");
+        let tags: Vec<&str> = found.iter().map(|found| found.tag.as_str()).collect();
+        assert_eq!(tags, ["release", "release_notes"]);
+        assert_eq!(found[1].range, 14..29);
     }
 
     #[test]

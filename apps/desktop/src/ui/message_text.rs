@@ -316,11 +316,11 @@ fn hashtags_as_links(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, 
     }
     let mut out = String::with_capacity(source.len() + tags.len() * 32);
     let mut at = 0;
-    for tag in tags {
-        out.push_str(&source[at..tag.start]);
-        let words = &source[tag.clone()];
-        out.push_str(&format!("[{words}](<{}>)", crate::state::hashtag_link(words)));
-        at = tag.end;
+    for found in tags {
+        out.push_str(&source[at..found.range.start]);
+        let words = &source[found.range.clone()];
+        out.push_str(&format!("[{words}](<{}>)", crate::state::hashtag_link(&found.tag)));
+        at = found.range.end;
     }
     out.push_str(&source[at..]);
     std::borrow::Cow::Owned(out)

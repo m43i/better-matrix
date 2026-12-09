@@ -10960,3 +10960,88 @@ fn removing_a_room_from_home_should_list_it_in_its_space_alone() {
     assert!(!listed_in(&s, &Scope::Home).contains(&"!meetup:example.org".to_owned()));
     assert_eq!(s.notice.as_deref(), Some(t!("room_menu.removed_home")));
 }
+
+#[test]
+fn a_hashtag_pressed_should_search_this_devices_messages_alone() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    drain(&mut commands);
+    s.search_hashtag("release");
+    rest_search(&mut s);
+    let sent = all_commands(&mut commands);
+    assert!(sent.iter().any(|c| matches!(c, Command::SearchMessages { term, .. } if term == "#release")));
+    assert!(
+        !sent.iter().any(|c| matches!(c, Command::SearchPeople { .. } | Command::SearchDirectory { .. })),
+        "the server hears nothing of it: {sent:?}"
+    );
+}
+
+#[test]
+fn searching_a_hashtag_in_the_open_chat_should_keep_the_hashtag() {
+    let (mut s, mut commands) = state();
+    with_rooms(&mut s, &AccountId::new("@a:example.org"), &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    s.search_hashtag("release");
+    s.search_in_chat();
+    drain(&mut commands);
+    rest_search(&mut s);
+    let sent = all_commands(&mut commands);
+    assert!(sent.iter().any(|c| matches!(
+        c,
+        Command::SearchMessages { term, scope, .. } if term == "#release" && scope.rooms == ["!one:x"]
+    )));
+}
+
+/// An account writing a status message, with its menu open.
+fn writing_status(s: &mut State) -> AccountId {
+    let id = AccountId::new("@a:example.org");
+    apply(s, Event::AccountAdded(account(id.as_str())));
+    s.toggle_popover(Popover::AccountSwitcher);
+    s.edit_status_message();
+    id
+}
+
+#[test]
+fn a_status_message_should_be_remembered_once_the_server_takes_it() {
+    let (mut s, mut commands) = state();
+    let id = writing_status(&mut s);
+    s.status_edit = rune::TextEdit::new("Lunch");
+    s.save_status_message();
+    assert_eq!(s.recent_status_messages.of(&id).count(), 0, "not before it is saved");
+    let [(request, _)] = drain(&mut commands)[..] else { panic!("one command") };
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    assert_eq!(s.recent_status_messages.of(&id).next().map(|recent| recent.message.as_str()), Some("Lunch"));
+}
+
+#[test]
+fn a_status_message_the_server_refused_should_not_be_remembered() {
+    let (mut s, mut commands) = state();
+    let id = writing_status(&mut s);
+    s.status_edit = rune::TextEdit::new("Lunch");
+    s.save_status_message();
+    let [(request, _)] = drain(&mut commands)[..] else { panic!("one command") };
+    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+    assert_eq!(s.recent_status_messages.of(&id).count(), 0);
+}
+
+#[test]
+fn an_emoji_pasted_into_the_status_message_should_go_on_its_button() {
+    let (mut s, _) = state();
+    writing_status(&mut s);
+    s.status_edit.insert("🌴 On vacation");
+    s.poll(&mut Tx::default());
+    assert_eq!((s.status_emoji.as_deref(), s.status_edit.text.as_str()), (Some("🌴"), "On vacation"));
+    assert_eq!(s.status_edit.focus, "On vacation".len(), "the caret stays after the words");
+}
+
+#[test]
+fn backspace_before_the_words_should_take_the_emoji_off() {
+    let (mut s, _) = state();
+    writing_status(&mut s);
+    s.choose_status_suggestion("🌴 On vacation");
+    s.status_edit.set_selection(0, 0);
+    let backspace = rune::KeyEvent { key: rune::Key::Backspace, mods: rune::Mods::default() };
+    assert!(s.status_message_key(&backspace, &mut Tx::default()));
+    assert_eq!(s.status_draft_message(), "On vacation");
+}

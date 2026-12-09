@@ -179,8 +179,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   chips in the accent colour; one naming the reader is filled, and the row of a message whose
   push rules highlight it (`Message::highlighted`) gets a warm tint and bar, as in Slack.
 - **Suggestions** (`state::suggest`): the word before the caret asks for them when it starts
-  with `@` (room members, then `@room`), `#` (hashtags seen in the timelines kept that go on
-  from the word, latest first, at most half the list when rooms match too; then joined rooms,
+  with `@` (room members, then `@room`), `#` (hashtags the timelines kept show as links, each
+  message's found once as it is made (`TimelineItem::hashtags`), that go on from the word,
+  latest first, at most half the list when rooms match too; then joined rooms,
   not direct chats), `:` and two
   letters (the packs' custom emoji, then emoji whose short code starts with it, then whose name
   holds it) or `/` at the start of the message (commands). Never inside code, a pill or a
@@ -192,13 +193,16 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   typed in a room whose list isn't here (`load_for_suggestions`, from `poll`). The list sits on
   the composer's frame at the window's root and takes no focus.
 - **Hashtags** (`matrix_core::hashtags`): a `#` where a word may start, then a letter and
-  letters, digits, `_` or `-` (`#release-2`); not `#42`, not a room address (`#rust:matrix.org`).
-  Matrix has no hashtag event, so a hashtag is only text: every client sees it and the local
-  message search finds it as written. Messages draw hashtags as links outside code and links
-  (`markdown::hashtags`, and link marks in `rich_body` for text drawn without Markdown) to
-  `HASHTAG_LINK`; pressing one opens the top bar's search for it across the account's chats,
-  the caret after it so it is searched rather than offering rooms. Ctrl+F's room pill narrows
-  that to one chat.
+  letters, digits, `_` or `-` (`#release-2`); not `#42`, not a room address
+  (`#team.ops:example.org`). Matrix has no hashtag event, so a hashtag is only text: every
+  client sees it and the local message search finds it as written. Messages draw hashtags as
+  links outside code, links and spoilers (`markdown::hashtags`, which reads Markdown's escapes
+  as the characters they stand for, as other clients' HTML read back as Markdown escapes `#`
+  and `_`; and link marks in `rich_body` for text drawn without Markdown) to `HASHTAG_LINK`.
+  Pressing one opens the top bar's search for it across the account's chats, messages alone
+  (the people and room directories would send an encrypted chat's words to the server), the
+  caret after it so it is searched rather than offering rooms. Ctrl+F then keeps the words and
+  adds the open chat's pill.
 - **Slash commands** (`state::slash`): `/me`, `/shrug`, `/tableflip`, `/unflip`, `/lenny`,
   `/plain`, `/spoiler`, `/invite`, `/join`, `/leave`, `/topic`, `/nick`. Each becomes something
   that exists: an emote or text through the usual send (with the draft's reply), an invite, the

@@ -113,8 +113,8 @@ Date: 2026-11-22
   sidebar to unread chats (`wants_attention`), mentions, people (direct chats), rooms or
   favourites, one at a time, as Element's quick filters do. It applies to every scope of every
   account and lasts until the app quits; nothing is saved. Sections left empty, the drafts row,
-  invitations and "New section" hide while one applies; the open chat stays listed so Unread
-  doesn't drop the room being read. The button takes an accent fill and dot while a filter
+  invitations and "New section" hide while one applies; under Unread and Mentions the open chat
+  stays listed, so reading it doesn't drop it. The button takes an accent fill and dot while a filter
   applies, and a filter that leaves nothing offers to show every chat. Dragging rooms and
   sections is off while filtered, as drop places count rows the filter hides.
 - **Desktop pane widths:** the sidebar's right edge and the side panel's or thread's left

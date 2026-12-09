@@ -61,8 +61,14 @@ impl RoomFilter {
         }
     }
 
+    /// Whether `room` is listed under this filter while `open` is the room on screen: Unread and
+    /// Mentions keep the open room, which reading takes out of them.
+    pub fn lists(self, room: &RoomSummary, open: Option<&str>) -> bool {
+        self.keeps(room) || (matches!(self, Self::Unread | Self::Mentions) && open == Some(room.room_id.as_str()))
+    }
+
     /// Whether `room` stays listed under this filter.
-    pub fn keeps(self, room: &RoomSummary) -> bool {
+    fn keeps(self, room: &RoomSummary) -> bool {
         match self {
             Self::All => true,
             Self::Unread => super::wants_attention(room),
@@ -74,8 +80,7 @@ impl RoomFilter {
     }
 }
 
-/// `views` narrowed to the rooms `filter` keeps and the room open (so the room being read
-/// doesn't leave the list under Unread), dropping the sections left empty. All filter keeps
+/// `views` narrowed to the rooms `filter` lists, dropping the sections left empty. All keeps
 /// them as they are.
 pub fn filtered<'a>(views: Vec<SectionView<'a>>, filter: RoomFilter, open: Option<&str>) -> Vec<SectionView<'a>> {
     if filter == RoomFilter::All {
@@ -84,7 +89,7 @@ pub fn filtered<'a>(views: Vec<SectionView<'a>>, filter: RoomFilter, open: Optio
     views
         .into_iter()
         .map(|mut view| {
-            view.rooms.retain(|room| filter.keeps(room) || open == Some(room.room_id.as_str()));
+            view.rooms.retain(|room| filter.lists(room, open));
             view
         })
         .filter(|view| !view.rooms.is_empty())

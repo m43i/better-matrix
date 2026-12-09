@@ -96,7 +96,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
     let filtering = filter != RoomFilter::All;
     if let Some(room) = crate::state::note_to_self(account, &scope) {
         let selected = open == Some(room.room_id.as_str());
-        if filter.keeps(room) || selected {
+        if filter.lists(room, open) {
             let row = room_row(room, None, None, selected, false, s, p);
             top = top.child(col().key(NOTE_TO_SELF_ROW).w_full().child(row));
             tops = true;
