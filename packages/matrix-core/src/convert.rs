@@ -134,6 +134,12 @@ pub(crate) async fn room_summary(
         call,
         activity_ms: latest.timestamp().map(|at| at.get().into()),
         latest_event_id: latest.event_id().map(|id| id.to_string()),
+        latest_in_thread: match &latest {
+            matrix_sdk_base::latest_event::LatestEventValue::Remote(event) => {
+                matrix_sdk::serde_helpers::extract_thread_root(event.raw()).is_some()
+            }
+            _ => false,
+        },
         encrypted: room.encryption_state().is_encrypted(),
         public: !private_join_rule(room.join_rule().as_ref()),
         can_rename: rights.name,

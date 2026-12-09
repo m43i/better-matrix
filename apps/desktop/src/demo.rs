@@ -1019,6 +1019,7 @@ fn room(id: &str, name: &str, topic: Option<&str>, unread: u64, mentions: u64) -
         call: matrix_core::RoomCall { via: Some(matrix_core::CallVia::Rtc), ..matrix_core::RoomCall::default() },
         activity_ms: None,
         latest_event_id: None,
+        latest_in_thread: false,
         encrypted: true,
         public: false,
         can_rename: true,

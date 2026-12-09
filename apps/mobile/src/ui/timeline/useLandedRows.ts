@@ -11,22 +11,23 @@ import { bringsHistory, type Row } from '../../state/plan';
 export const SETTLE_MS = 120;
 
 /**
- * The rows to draw: `rows` as they are, but for history arriving above what is drawn, held back
- * while `paging` (a page on its way, or the timeline opening) and until it has stopped changing
- * for `SETTLE_MS`, then shown at once.
+ * The rows to draw: `rows` as they are, but held back while the timeline is `opening` (its first
+ * rows, or a thread's replies under its root, come in several changes), and for history arriving
+ * above what is drawn while `paging`; shown at once when the changes have stopped for
+ * `SETTLE_MS`.
  */
-export function useLandedRows(rows: Row[], paging: boolean): Row[] {
+export function useLandedRows(rows: Row[], opening: boolean, paging: boolean): Row[] {
   const [landed, setLanded] = useState(rows);
-  const holds = landed !== rows && bringsHistory(landed, rows);
+  const holds = landed !== rows && (opening || bringsHistory(landed, rows));
 
   if (landed !== rows && !holds) setLanded(rows);
 
   useEffect(() => {
-    if (!holds || paging) return;
+    if (!holds || opening || paging) return;
     const timer = setTimeout(() => setLanded(rows), SETTLE_MS);
 
     return () => clearTimeout(timer);
-  }, [holds, paging, rows]);
+  }, [holds, opening, paging, rows]);
 
   return holds ? landed : rows;
 }

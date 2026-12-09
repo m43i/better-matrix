@@ -248,7 +248,7 @@ export function Timeline({
   );
 
   // What the list draws: history lands whole, once its pages stop arriving (`useLandedRows`).
-  const landed = useLandedRows(planned, timeline.opening || timeline.loadingOlder);
+  const landed = useLandedRows(planned, timeline.opening, timeline.loadingOlder);
   // A page loading shows over the list, not as its first row: the list holds its first visible
   // row in place as history lands above it, and a loading row on top would be that row, so the
   // history would push the view down instead of growing above it.
@@ -318,7 +318,14 @@ export function Timeline({
 
   // Marking read: the newest message on screen while the user looks at it.
   const lastMarked = useRef<Marked | null>(null);
-  const newest = newestSent(timeline.entries);
+  // Only once it is drawn: held back while the timeline opens, it isn't on screen yet.
+  const newestEntry = newestSent(timeline.entries);
+
+  const newest =
+    newestEntry !== null && (landed === planned || rowOf(rows, newestEntry) >= 0)
+      ? newestEntry
+      : null;
+
   const readBoundary = timeline.readBoundary;
   useEffect(() => {
     const fullyRead =

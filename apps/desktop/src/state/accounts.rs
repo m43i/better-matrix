@@ -815,14 +815,6 @@ pub fn rich_body(plain: &str, html: Option<&str>) -> Option<RichText> {
     Some(RichText { edit, code, markdown })
 }
 
-/// Whether the kept timeline of `room_id` shows a thread with a reply the user hasn't read: the
-/// room's counts still hold that reply, as reading the room leaves its threads unread.
-fn shows_unread_thread(timelines: &HashMap<TimelineKey, RoomTimeline>, room_id: &str) -> bool {
-    timelines.get(&TimelineKey::room(room_id)).is_some_and(|timeline| {
-        timeline.messages().any(|message| message.thread.as_ref().is_some_and(|thread| thread.unread))
-    })
-}
-
 /// How many timelines off screen keep their entries, per account.
 const KEPT_TIMELINES: usize = 8;
 
@@ -1735,7 +1727,6 @@ impl Accounts {
             for room in &mut list.rooms {
                 if let Some(old) = cleared.remove(&room.room_id)
                     && old.still_cleared(room)
-                    && !shows_unread_thread(&account.timelines, &room.room_id)
                 {
                     account.cleared_unread.insert(room.room_id.clone(), old);
                     UnreadSnapshot::clear(room);
@@ -2144,9 +2135,18 @@ impl Accounts {
         Some(timeline)
     }
 
-    /// The thread under `root` was read: its root's summary stops showing an unread reply at
+    /// The thread under `root` was read up to `read` (`None`: its newest message): once that is
+    /// the newest reply the thread shows, its root's summary stops showing an unread reply at
     /// once, rather than when the engine next converts the root.
-    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str) {
+    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str, read: Option<&str>) {
+        let thread = TimelineKey::thread(room_id, root);
+        let newest = self
+            .get(id)
+            .and_then(|account| account.timeline(&thread))
+            .and_then(|timeline| timeline.messages().next_back());
+        if read.is_some_and(|read| newest.is_none_or(|newest| newest.event_id != read)) {
+            return;
+        }
         let Some(timeline) =
             self.get_mut(id).and_then(|account| account.timelines.get_mut(&TimelineKey::room(room_id)))
         else {
@@ -2209,14 +2209,14 @@ impl Accounts {
         }
     }
 
-    /// The user opened `room_id`: as [`Self::mark_read`], but the counts stay while its timeline
-    /// shows a thread with an unread reply, which opening the room doesn't read.
+    /// The user opened `room_id`: as [`Self::mark_read`], but the counts stay while its latest
+    /// event is a thread's reply. Opening a room reads its main timeline alone, and the SDK
+    /// counts the thread replies after that; with the latest event in the main timeline, they
+    /// all come before it and the counts go.
     pub fn mark_seen(&mut self, id: &AccountId, room_id: &str) {
-        let threads = self.get(id).is_some_and(|account| shows_unread_thread(&account.timelines, room_id));
-        if threads {
-            if let Some(room) = self.room_mut(id, room_id) {
-                room.marked_unread = false;
-            }
+        let Some(room) = self.room_mut(id, room_id) else { return };
+        if room.latest_in_thread {
+            room.marked_unread = false;
         } else {
             self.mark_read(id, room_id);
         }
@@ -2559,6 +2559,7 @@ mod tests {
             call: matrix_core::RoomCall::default(),
             activity_ms: None,
             latest_event_id: None,
+            latest_in_thread: false,
             encrypted: false,
             public: false,
             can_rename: false,

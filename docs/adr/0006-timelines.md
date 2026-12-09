@@ -528,14 +528,21 @@ see who is typing there.
     remains unseen, only the receipt advances; reaching the boundary advances the fully-read
     marker too. Thread reads use their threaded receipt and never advance the room-wide
     fully-read marker. Since the SDK counts thread replies after the main timeline's receipt as
-    unread, a thread read is followed by one unthreaded receipt on the room's newest event once
-    every message the device holds since the last room-wide read is covered by the main
-    timeline's receipt or its own thread's (`read_room_once_all_read`), judged by where the
-    receipts stand, never by when they were sent. The room list's "Mark as read" reads the
-    whole room, threads included. A thread root's summary carries `unread` (its latest reply is
-    someone else's and newer than the event the user's thread or unthreaded receipt
-    acknowledges); apps clear it at once when the thread is read, and the desktop keeps an opened
-    room's counts while its timeline shows such a thread.
+    unread, a thread read (to the reply it settled once, so a reply arriving meanwhile isn't
+    taken along) is followed by one unthreaded receipt on the room's newest event once every
+    message the device holds back to the last room-wide read, or the room's start, is covered by
+    the main timeline's receipt or its own thread's (`read_room_once_all_read`), judged by where
+    the receipts stand, never by when they were sent; a cache reaching neither proves nothing
+    and sends nothing. The room list's "Mark as read" reads the whole room, threads included.
+    A thread root's summary carries `unread`: its latest reply is someone else's and newer than
+    the event the user's thread or unthreaded receipt acknowledges (the main timeline's when the
+    thread has neither; an event the device doesn't hold counts as older than any it does). Apps
+    clear it at once when the read reaches the thread's newest reply. The room's counts are the
+    SDK's, which with threading off take the main timeline's receipt as reading everything
+    before it: a thread's reply older than the newest main message leaves the badge on opening
+    the room, while its dot, the server's count and other clients keep it unread. The desktop
+    clears an opened room's counts ahead of sync only when its latest event isn't a thread's
+    reply (`RoomSummary::latest_in_thread`), as the SDK's counts then outlast the opening.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

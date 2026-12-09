@@ -50,6 +50,7 @@ fn room(room_id: &str) -> RoomSummary {
         call: matrix_core::RoomCall::default(),
         activity_ms: None,
         latest_event_id: None,
+        latest_in_thread: false,
         encrypted: false,
         public: false,
         can_rename: true,
@@ -2168,40 +2169,47 @@ fn reading_a_thread_should_clear_its_roots_unread_reply_at_once() {
     assert_eq!(room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread), Some(false));
 }
 
-/// Opens `!one:x` (of `!one:x` and `!two:x`, two unread each) on a timeline whose root has a
-/// thread with an unread reply.
-fn room_with_unread_thread(s: &mut State, id: &AccountId) {
-    with_rooms(s, id, &["!one:x", "!two:x"], Vec::new());
+#[test]
+fn opening_a_room_should_keep_its_counts_while_its_latest_message_is_a_thread_reply() {
+    let (mut s, _) = state();
+    let id = AccountId::new("@a:example.org");
+    apply(&mut s, Event::AccountAdded(account(id.as_str())));
+    let rooms = vec![RoomSummary { latest_in_thread: true, ..room("!one:x") }, room("!two:x")];
+    apply(
+        &mut s,
+        Event::RoomsUpdated {
+            account: id.clone(),
+            list: RoomList { rooms, spaces: Vec::new(), invitations: Vec::new() },
+        },
+    );
+    s.select_room("!one:x");
+    assert_eq!(s.accounts.get(&id).and_then(|data| data.room("!one:x")).map(|room| room.unread), Some(2));
+}
+
+#[test]
+fn reading_a_thread_part_way_should_keep_its_roots_unread_reply() {
+    let (mut s, _) = state();
+    let id = AccountId::new("@a:example.org");
+    with_rooms(&mut s, &id, &["!one:x"], Vec::new());
     s.select_room("!one:x");
     let mut root = message_from("$root", "@grace:x", "Grace", None);
     if let matrix_core::EntryKind::Message(message) = &mut root.kind {
         message.thread =
-            Some(matrix_core::ThreadSummary { replies: 1, latest: None, latest_at: Some(2), unread: true });
+            Some(matrix_core::ThreadSummary { replies: 2, latest: None, latest_at: Some(3), unread: true });
     }
     let diffs = vec![matrix_core::TimelineDiff::Reset(vec![root])];
-    apply(s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
-}
-
-#[test]
-fn an_opened_rooms_counts_should_come_back_while_its_thread_is_unread() {
-    let (mut s, _) = state();
-    let id = AccountId::new("@a:example.org");
-    room_with_unread_thread(&mut s, &id);
-    let list = RoomList { rooms: vec![room("!one:x"), room("!two:x")], spaces: Vec::new(), invitations: Vec::new() };
-    apply(&mut s, Event::RoomsUpdated { account: id.clone(), list });
-    assert_eq!(s.accounts.get(&id).and_then(|data| data.room("!one:x")).map(|room| room.unread), Some(2));
-}
-
-#[test]
-fn opening_a_room_should_keep_its_counts_while_its_thread_is_unread() {
-    let (mut s, _) = state();
-    let id = AccountId::new("@a:example.org");
-    room_with_unread_thread(&mut s, &id);
-    let list = RoomList { rooms: vec![room("!one:x"), room("!two:x")], spaces: Vec::new(), invitations: Vec::new() };
-    apply(&mut s, Event::RoomsUpdated { account: id.clone(), list });
-    s.select_room("!two:x");
-    s.select_room("!one:x");
-    assert_eq!(s.accounts.get(&id).and_then(|data| data.room("!one:x")).map(|room| room.unread), Some(2));
+    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
+    s.open_thread("$root");
+    // Away from the window, so nothing reads the thread but the read below.
+    s.window_focused = false;
+    let key = TimelineKey::thread("!one:x", "$root");
+    let replies = vec![message_from("$r1", "@grace:x", "Grace", None), message_from("$r2", "@grace:x", "Grace", None)];
+    let diffs = vec![matrix_core::TimelineDiff::Reset(replies)];
+    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: key.clone(), diffs });
+    let read = Command::MarkRead { account: id.clone(), key, event_id: Some("$r1".into()), fully_read: false };
+    s.dispatch(read, Purpose::Read);
+    let room = s.accounts.timeline_mut(&id, &TimelineKey::room("!one:x")).unwrap();
+    assert_eq!(room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread), Some(true));
 }
 
 #[test]

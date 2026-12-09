@@ -3104,16 +3104,19 @@ impl State {
                     let _done = wait_turn(turn).await;
                     if let Some((account, timeline)) = reader {
                         let receipt = account.read_receipt_type().await;
-                        let fully_read = fully_read && key.thread.is_none();
-                        mark_timeline_read(&timeline, event_id.as_deref(), fully_read, receipt.clone()).await?;
                         if key.thread.is_some() {
+                            // The reply read is settled once, so the room's read that may follow
+                            // goes no further than the thread's receipt did.
                             let read = match event_id.as_deref() {
                                 Some(id) => Some(matrix_sdk::ruma::EventId::parse(id)?),
                                 None => timeline.latest_event_id().await,
                             };
                             if let Some(read) = read {
+                                timeline.send_single_receipt(receipt.clone(), read.clone()).await?;
                                 read_room_once_all_read(timeline.room(), &read, receipt).await?;
                             }
+                        } else {
+                            mark_timeline_read(&timeline, event_id.as_deref(), fully_read, receipt).await?;
                         }
                     }
                     Ok(Outcome::Done)
@@ -5535,8 +5538,9 @@ async fn mark_timeline_read(
 /// room-wide (unthreaded) read is read too, by the main timeline's receipt or its own thread's,
 /// reads the whole room with an unthreaded receipt on its newest event. The room's counts take
 /// in thread replies after the main timeline's receipt, so without it they'd keep a thread read
-/// there as unread. Judged on the events this device holds, newest first; one message from
-/// someone else that no receipt covers leaves the room as it is.
+/// there as unread. Judged on the events this device holds, newest first, back to the user's
+/// last room-wide read or the room's start; one message from someone else that no receipt covers,
+/// or a cache that holds neither, leaves the room as it is.
 async fn read_room_once_all_read(
     room: &matrix_sdk::Room,
     read: &matrix_sdk::ruma::EventId,
@@ -5575,11 +5579,18 @@ async fn read_room_once_all_read(
         marks.entry(read.to_owned()).or_default().push(extract_thread_root(event.raw()));
     }
 
+    // Only a scan that reaches what the user last read room-wide, or the room's very start, saw
+    // every message since: a cache that begins later may hide an unread reply further back.
     let mut read_along = HashSet::new();
+    let mut reached = false;
     for event in events.iter().rev() {
         let Some(event_id) = event.event_id() else { continue };
         if room_wide.contains(event_id) {
+            reached = true;
             break;
+        }
+        if event.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.create") {
+            reached = true;
         }
         let thread = extract_thread_root(event.raw());
         read_along.extend(marks.get(event_id).into_iter().flatten().cloned());
@@ -5590,7 +5601,9 @@ async fn read_room_once_all_read(
             return Ok(());
         }
     }
-    room.send_single_receipt(receipt, ReceiptThread::Unthreaded, newest.to_owned()).await?;
+    if reached {
+        room.send_single_receipt(receipt, ReceiptThread::Unthreaded, newest.to_owned()).await?;
+    }
     Ok(())
 }
 
@@ -6960,6 +6973,14 @@ mod tests {
     /// replies (`$reply` and `$reply2`, sent at 2 and 3), and the user's own unthreaded receipt
     /// on `read`, sent at `sent`. It reports every receipt and read-marker request it takes.
     fn read_thread_server(read: &str, sent: u64) -> (crate::test_server::Server, std::sync::mpsc::Receiver<String>) {
+        receipt_server(read, serde_json::json!({"ts": sent}))
+    }
+
+    /// [`read_thread_server`] with the user's own receipt on `read` as `receipt` says.
+    fn receipt_server(
+        read: &str,
+        receipt: serde_json::Value,
+    ) -> (crate::test_server::Server, std::sync::mpsc::Receiver<String>) {
         let (requests, received) = std::sync::mpsc::channel();
         let read = read.to_owned();
         let server = crate::test_server::Server::new(move |request| {
@@ -6973,7 +6994,7 @@ mod tests {
                 room["timeline"]["events"][0]["unsigned"] = serde_json::json!({"m.relations":{"m.thread":{"latest_event":reply("$reply2", 3),"count":2,"current_user_participated":false}}});
                 let events = room["timeline"]["events"].as_array_mut().expect("events");
                 events.extend([reply("$reply", 2), reply("$reply2", 3)]);
-                room["ephemeral"] = serde_json::json!({"events":[{"type":"m.receipt","content":{read.as_str():{"m.read":{"@a:example.org":{"ts":sent}}}}}]});
+                room["ephemeral"] = serde_json::json!({"events":[{"type":"m.receipt","content":{read.as_str():{"m.read":{"@a:example.org":receipt.clone()}}}}]});
             }
             response
         });
@@ -7039,6 +7060,24 @@ mod tests {
         let (server, received) = read_thread_server("$root", 1);
         let (_account, room) = synced_room(&server).await;
         let read = matrix_sdk::ruma::event_id!("$reply");
+        read_room_once_all_read(&room, read, ReceiptType::Read).await.expect("read room");
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
+    }
+
+    #[tokio::test]
+    async fn a_first_reply_after_the_room_was_read_should_be_unread() {
+        let (server, _received) = receipt_server("$root", serde_json::json!({"ts": 1, "thread_id": "main"}));
+        let (_account, room) = synced_room(&server).await;
+        assert!(crate::timeline::thread_unread(&room, "$root", "@b:example.org", 3).await);
+    }
+
+    #[tokio::test]
+    async fn reading_a_thread_should_leave_the_room_alone_without_its_last_room_wide_read_in_reach() {
+        // Everything held is read, the main timeline by its own receipt, but what came before
+        // the cache can't be told.
+        let (server, received) = receipt_server("$root", serde_json::json!({"ts": 1, "thread_id": "main"}));
+        let (_account, room) = synced_room(&server).await;
+        let read = matrix_sdk::ruma::event_id!("$reply2");
         read_room_once_all_read(&room, read, ReceiptType::Read).await.expect("read room");
         assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
     }

@@ -1576,14 +1576,14 @@ impl State {
 
     fn dispatch(&mut self, command: Command, purpose: Purpose) -> RequestId {
         let reading = match &command {
-            Command::MarkRead { account, key, .. } => Some((account.clone(), key.clone())),
+            Command::MarkRead { account, key, event_id, .. } => Some((account.clone(), key.clone(), event_id.clone())),
             _ => None,
         };
         let request = self.engine.send(command);
-        if let Some((account, key)) = reading {
+        if let Some((account, key, read)) = reading {
             self.receipts.sent(&account, &key, request);
             if let Some(root) = &key.thread {
-                self.accounts.thread_read(&account, &key.room_id, root);
+                self.accounts.thread_read(&account, &key.room_id, root, read.as_deref());
             }
         }
         self.pending.insert(request, purpose);
