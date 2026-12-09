@@ -1032,27 +1032,9 @@ fn spec() -> AppSpec<State> {
     }
 }
 
-/// Window-wide keys the focused element left unhandled.
+/// Window-wide keys the focused element left unhandled: closing one layer, stepping the preview.
+/// The app's shortcuts are the keymap's (`state::shortcuts`).
 fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
-    if rune::Keybind::new("mod+k").matches_tx(key, tx)
-        && s.screen() == state::Screen::Chat
-        && s.nav.account.is_some()
-        && s.modal.is_none()
-        && s.preview.is_none()
-    {
-        s.open_search();
-        return true;
-    }
-    // Find in the open chat: the search, limited to it.
-    if rune::Keybind::new("mod+f").matches_tx(key, tx)
-        && s.screen() == state::Screen::Chat
-        && s.nav.account.is_some()
-        && s.modal.is_none()
-        && s.preview.is_none()
-    {
-        s.search_in_chat();
-        return true;
-    }
     match key.key {
         // One press closes one layer: a held Escape's repeats close nothing more, as Rune's own
         // modals ignore them.
@@ -1125,6 +1107,7 @@ fn run_app() {
     // native window made shows the count again.
     let taskbar = platform::Taskbar::default();
     let app = App::new(spec())
+        .keymap(state::shortcuts::keymap())
         .on_focus(|s, focused, _| s.focus_changed(focused))
         .on_visibility(|s, visible, _| s.visibility_changed(visible))
         .on_window({

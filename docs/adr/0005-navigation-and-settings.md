@@ -464,6 +464,13 @@ Date: 2026-11-22
 - **Interface size:** `Cx::zoom(settings.zoom.factor())`, Rune's page zoom, on every run.
   - `Zoom` steps through 67, 75, 80, 90, 100, 110, 125, 150, 175%; 100% is the default.
   - Settings, Appearance has − / + and Reset; no shortcuts.
+- **Shortcuts** (`state::shortcuts`): one table, `Shortcut`, of window-wide commands, each with
+  a command ID and its keys (Ctrl+K search, Ctrl+F search in the open chat; Command on macOS).
+  Rune's `Keymap` (`App::keymap`) matches them before the focused field edits, so they work
+  from the composer; the view's root handles each ID (`El::on_action_id`) and runs it only on
+  the chat screen with an account and no dialog or preview open, else the keys go on to the
+  focused element. Hints beside what a shortcut opens take its label from the keymap. Closing
+  one layer with Escape and stepping the preview stay in `on_key`, after the focused element.
 - **Dev runs:** `turbo.json` passes the desktop session through (`globalPassThroughEnv`:
   display, `XDG_*`, D-Bus, locale, cursor), so the app runs as a native Wayland client rather
   than being scaled twice under XWayland.

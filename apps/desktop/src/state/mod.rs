@@ -54,6 +54,8 @@ mod sections;
 mod share;
 pub use share::{ShareCopy, Shared};
 mod settings;
+pub mod shortcuts;
+pub use shortcuts::Shortcut;
 mod sign_in;
 mod slash;
 mod status_message;

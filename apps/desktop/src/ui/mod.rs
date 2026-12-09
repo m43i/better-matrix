@@ -57,7 +57,7 @@ mod tests;
 use crate::i18n::t;
 use rune::{Color, Cx, El, col, el, row, text};
 
-use crate::state::{EmojiFor, Modal, Pane, Popover, Screen, SidePanel, State, WidgetPrompt};
+use crate::state::{EmojiFor, Modal, Pane, Popover, Screen, Shortcut, SidePanel, State, WidgetPrompt};
 use theme::{Palette, font};
 
 const UNVERIFIED_BAR: &str = "unverified-bar";
@@ -110,6 +110,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
     let banner_height = if unverified { cx.layout_size(UNVERIFIED_BAR).map_or(0.0, |size| size[1]) } else { 0.0 };
     let mut root = el().key("root").w_full().h_full().child(base.child(body.child(content)));
+    // The keymap's shortcuts, wherever focus is: bubbled up from it to here.
+    for shortcut in Shortcut::ALL {
+        root = root.on_action_id(shortcut.id(), move |s: &mut State, _| s.shortcut(shortcut));
+    }
     let panels = match (&s.popover, account) {
         (Some(Popover::AccountSwitcher), _) => {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);

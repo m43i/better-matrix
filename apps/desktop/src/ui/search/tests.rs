@@ -8,6 +8,7 @@ fn runtime(scene: fn(&mut State)) -> Runtime<State> {
     scene(&mut state);
     let mut rt = Runtime::new(state, ui::view, (1200.0, 760.0), Env::new(true, 1.0));
     rt.on_key = Some(crate::on_key);
+    rt.set_keymap(crate::state::shortcuts::keymap());
     rt.poll = crate::spec().poll;
     rt.frame(0.0);
     rt
@@ -450,6 +451,7 @@ fn moving_through_the_offers_in_a_short_window_should_keep_the_picked_one_in_sig
     demo::seed(&mut state);
     let mut rt = Runtime::new(state, ui::view, (900.0, 300.0), Env::new(true, 1.0));
     rt.on_key = Some(crate::on_key);
+    rt.set_keymap(crate::state::shortcuts::keymap());
     rt.poll = crate::spec().poll;
     rt.frame(0.0);
     shortcut(&mut rt);
@@ -474,6 +476,7 @@ fn typing_on_after_moving_down_the_offers_should_show_the_first_one_again() {
     demo::stress(&mut state);
     let mut rt = Runtime::new(state, ui::view, (900.0, 260.0), Env::new(true, 1.0));
     rt.on_key = Some(crate::on_key);
+    rt.set_keymap(crate::state::shortcuts::keymap());
     rt.poll = crate::spec().poll;
     rt.frame(0.0);
     shortcut(&mut rt);
