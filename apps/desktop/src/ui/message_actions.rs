@@ -5,7 +5,8 @@ use matrix_core::{MessageContent, RoomKind, TimelineKey};
 use rune::{El, col, row, text};
 
 use super::components::{
-    ButtonKind, Tone, at_point, button, dialog as frame, divider, field_input, media_avatar, menu_action, popover_panel,
+    ButtonKind, Tone, at_point, button, dialog as frame, divider, field_input, media_avatar, menu_action,
+    modal_popover, popover_panel,
 };
 use super::{
     icons,
@@ -212,11 +213,7 @@ pub fn menu(
     }
     // The panel shrinks to the room `anchored_fit` leaves it and scrolls the rest.
     let panel = panel.max_h((window[1] - 16.0).max(100.0)).shrink().min_h(0.0);
-    let menu = col()
-        .key("message-menu-layer")
-        .role("menu")
-        .focus_group()
-        .modal(true, State::close_popover)
+    let menu = modal_popover(col().key("message-menu-layer").role("menu").focus_group())
         .min_h(0.0)
         .child(panel.scroll(rune::ScrollSpec { stick_bottom: false }));
     match at {

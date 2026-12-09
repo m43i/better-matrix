@@ -120,7 +120,10 @@ Date: 2026-11-22
 - **Desktop pane widths:** the sidebar's right edge and the side panel's or thread's left
   edge are six-point drag handles with the column-resize cursor. Arrow keys adjust a focused
   handle by ten points (Right/Up widens, Left/Down narrows); Home and End choose its limits.
-  Escape or losing window focus cancels a drag and restores the previous width.
+  Escape or losing window focus cancels a drag and restores the previous width. A drag runs
+  through Rune's clamped splitter machine (`rune_kit::headless::split_drag`); rune-kit's
+  `SplitPane` itself doesn't fit, as it splits by ratio (widths would change with the window)
+  and has no maximum.
   - `PaneWidths` keeps preferred widths for the window's session, across rooms and accounts:
     sidebar 260, side panel 320, thread 420 points. The rail stays fixed at 68.
   - The sidebar stays between 220 and 420 points; right-hand panels between 300 and 640.
@@ -363,7 +366,11 @@ Date: 2026-11-22
   orderly exit so the app can finish the latest settings save, stop the engine and release the
   instance.
 - **Toasts:** one at a time at the window's top right (`State::notice`), gone after six seconds
-  or on its close button. Each says what it reports (`NoticeKind`): a problem (warning icon),
+  or on its close button. The six seconds wait while the pointer is over it, so it never goes
+  from under the pointer: Rune's headless toast stack keeps the time (`ToastStack`, the notice
+  its only toast), and its headless `Toast` makes it a live region (an alert for a problem, a
+  status otherwise). rune-kit's styled `Toast` and `ToastRegion` would bring their own look; a
+  countdown bar would redraw every frame while a notice shows, so there is none. Each says what it reports (`NoticeKind`): a problem (warning icon),
   something to know (info), or that something worked (check), so "Copied" doesn't read as an
   error. It belongs to the topmost full-window layer (the preview, an open dialog, or the window)
   and paints raised, so it shows over dialogs and menus and stays clickable while a dialog holds
@@ -372,8 +379,8 @@ Date: 2026-11-22
   the UI thread; account settings live on the homeserver.
   - Every desktop dialog uses the shared modal layer's Rune focus trap and Escape dismissal.
     Attachment previews and selects above a dialog have their own traps; Escape dismisses
-    the topmost overlay first. Popover fields (search, new chat and emoji) intercept Escape
-    before the text editor consumes it to blur; the window handles Escape for other popovers.
+    the topmost overlay first. Escape in the top bar's search field closes the search and
+    leaves the field; any other popover closes itself on Escape (ADR 0002, Overlays).
   - A modal to look through or manage (Settings, room settings, saved messages, the sticker
     manager, a directory, an invite list, an edit history, an event's source) closes with an X
     beside its title (`closable_dialog`), never a Close or Done button at the bottom. A dialog

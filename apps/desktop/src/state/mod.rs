@@ -80,6 +80,7 @@ use matrix_core::{
     SignInInput, TimelineKey, VerificationStep,
 };
 use rune::{TextEdit, Tx};
+use rune_kit::headless::toast::{ToastEffect, ToastEvent, ToastStack};
 
 pub use account_actions::{KeyFile, KeyFileStep, KeyTransfer, PasswordForm, RecoveryKeyFor};
 pub use accounts::READ_MARKER_FADE;
@@ -1291,8 +1292,10 @@ pub struct State {
     pending_link: Option<matrix_core::Permalink>,
     /// Whether the app opens at login, as the system last said (Settings › General).
     pub open_at_login: OpenAtLogin,
-    /// The notice on screen and since when, so it goes after a while.
-    notice_shown: Option<(String, f64)>,
+    /// The notice's timer, as Rune's toast stack keeps one (its only toast is the notice, keyed
+    /// by its message): it counts down while the notice shows and waits while the pointer is
+    /// over it, so the notice goes after a while but never from under the pointer.
+    notice_timer: ToastStack<()>,
     /// Where a dialog's text field types when its dialog has just closed.
     scratch: TextEdit,
     /// Set by a timeline's scroll handler when its view nears the oldest loaded message;
@@ -1426,7 +1429,7 @@ impl State {
             notice: None,
             pending_link: None,
             open_at_login: OpenAtLogin::default(),
-            notice_shown: None,
+            notice_timer: ToastStack::default(),
             scratch: TextEdit::new(""),
             near_top: Arc::new(AtomicBool::new(false)),
             at_bottom: Arc::new(AtomicBool::new(false)),
@@ -5003,17 +5006,6 @@ impl State {
         }
     }
 
-    /// A popover's field must dismiss before the editor consumes Escape to blur itself.
-    pub fn popover_input_key(&mut self, key: &rune::KeyEvent, tx: &mut Tx) -> bool {
-        if key.key == rune::Key::Escape && self.popover.is_some() {
-            self.close_popover();
-            tx.blur();
-            true
-        } else {
-            false
-        }
-    }
-
     /// Opens a room's context menu, or closes it when it is already open.
     pub fn toggle_room_menu(&mut self, room_id: &str) {
         let open = matches!(&self.popover, Some(Popover::RoomMenu { room_id: id, .. }) if id == room_id);
@@ -6479,27 +6471,38 @@ impl State {
     fn expire_notice(&mut self, tx: &mut Tx) -> bool {
         /// Long enough to read a sentence or two, in seconds.
         const SHOWN_FOR: f64 = 6.0;
+        let now = tx.clock();
         let Some(Notice { message, .. }) = &self.notice else {
-            self.notice_shown = None;
+            if self.notice_timer.front().is_some() {
+                self.notice_timer.step(ToastEvent::Dismissed { id: None, now });
+            }
             return false;
         };
-        let clock = tx.clock();
-        let due = match &self.notice_shown {
-            Some((shown, due)) if shown == message => *due,
-            _ => {
-                self.notice_shown = Some((message.clone(), clock + SHOWN_FOR));
-                clock + SHOWN_FOR
-            }
-        };
-        if clock >= due {
-            self.notice = None;
-            self.notice_shown = None;
-            return true;
+        // Another message starts its own time; the same one set again keeps what it had left.
+        if self.notice_timer.front().is_none_or(|shown| shown.key != *message) {
+            self.notice_timer.step(ToastEvent::Dismissed { id: None, now });
+            let shown = ToastEvent::Shown { key: message.clone(), options: (), secs: Some(SHOWN_FOR), now };
+            self.notice_timer.step(shown);
         }
-        // One deadline on the frame clock, the same at every poll, rather than polling while it
-        // shows.
-        tx.wake_at(due);
-        false
+        let mut gone = false;
+        for effect in self.notice_timer.step(ToastEvent::Tick { now }) {
+            match effect {
+                ToastEffect::Closed(_) => gone = true,
+                // One deadline on the frame clock rather than polling while it shows.
+                ToastEffect::WakeAt(due) => tx.wake_at(due),
+                ToastEffect::Pulse(_) => {}
+            }
+        }
+        if gone {
+            self.notice = None;
+        }
+        gone
+    }
+
+    /// The pointer came over the notice (`over`) or left it: its time waits while it is there.
+    pub fn hover_notice(&mut self, over: bool, tx: &mut Tx) {
+        let now = tx.clock();
+        self.notice_timer.step(if over { ToastEvent::PointerOver { now } } else { ToastEvent::PointerLeft { now } });
     }
 
     pub fn dismiss_notice(&mut self) {

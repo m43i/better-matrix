@@ -80,6 +80,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let look = system_look(cx);
     // The interface size the user picked, on top of the system's text size.
     cx.zoom(s.settings.zoom.factor() * look.text_scale);
+    // A popover the keyboard opens takes focus, and gives it back to its trigger when it closes
+    // (`components::popover`).
+    cx.focus_into_popovers();
     // What the state's own animations (the backdrop) read when they step.
     s.reduced_motion.set(cx.is_reduced_motion());
     let p = Palette::new(&s.theme_colors(cx.system_dark(), &look));
@@ -204,7 +207,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // A select's list and the saved messages' filter menu belong to their dialogs, so they go
     // over the modal, below.
     let select = match (&s.popover, modal) {
-        (Some(Popover::Select(of)), _) => Some(settings::select_options(s, of, &p).modal(true, State::close_popover)),
+        (Some(Popover::Select(of)), _) => Some(components::modal_popover(settings::select_options(s, of, &p))),
         (_, Some(Modal::Saved(list))) if list.filters_open => {
             saved::filters(s, list, cx.layout_size("root").unwrap_or([1200.0, 760.0]), &p)
         }
@@ -378,7 +381,8 @@ fn restoring(p: &Palette) -> El {
 }
 
 /// A transparent layer under a popover: a press outside the popover, or a right click (on the
-/// reaction whose list is open, say), closes it.
+/// reaction whose list is open, say), closes it, and so does Escape wherever focus is (Rune's
+/// [`El::on_escape`]: a dialog's own Escape comes first, and a held Escape closes only one layer).
 fn scrim() -> El {
     el().key("scrim")
         .absolute(0.0, 0.0)
@@ -387,6 +391,7 @@ fn scrim() -> El {
         .fill(Color::TRANSPARENT)
         .on_press(State::close_popover)
         .on_secondary_press(|s: &mut State, _, _| s.close_popover())
+        .on_escape(|s: &mut State, _: &mut rune::Tx| s.close_popover())
 }
 
 /// Nudges the user to verify this session, which can't read earlier encrypted messages until
@@ -414,7 +419,8 @@ fn unverified_bar(p: &Palette) -> El {
 }
 
 /// A message at the window's top right, under the search bar: what went wrong (or worked), and a
-/// way to close it.
+/// way to close it. Rune's headless toast makes it a live region (an alert for a problem, a
+/// status otherwise) and tells the state while the pointer is over it, which holds its time.
 fn toast(notice: &crate::state::Notice, p: &Palette) -> El {
     use crate::state::NoticeKind;
     let (glyph, color) = match notice.kind {
@@ -422,8 +428,7 @@ fn toast(notice: &crate::state::Notice, p: &Palette) -> El {
         NoticeKind::Info => (&icons::INFO, p.accent),
         NoticeKind::Done => (&icons::CHECK, p.success),
     };
-    row()
-        .key("notice")
+    let surface = row()
         .max_w(420.0)
         .pl(14.0)
         .pr(6.0)
@@ -434,12 +439,16 @@ fn toast(notice: &crate::state::Notice, p: &Palette) -> El {
         .fill(p.surface)
         .border(1.0, p.divider)
         .shadow(4.0, 24.0, Color::BLACK.alpha(0.35))
-        .role(if notice.kind == NoticeKind::Problem { "alert" } else { "status" })
         .child(rune::icon(glyph, 18.0).color(color))
         .child(text(notice.message.clone()).font(font::BODY).color(p.text).shrink().wrap())
         .child(
             components::icon_button(&icons::CLOSE, t!("common.dismiss"), false, p.text_muted, p)
                 .key("dismiss-notice")
                 .on_press(State::dismiss_notice),
-        )
+        );
+    let toast = match notice.kind {
+        NoticeKind::Problem => rune_kit::headless::Toast::alert("notice"),
+        NoticeKind::Info | NoticeKind::Done => rune_kit::headless::Toast::new("notice"),
+    };
+    toast.content(surface).on_hover_change(|s: &mut State, over, tx| s.hover_notice(over, tx)).build()
 }

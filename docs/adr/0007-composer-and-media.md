@@ -508,8 +508,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     names what it holds (its first emoji; a room emoji by image and short code), not its
     place. Room emoji arriving while the picker is open reopen the grid at its top (its key
     changes), so they show instead of landing above the rows Rune holds in view. A tab puts
-    its group's title at the grid's top (`scroll_key_to`). Emoji draw in the system's
-    colour emoji font, as everywhere else.
+    its group's title at the grid's top (`scroll_key_to`), and the title of the group scrolled
+    through sticks there (`virtual_sticky_headers`). The arrow keys move through the picker as
+    it is laid out (`El::directional_focus`): from the search down to the quick reactions, the
+    tabs and the grid, and across the grid; its cells aren't Tab stops, as there are thousands.
+    Emoji draw in the system's colour emoji font, as everywhere else.
 - **Drafts:** every room and thread keeps its own draft. The desktop's two composers each hold
   the draft of the timeline they write into (`Composer::owner`); when the timeline on screen
   changes, `State::follow_drafts` (from `sync_timeline`) sets the draft aside, with its reply and

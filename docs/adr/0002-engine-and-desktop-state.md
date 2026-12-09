@@ -137,7 +137,17 @@ Date: 2026-11-14
     right-click opens at the pointer (`components::at_point`) is anchored to a marker there
     (Rune's `El::anchored`): it opens down and to the right, up or to the left where the window
     has no room, and shifts to stay inside the window (left by the menu's width, which it is
-    given), so no action is cut off at an edge.
+    given), so no action is cut off at an edge. Rune's own anchoring flips a menu to the other
+    side but doesn't shift one that fits neither way, so `at_point` stays ours.
+  - A popover anchored to what opened it goes through `components::popover`: a non-modal
+    dialog that returns focus to its trigger when it closes, and that takes focus when the
+    keyboard opened it (`Cx::focus_into_popovers`, set by the view), as a web popover does. The
+    composer's suggestions and the top bar's search results are not: their field keeps typing.
+  - Escape closes the open popover wherever focus is (Rune's `El::on_escape` on the scrim, and
+    on a menu that holds the pointer, `components::modal_popover`); a dialog's own Escape comes
+    first, a held Escape closes one layer, and the expiry choices of a status message close
+    before the account menu around them. The window's `on_key` keeps only the preview, the
+    saved messages' filters (which close on any Escape, modifiers held) and dialogs.
   - One `Modal` slot holds every dialog over a dimmed backdrop; settings fill 90% of the window.
     A dialog (`components::dialog`) stays inside the window: its title takes two lines at most,
     and in a short window its content scrolls and its buttons stay in view. Long text a dialog

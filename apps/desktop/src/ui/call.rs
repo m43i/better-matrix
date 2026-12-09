@@ -110,7 +110,7 @@ pub fn video_options_menu(s: &State, p: &Palette) -> El {
                 .on_press(move |s: &mut State| s.choose_video_option(&option)),
         );
     }
-    col().child(panel).anchored(VIDEO_OPTIONS, rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover(panel, VIDEO_OPTIONS, rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 /// A rounded button with an icon and a label, filled with `color`.
@@ -357,7 +357,7 @@ pub fn layout_menu(call: &Call, p: &Palette) -> El {
                 .on_press(move |s: &mut State| s.set_call_layout(layout.clone())),
         );
     }
-    col().child(panel).anchored("call-layout", rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover(panel, "call-layout", rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 /// The sidebar toggle belongs next to the room name, where the sidebar ends.
@@ -672,7 +672,7 @@ pub fn device_menu(s: &State, kind: DeviceKind, p: &Palette) -> El {
             );
         }
     }
-    col().child(panel).anchored(devices_key(kind), rune::Side::Top, rune::Align::Center, 8.0)
+    super::components::popover(panel, devices_key(kind), rune::Side::Top, rune::Align::Center, 8.0)
 }
 
 fn control(glyph: &'static rune::Icon, label: &str, fill: Color, color: Color, p: &Palette) -> El {

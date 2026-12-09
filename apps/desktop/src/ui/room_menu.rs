@@ -3,7 +3,7 @@
 //! then leaving the room (or, for a direct chat, deleting it), which asks for confirmation first.
 
 use matrix_core::{NotificationMode, RoomKind, RoomPriority, RoomSummary};
-use rune::{Align, El, Side, col, icon, text};
+use rune::{Align, El, Side, icon, text};
 
 use super::components::{Tone, divider, menu_action, menu_icon, menu_row, popover_panel, submenu_row};
 use super::icons;
@@ -131,7 +131,7 @@ pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_
                 .key("room-menu-leave")
                 .on_press(move |s: &mut State| s.ask_to_leave(&leave)),
         );
-    let mut panels = vec![col().child(menu).anchored(format!("room-{room_id}"), Side::Right, Align::Start, 6.0)];
+    let mut panels = vec![super::components::popover(menu, format!("room-{room_id}"), Side::Right, Align::Start, 6.0)];
     if notifications_open {
         panels.push(notifications_menu(account, room, p));
     }
@@ -205,5 +205,5 @@ fn notifications_menu(account: &AccountData, room: &RoomSummary, p: &Palette) ->
         .checked(!room.custom_notifications)
         .on_press(move |s: &mut State| s.set_notification_mode(&id, None)),
     );
-    col().child(panel).anchored(NOTIFICATIONS_ROW, Side::Right, Align::Start, 4.0)
+    super::components::popover(panel, NOTIFICATIONS_ROW, Side::Right, Align::Start, 4.0)
 }

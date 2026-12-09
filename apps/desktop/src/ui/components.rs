@@ -145,6 +145,21 @@ pub fn popover_panel(p: &Palette) -> El {
     )
 }
 
+/// A popover: `panel` on `side` of the element keyed `anchor` ([`El::anchored`]), as a non-modal
+/// dialog. Opened from the keyboard it takes focus (the view sets `Cx::focus_into_popovers`),
+/// and when it closes focus goes back to `anchor`. Escape closes it from the scrim under it.
+pub fn popover(panel: El, anchor: impl Into<String>, side: rune::Side, align: rune::Align, gap: f32) -> El {
+    let anchor = anchor.into();
+    col().role("dialog").focus_return(anchor.clone()).child(panel).anchored(anchor, side, align, gap)
+}
+
+/// `menu` holding the pointer and keys while it is open (a context menu, a select's list): a
+/// press outside it, or Escape wherever focus is, closes it.
+pub fn modal_popover(menu: El) -> El {
+    menu.modal(true, crate::state::State::close_popover)
+        .on_escape(|s: &mut crate::state::State, _: &mut rune::Tx| s.close_popover())
+}
+
 /// A menu opened at a window point, as a right-click opens one: beside the point, down and to
 /// the right of it, opening up or to the left where the window has no room that way, and
 /// shifted to stay inside the window when it fits neither way (Rune's [`El::anchored`], which

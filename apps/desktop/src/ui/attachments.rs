@@ -3,7 +3,7 @@
 use matrix_core::{AccountId, Attachment, AttachmentKind};
 use rune::{El, col};
 
-use super::components::{Tone, at_point, menu_action, popover_panel};
+use super::components::{Tone, at_point, menu_action, modal_popover, popover_panel};
 use super::{icons, theme::Palette};
 use crate::i18n::t;
 use crate::state::{AttachmentAction, State, can_open_attachment};
@@ -61,11 +61,7 @@ pub fn menu(
     p: &Palette,
 ) -> [El; 2] {
     const WIDTH: f32 = 260.0;
-    let menu = col()
-        .key("attachment-menu")
-        .role("menu")
-        .focus_group()
-        .modal(true, State::close_popover)
+    let menu = modal_popover(col().key("attachment-menu").role("menu").focus_group())
         .child(popover_panel(p).w(WIDTH).children(actions(account, file, None, downloaded, p)));
     at_point(menu, "attachment-menu", at, WIDTH, window)
 }

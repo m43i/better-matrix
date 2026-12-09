@@ -1089,11 +1089,8 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
     match key.key {
         // One press closes one layer: a held Escape's repeats close nothing more, as Rune's own
         // modals ignore them.
+        // A popover closes itself (its scrim's `El::on_escape`), before any of these.
         Key::Escape if tx.key_repeat() => true,
-        Key::Escape if matches!(s.popover, Some(Popover::Select(_) | Popover::AttachmentMenu { .. })) => {
-            s.close_popover();
-            true
-        }
         Key::Escape if s.preview_here().is_some() => {
             s.close_preview();
             true
@@ -1114,18 +1111,6 @@ fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Escape if s.modal_here().is_some() => {
             s.close_modal();
-            true
-        }
-        Key::Escape
-            if s.popover == Some(Popover::AccountSwitcher)
-                && s.status_draft.is_some()
-                && s.status_expiry.picker != state::StatusExpiryPicker::Closed =>
-        {
-            s.close_status_expiry();
-            true
-        }
-        Key::Escape if s.popover.is_some() => {
-            s.close_popover();
             true
         }
         _ => false,
