@@ -938,7 +938,9 @@ See [ADR 0009](adr/0009-calls.md).
 
 **Call plan**
 : The visible call tiles and their rectangles, computed from the available space, layout and
-page. Both the view and the video watches follow this plan.
+page. Both the view and the video watches follow this plan. A phone's full video stage plans for an upright screen
+(`state/phoneCallPlan`): the other person edge to edge in a one-to-one call, a two-column grid
+for groups, a strip of cards under a shared screen. See [ADR 0010](adr/0010-mobile.md).
 
 **Call tile**
 : One participant's camera (or avatar) or shared screen on the call stage. Its identity follows
@@ -957,7 +959,8 @@ so a phone's portrait camera shows as a portrait tile. See [ADR 0009](adr/0009-c
 : The user's own camera preview. Hiding it changes only the local call layout, not what the
 camera publishes to others. In a one-to-one video call it floats in a corner of the other
 person's video (`SelfView`): dragged, it snaps to the nearest corner; dragging its inner corner
-resizes it within limits.
+resizes it within limits. On a phone it floats over the stage in its camera's shape (upright while the
+phone is), clear of the controls, and also with two others on the stage.
 
 **Compact stage**
 : The call stage made small above the room's chat, one video surface at a time with small
@@ -973,6 +976,11 @@ On phones, the strip at the top of the tab screens.
 : A camera the app runs with the system's own API (Camera2, AVFoundation) for the engine, which
 pushes its frames into the call (`calls::PlatformCamera`, `push_camera_frame`): phones, where
 `nokhwa` has no backend. See [ADR 0009](adr/0009-calls.md).
+
+**Video size**
+: A call video's frame size, which the phones' bridge reports with the first frame a video view
+gets and whenever it changes (`BridgeEvent::VideoSize`), so the stage gives each video its own
+shape. See [ADR 0010](adr/0010-mobile.md).
 
 **Video view**
 : A native view on phones that shows one call video (`CallVideoView`, by `VideoId`); the engine

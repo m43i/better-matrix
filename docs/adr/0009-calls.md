@@ -335,8 +335,11 @@ Date: 2026-11-16
     `demo-call-ringing`, `demo-call-chat`.
 
 - **Phones** show calls with the same commands and events and film through a platform camera,
-  and lay them out with the same planner, call layouts and speaker focus, ported to
-  TypeScript (the port still lays equal 16:9 cells, not tile shapes). The phone's chat shows the call's room under a compact stage, one surface at a
+  and lay them out with the same call layouts and speaker focus, ported to TypeScript (the
+  port, used by tablets and the compact stage, still lays equal 16:9 cells, not tile shapes); a
+  phone's full video stage plans for an upright screen (the other person edge to edge, the
+  self-view floating, a two-column grid, a strip under shared screens) rather than with the
+  desktop's 16:9 gallery. The phone's chat shows the call's room under a compact stage, one surface at a
   time, rather than beside the stage. How their views, layouts and native media work is in
   [0010](0010-mobile.md).
 
