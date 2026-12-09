@@ -372,6 +372,11 @@ long press. See [ADR 0007](adr/0007-composer-and-media.md).
 groups under one header, with nothing else between them. The attachment preview steps through
 it with a strip of thumbnails, the arrow keys or a swipe (`preview::batch`, `state/gallery.ts`).
 
+**Promised file**
+: An attachment dragged out of the desktop app into another app: the drag carries only its
+name, and the engine saves the original where the other app asked once the drop lands
+(`State::drag_attachment`, `MediaDrops`). See [ADR 0007](adr/0007-composer-and-media.md).
+
 **Upload**
 : A file to send: a path on disk or bytes in memory, such as a pasted screenshot (`Upload`).
 

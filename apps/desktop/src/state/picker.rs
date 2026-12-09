@@ -76,7 +76,7 @@ impl Default for Picker {
             filter: TextEdit::default(),
             gifs: GifSearch::default(),
             giphy: GifKey::default(),
-            players: super::gifs::GifCache::with_players(super::gifs::PICKER_PLAYERS).keeping_no_files(),
+            players: super::gifs::GifCache::with_players(super::gifs::PICKER_PLAYERS).for_previews(),
             key: TextEdit::default(),
             replacing: false,
         }

@@ -96,12 +96,22 @@ pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palett
                 .scroll_bar_styled(ScrollBarStyle::neutral(p.dark).thumb(p.divider).thumb_hover(p.text_muted)),
         );
 
+    // Text dragged in from another app goes where it is dropped. Files dropped here attach, as
+    // they do anywhere over the conversation: a drag carrying both is files.
     let mut frame = col()
         .key(key(target, "composer-frame"))
         .w_full()
         .radius(10.0)
         .border(1.0, if c.edit.focused { p.text_muted } else { p.divider })
-        .fill(p.surface);
+        .fill(p.surface)
+        .on_drop_text(move |s: &mut State, text, tx| s.drop_text_into_composer(target, text, tx))
+        .on_drop_files(move |s: &mut State, files, _| s.attach_files_to(target, files))
+        .on_drop_hover(move |s: &mut State, over, tx| {
+            // The room's outline marks a file drag over it; only the room's composer is inside it.
+            if target == ComposerTarget::Room {
+                s.drop_hover = over && tx.drag_paths().is_some_and(|paths| !paths.is_empty());
+            }
+        });
     if let Some(reply) = &c.reply_to {
         frame = frame.child(reply_bar(target, &s.settings.person_name(&reply.sender_name), &reply.excerpt, p));
     }

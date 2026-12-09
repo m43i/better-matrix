@@ -6158,3 +6158,71 @@ fn picking_a_hashtag_should_write_it_out() {
     });
     assert_eq!(rt.state.composer.edit.text, "see #release ");
 }
+
+#[test]
+fn a_window_losing_focus_should_hold_its_animated_pictures() {
+    let mut rt = runtime(|_| {});
+    assert!(!rt.animated_images_paused(), "they play in a focused window");
+    rt.update(|s, _| s.focus_changed(false));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.animated_images_paused());
+    rt.update(|s, _| s.focus_changed(true));
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.animated_images_paused());
+}
+
+#[test]
+fn reduced_motion_should_hold_animated_pictures() {
+    let mut rt = runtime(|_| {});
+    rt.set_system_reduced_motion(true);
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.animated_images_paused());
+}
+
+#[test]
+fn pressing_an_image_that_drags_out_should_still_open_it() {
+    let mut rt = runtime(demo::attachment_message);
+    press(&mut rt, "image-better-matrix.png");
+    assert!(rt.state.preview.is_some());
+}
+
+/// Drags `text` in from another app and drops it at `at`.
+fn drop_text(rt: &mut Runtime<State>, text: &str, at: (f32, f32)) {
+    rt.drag_text(Some(at));
+    rt.frame(1.0 / 60.0);
+    rt.drop_text(text, Some(at));
+    rt.frame(1.0 / 60.0);
+}
+
+#[test]
+fn text_dropped_on_the_composer_should_go_into_it() {
+    let mut rt = runtime(|s| s.select_room(demo::DEMO_THREAD.0));
+    let at = rt.find("composer-frame").expect("the composer");
+    drop_text(&mut rt, "dropped words", at);
+    assert_eq!(rt.state.composer.edit.text, "dropped words");
+}
+
+#[test]
+fn text_dropped_on_the_composer_should_go_where_it_is_dropped() {
+    let mut rt = runtime(|s| {
+        s.select_room(demo::DEMO_THREAD.0);
+        s.composer.edit = rune::TextEdit::new("world");
+    });
+    rt.update(|s, _| s.composer.edit.set_caret(5));
+    let ([x, y, _, h], _) = rt.presented("composer").expect("the field");
+    drop_text(&mut rt, "hello ", (x + 1.0, y + h / 2.0));
+    assert_eq!(rt.state.composer.edit.text, "hello world");
+}
+
+#[test]
+fn a_file_dropped_on_the_composer_should_attach_not_paste_its_name() {
+    let mut rt = runtime(|s| s.select_room(demo::DEMO_THREAD.0));
+    let at = rt.find("composer-frame").expect("the composer");
+    let path = std::path::PathBuf::from("/tmp/notes.txt");
+    rt.drag_files(vec![path.clone()], Some(at));
+    rt.frame(1.0 / 60.0);
+    rt.drop_files(vec![path], Some(at));
+    rt.frame(1.0 / 60.0);
+    assert_eq!((rt.state.composer.attachments.len(), rt.state.composer.edit.text.as_str()), (1, ""));
+}

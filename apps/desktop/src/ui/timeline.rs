@@ -2017,6 +2017,7 @@ fn image_preview(event_id: &str, attachment: &Attachment, cx: &Context<'_>, held
         return hidden_media(cx, event_id, (w, h), p).mt(4.0);
     }
     let (opened, key, id) = (attachment.clone(), cx.key.clone(), event_id.to_owned());
+    let (dragged, account) = (attachment.clone(), cx.account.clone());
     let frame = el()
         .key(format!("image-{}", attachment.name))
         .size(w, h)
@@ -2025,7 +2026,9 @@ fn image_preview(event_id: &str, attachment: &Attachment, cx: &Context<'_>, held
         .role("img")
         .label(attachment.name.clone())
         .cursor(rune::Cursor::Pointer)
-        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx));
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx))
+        // Dragged out, the file goes to another app; a press without moving still opens it.
+        .drag_out(move |s: &State| s.drag_attachment(&account, &dragged));
     let video = attachment.kind == AttachmentKind::Video;
     let frame = match image {
         Some(image) => frame.pixels_fit(image.pixels(), SurfaceFit::Fit).center(),
@@ -2131,9 +2134,11 @@ fn attachment_card(event_id: &str, attachment: &Attachment, cx: &Context<'_>, he
         )
         .child(titles);
     if !held {
+        let (dragged, account) = (attachment.clone(), cx.account.clone());
         return card
             .cursor(rune::Cursor::Pointer)
-            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx));
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx))
+            .drag_out(move |s: &State| s.drag_attachment(&account, &dragged));
     }
     let account = cx.account.clone();
     card.child(el().grow(1.0)).child(

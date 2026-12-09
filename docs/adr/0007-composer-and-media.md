@@ -575,6 +575,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     chips.
   - Pastes reach the field through `on_input_paste`. A pasted image joins the draft as
     `image.png`, `image-2.png` and so on; pasted files are attached; text pastes as text.
+  - Text dragged in from another app and dropped on the composer (`El::on_drop_text`) goes
+    where it was dropped, the field's byte under the drop point (`Tx::text_offset_at`), else at
+    the caret, as a paste of that text would (`State::drop_text_into_composer`), and the field
+    takes focus. The composer takes dropped files too, attaching them as the conversation
+    around it does, so a drag carrying both files and text (a file manager's) still attaches.
 - **Voice and audio:**
   - Sound the app plays and records itself goes through `platform::sound`, on every desktop:
     cpal for the device (its PulseAudio host on Linux, which PipeWire serves, so device names
@@ -691,11 +696,13 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     Rune's: 8192 pixels a side, 256 MiB decoded, 64 MiB for a header's own buffers. A larger
     image, another format (animated PNGs among them) or a failure passes through unchanged. An
     encrypted original is scaled again on each fetch: the SDK caches the original.
-  - It counts at an estimate until Rune decodes it, then `MediaCache::measure` (from `poll`)
-    counts what Rune holds: RGBA at every mip level.
-  - Animated frames are counted from the file without decoding (GIF image blocks, APNG `acTL`,
-    WebP `ANMF`). All frames count unless Rune keeps only the first: when frames times its own
-    estimate of a frame (`width × height × 16 / 3`) pass 256 MiB, the rule Rune applies.
+  - It counts at an estimate until Rune decodes it (one frame's RGBA at every mip level, from
+    the sender's dimensions), then `MediaCache::measure` (from `poll`) counts what Rune says it
+    holds (`Image::decoded_bytes`): every mip level of every frame it keeps, and for a streamed
+    animation the file too. No frames are counted from the file by the app.
+  - An animation whose decoded frames would pass 16 MiB streams (`ImageLimits::
+    with_stream_animations_over`): Rune keeps its first frame and the file and decodes the
+    others as they show, at most two at a time, so one animated picture can't fill the budget.
   - A file Rune can't decode is marked and not fetched again.
 - **Link cards:** the first link in a message that isn't a GIF gets a card from its page's
   Open Graph tags: site, title, description (cut at 300 characters) and image
@@ -717,13 +724,15 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - The card sits below the message text; pressing it opens the link. Its image loads like the
     other media on screen, as a 160-pixel thumbnail; one that fails to load is left out.
     Settings → Messages & media → Link previews turns them off (on by default).
-- **Linked GIFs:** each holds at most 48 MiB of frames, and at most 16 play. A GIF whose frames
-  outgrow that keeps every other frame, each shown as long as the pair it stands for, until they
-  fit (a single frame too big shows still), so a long GIF plays at a lower frame rate rather than
-  freezing.
-  - Past 128 MiB of frames across them, those off screen are forgotten, the one shown longest
-    ago first, and fetched again if they come back; those on screen keep theirs. Each frame is
-    still copied into the picture as it shows: Rune's `Pixels::set` takes an owned buffer.
+- **Linked GIFs:** Rune's image cache decodes and plays them (`GifCache` owns an `ImageCache`
+  of its own); each player is the GIF's `Image` drawn through an `AnimationControl` of its own,
+  which holds or plays it without rebuilding the view. At most 16 play. A GIF whose decoded
+  frames (mips included) would pass 48 MiB streams: Rune keeps its first frame and the file and
+  decodes the frames as they show, at most two at a time, so a long GIF plays at its own frame
+  rate in bounded memory (a frame Rune can't decode in time holds the one before).
+  - Past 128 MiB of frames across them (what Rune says each holds, `Image::decoded_bytes`),
+    those off screen are forgotten, the one shown longest ago first, and fetched again if they
+    come back; those on screen keep theirs.
   - One stopped to make room is marked, not forgotten, so it isn't refetched while shown; it
     plays again from its kept file (or fetched again) once there is room: as many as there are
     free players or players off screen, a download on its way holding the player it will take
@@ -733,15 +742,20 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     for the GIF picker's previews, which GIPHY's terms let an app show but not keep), the latest
     started kept longest (`GifCache::reuse`), so a chat opened again plays its
     GIFs at once rather than downloading each anew (a GIPHY link is two requests).
-  - Only those on screen play, and only while the window is focused; the rest hold their
-    frame. Focus coming back tries the failed downloads on screen again at once
+  - Only those on screen play; the rest hold their frame. While the window isn't focused, or
+    while the system asks for reduced motion, the window holds every animated picture
+    (`Tx::set_animated_images_paused` from `State::animate`): linked GIFs, the picker's previews,
+    stickers and animated images alike, each resuming from its frame. A GIF's control is told
+    only when it changes between held and playing, as playing again would start over a GIF that
+    played its loops out. Focus coming back tries the failed downloads on screen again at once
     (`GifCache::try_shown_again`): one that failed while the computer slept, or before its
     network was back, would otherwise show as a link for up to minutes of back-off.
   - The GIF picker's previews have players of their own (`Picker::players`, at most 48), so a
     picker never pauses, stops or shares a timeline's GIF. They are still: each holds its first
     frame and plays only while the pointer is over it (`GifCache::keep_still`), so a grid of
-    them stays calm; a player starts held when it wouldn't play, and a held player decodes only
-    its first frame until it first plays, so a grid of still previews holds one frame each. A player lets go of the file once decoded.
+    them stays calm; a player starts held when it wouldn't play. Every preview streams
+    (`GifCache::for_previews`), so a grid of still previews holds one decoded frame and its
+    file each.
   - A download that isn't a GIF (`GIF8`) is marked broken: the link shows as text.
 - **Retries:** a failed download (media or linked GIF) waits 5 s, doubling up to 5 minutes, and
   is fetched again only if still on screen (`state::retry::Retries`). `poll` wakes when the
@@ -827,7 +841,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     smaller, and stops when the preview closes.
 - **Attachment actions:** `AttachmentAction` flows through `State::act_on_attachment`. Copy
   image uses Rune's clipboard worker to encode and write the preview's ready original. When
-  the original isn't decoded in the preview, it fetches and converts the original on a worker.
+  the original isn't decoded in the preview, it fetches the original and copies it in two
+  forms in one write (`Tx::copy_formats`): the file as sent under its own MIME type first, then
+  PNG. Linux clipboards are typed by MIME, so an app there pastes the file itself (a GIF stays
+  animated, a JPEG keeps its own compression); macOS and Windows apps read only the PNG (Rune
+  adds TIFF or a bitmap beside it). A PNG is offered once, as sent; anything else is converted
+  to PNG on a worker, its decode bounded at 128 MiB.
   Open saves the original to a unique path in the private scratch folder, then asks the
   OS default application on a worker; the file lives until the app exits. Open is available
   only for recognized document, media and archive extensions, checked in both the menu and
@@ -835,6 +854,16 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   Edits made to an opened scratch copy are temporary too: Download is the path for keeping a
   file and edits to it. Download uses the save dialog. Fetch, conversion and open failures
   become notices.
+- **Dragging attachments out:** an image or video preview in the timeline, a file's card and
+  the preview's picture drag out to another app (`El::drag_out`) as a promised file
+  (`State::drag_attachment`, Rune's `PromisedFile`) under the attachment's name; a press
+  released before the drag threshold still opens it. Nothing is fetched until the drop lands:
+  then the promise asks the engine to save the original where the other app asked
+  (`Command::SaveMedia`) and waits for it off the UI thread. Its answer is taken from the
+  engine's events before they reach the state (`MediaDrops::claim`, in the engine's event
+  sink), so the wait never needs the UI thread, which on Windows an app that can't take a file
+  late leaves the promise to run on. A failed save shows a notice. What the account's choice
+  holds back, or what someone ignored sent, doesn't drag (ADR 0011).
 - **Download:** Rune's save dialog returns the chosen path. `Command::SaveMedia` downloads the
   original and writes it in the engine.
 - **Pointer cursors** mark whatever a press acts on: components with a button, menu, radio or

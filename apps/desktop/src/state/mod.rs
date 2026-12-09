@@ -91,7 +91,7 @@ pub use admin::{
     PRESET_LEVELS, RoomFields, RoomFormField, RoomSettingsDialog, RoomSettingsSection, SettingsConfirm, SettingsField,
     SpaceOrder, addable_rooms, joined_children, local_part, server_of,
 };
-pub use attachments::{AttachmentAction, can_open_attachment};
+pub use attachments::{AttachmentAction, MediaDrops, can_open_attachment};
 pub use call::Call;
 pub use call_layout::{CallLayout, CallTile, Corner, SelfView};
 pub use composer::{Composer, EditTarget, Format, ReplyTarget, VoiceMemo, markdown_styles};
@@ -1306,6 +1306,9 @@ pub struct State {
     /// Subscriptions that have delivered their first snapshot; warm UI rows can precede it.
     timelines_ready: HashSet<(AccountId, TimelineKey)>,
     engine: EngineHandle,
+    /// The engine's saves that drops into other apps wait for; the engine's events pass
+    /// through it first.
+    pub media_drops: MediaDrops,
     shell: Shell,
     pending: HashMap<RequestId, Purpose>,
 }
@@ -1426,6 +1429,7 @@ impl State {
             open_timelines: Vec::new(),
             timelines_ready: HashSet::new(),
             engine,
+            media_drops: MediaDrops::default(),
             shell,
             pending: HashMap::new(),
         };
@@ -2949,7 +2953,7 @@ impl State {
             // `omarchy_theme_read`.
             self.shell.read_omarchy_theme();
         }
-        // Linked GIFs play only while someone can see them.
+        // Failed GIFs on screen are fetched again now.
         self.fetch_linked(std::time::Instant::now());
         if !focused {
             self.write_drafts(std::time::Instant::now(), true);
@@ -3105,10 +3109,15 @@ impl State {
     }
 
     /// Moves animations driven by the clock (seconds since start, virtual when headless) on:
-    /// the backdrop of the sign-in and launch screens, while it shows in a focused window. True
-    /// when that changed what shows.
+    /// the backdrop of the sign-in and launch screens, while it shows in a focused window, and
+    /// holds animated pictures while the window isn't focused. True when that changed what
+    /// shows.
     pub fn animate(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let (focused, still) = (self.window_focused, self.reduced_motion.get());
+        // Animated pictures (linked GIFs, stickers, custom emoji) hold their frame while the
+        // window isn't focused, and for good while the system asks for reduced motion. Rune
+        // makes asking for the state it is in a no-op.
+        tx.set_animated_images_paused(!focused || still);
         // Each change of visibility wakes this poll once.
         self.window_visible = tx.window_visible();
         // A memo whose microphone failed ends now, with why, rather than on send.
@@ -3329,7 +3338,7 @@ impl State {
             HashSet::new()
         };
         let mut wanted: Vec<String> = shown.iter().filter(|url| self.gifs.wants(url, now)).cloned().collect();
-        self.gifs.show(shown, self.window_focused);
+        self.gifs.show(shown);
         wanted.sort_unstable();
         // One shown before (a chat opened again) plays from its kept file at once, as does one
         // stopped to make room, once there is room again.
@@ -3351,7 +3360,7 @@ impl State {
         let mut wanted: Vec<String> =
             previews.iter().filter(|url| self.picker.players.wants(url, now)).cloned().collect();
         self.picker.players.keep_still(previews.clone());
-        self.picker.players.show(previews, self.window_focused);
+        self.picker.players.show(previews);
         wanted.sort_unstable();
         wanted.retain(|url| !self.picker.players.reuse(url));
         for url in wanted {
@@ -6368,6 +6377,31 @@ impl State {
             composer.attach(paths.iter().cloned());
         }
         self.drop_hover = false;
+    }
+
+    /// Plain text dropped onto a composer from another app: it goes where it was dropped (the
+    /// field's byte under the drop point), else at the caret, as a paste of it would, and the
+    /// field takes focus.
+    pub fn drop_text_into_composer(&mut self, target: ComposerTarget, text: &str, tx: &mut Tx) {
+        let text = text.to_owned();
+        let place = move |s: &mut State, at: Option<usize>, tx: &mut Tx| {
+            s.insert_dropped_text(target, at, &text);
+            tx.focus(composer_field(target), false);
+        };
+        match tx.drop_point() {
+            Some(point) => tx.text_offset_at(composer_field(target), point.window_x, point.window_y, place),
+            None => place(self, None, tx),
+        }
+    }
+
+    /// Inserts dropped `text` into a composer at byte `at` (else at the caret), as pasted.
+    pub fn insert_dropped_text(&mut self, target: ComposerTarget, at: Option<usize>, text: &str) {
+        if let Some(at) = at {
+            self.composer_mut(target).edit.set_caret(at);
+        }
+        if !self.paste_into_composer(target, &rune::clipboard::ClipboardContent::new(text)) {
+            self.composer_mut(target).edit.paste(text);
+        }
     }
 
     pub fn set_zoom(&mut self, zoom: Zoom) {
