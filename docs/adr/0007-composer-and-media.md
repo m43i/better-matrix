@@ -839,7 +839,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     smaller, and stops when the preview closes.
 - **Attachment actions:** `AttachmentAction` flows through `State::act_on_attachment`. Copy
   image uses Rune's clipboard worker to encode and write the preview's ready original. When
-  the original isn't decoded in the preview, it fetches and converts the original on a worker.
+  the original isn't decoded in the preview, it fetches the original and copies it in two
+  forms in one write (`Tx::copy_formats`): the file as sent under its own MIME type first, then
+  PNG. Linux clipboards are typed by MIME, so an app there pastes the file itself (a GIF stays
+  animated, a JPEG keeps its own compression); macOS and Windows apps read only the PNG (Rune
+  adds TIFF or a bitmap beside it). A PNG is offered once, as sent; anything else is converted
+  to PNG on a worker, its decode bounded at 128 MiB.
   Open saves the original to a unique path in the private scratch folder, then asks the
   OS default application on a worker; the file lives until the app exits. Open is available
   only for recognized document, media and archive extensions, checked in both the menu and
