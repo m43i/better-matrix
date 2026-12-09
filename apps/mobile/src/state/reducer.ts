@@ -196,11 +196,38 @@ export function updateTimeline(
   }));
 }
 
+/** How many replies the room's copy of the thread root `root` counts, if it is loaded. */
+export function threadReplies(
+  state: State,
+  account: AccountId,
+  roomId: string,
+  root: string,
+): number | null {
+  const room = { room_id: roomId, thread: null };
+
+  const timeline = state.accounts.find((a) => a.summary.id === account)?.timelines[
+    timelineId(room)
+  ];
+
+  const entry = timeline?.entries.find(
+    (e) => e.kind.type === 'Message' && e.kind.data.event_id === root,
+  );
+
+  return entry?.kind.type === 'Message' ? (entry.kind.data.thread?.replies ?? null) : null;
+}
+
 /**
- * The thread under `root` was read: its root's summary in the room's timeline stops showing an
- * unread reply at once, rather than when the engine next converts the root.
+ * The thread under `root` was read when its root counted `replies`: its root's summary in the
+ * room's timeline stops showing an unread reply at once, rather than when the engine next
+ * converts the root, unless a reply came since.
  */
-export function threadRead(state: State, account: AccountId, roomId: string, root: string): State {
+export function threadRead(
+  state: State,
+  account: AccountId,
+  roomId: string,
+  root: string,
+  replies: number | null,
+): State {
   const room = { room_id: roomId, thread: null };
 
   const timeline = state.accounts.find((a) => a.summary.id === account)?.timelines[
@@ -208,7 +235,11 @@ export function threadRead(state: State, account: AccountId, roomId: string, roo
   ];
 
   const unread = timeline?.entries.some(
-    (e) => e.kind.type === 'Message' && e.kind.data.event_id === root && e.kind.data.thread?.unread,
+    (e) =>
+      e.kind.type === 'Message' &&
+      e.kind.data.event_id === root &&
+      e.kind.data.thread?.unread === true &&
+      e.kind.data.thread.replies === replies,
   );
 
   if (!unread) return state;

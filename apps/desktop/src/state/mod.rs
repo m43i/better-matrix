@@ -1087,6 +1087,17 @@ pub struct Nav {
     drafts: HashSet<AccountId>,
 }
 
+/// A thread's read on its way: the thread, the reply it reads to (`None`: the newest), and how
+/// many replies the root's summary counted when it went.
+#[derive(Debug)]
+struct ThreadRead {
+    account: AccountId,
+    room_id: String,
+    root: String,
+    read: Option<String>,
+    replies: Option<u32>,
+}
+
 #[derive(Debug)]
 pub struct State {
     pub directories: HashMap<(AccountId, String), room_discovery::Directory>,
@@ -1189,6 +1200,8 @@ pub struct State {
     /// What the shown room was last told about the user's typing.
     typing: typing::Typing,
     receipts: receipts::Receipts,
+    /// Thread reads on their way, by request: the dot of the thread read goes once one succeeds.
+    thread_reads: HashMap<RequestId, ThreadRead>,
     /// A room being dragged in the sidebar, and the section it is over.
     pub dragging: Option<SidebarDrag>,
     /// Where the sidebar's sections are, by ID, for dropping a dragged room.
@@ -1372,6 +1385,7 @@ impl State {
             clock_shown: None,
             typing: typing::Typing::default(),
             receipts: receipts::Receipts::default(),
+            thread_reads: HashMap::new(),
             suspended: Vec::new(),
             backdrop: backdrop::Backdrop::default(),
             reduced_motion: std::cell::Cell::new(false),
@@ -1582,8 +1596,10 @@ impl State {
         let request = self.engine.send(command);
         if let Some((account, key, read)) = reading {
             self.receipts.sent(&account, &key, request);
-            if let Some(root) = &key.thread {
-                self.accounts.thread_read(&account, &key.room_id, root, read.as_deref());
+            if let Some(root) = key.thread.clone() {
+                let replies = self.accounts.thread_replies(&account, &key.room_id, &root);
+                let thread_read = ThreadRead { account, room_id: key.room_id, root, read, replies };
+                self.thread_reads.insert(request, thread_read);
             }
         }
         self.pending.insert(request, purpose);
@@ -2417,6 +2433,11 @@ impl State {
     fn finish(&mut self, request: RequestId, result: Result<(), String>) {
         self.search.finished(request, result.is_err());
         self.receipts.finished(request, result.is_ok(), std::time::Instant::now());
+        if let Some(read) = self.thread_reads.remove(&request)
+            && result.is_ok()
+        {
+            self.accounts.thread_read(&read.account, &read.room_id, &read.root, read.read.as_deref(), read.replies);
+        }
         let Some(purpose) = self.pending.remove(&request) else { return };
         // A picture that failed, or never came, lets its notification go without it.
         if purpose == Purpose::NotificationPicture {

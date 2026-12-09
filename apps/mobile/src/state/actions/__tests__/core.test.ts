@@ -97,6 +97,22 @@ describe('markRead', () => {
     expect(unread()).toBe(false);
   });
 
+  it('a thread read should keep its root unread reply when a reply came meanwhile', async () => {
+    const { engine, read, request, unread } = readThread();
+    const thread = { replies: 2, latest: null, latest_at: 3, unread: true };
+    engine.emit({
+      type: 'TimelineChanged',
+      data: {
+        account: ADA,
+        key: room,
+        diffs: [{ type: 'Set', data: { index: 0, entry: messageEntry('$root', { thread }) } }],
+      },
+    });
+    engine.emit({ type: 'Finished', data: { request, result: { Ok: null } } });
+    await read;
+    expect(unread()).toBe(true);
+  });
+
   it('a thread read that failed should keep its root unread reply', async () => {
     const { engine, read, request, unread } = readThread();
     engine.emit({ type: 'Finished', data: { request, result: { Err: 'offline' } } });

@@ -2145,11 +2145,10 @@ fn thread_beside_room(s: &mut State) -> (AccountId, TimelineKey) {
     (id, TimelineKey::thread("!one:x", "$root"))
 }
 
-#[test]
-fn reading_a_thread_should_clear_its_roots_unread_reply_at_once() {
-    let (mut s, mut commands) = state();
-    let id = AccountId::new("@a:example.org");
-    with_rooms(&mut s, &id, &["!one:x"], Vec::new());
+/// Opens the thread of `$root` (one unread reply) in a focused window, whose reply `$r1` then
+/// arrives and is read: the read's request.
+fn read_thread(s: &mut State, commands: &mut DetachedCommands, id: &AccountId) -> RequestId {
+    with_rooms(s, id, &["!one:x"], Vec::new());
     s.select_room("!one:x");
     let mut root = message_from("$root", "@grace:x", "Grace", None);
     if let matrix_core::EntryKind::Message(message) = &mut root.kind {
@@ -2157,16 +2156,41 @@ fn reading_a_thread_should_clear_its_roots_unread_reply_at_once() {
             Some(matrix_core::ThreadSummary { replies: 1, latest: None, latest_at: Some(2), unread: true });
     }
     let diffs = vec![matrix_core::TimelineDiff::Reset(vec![root])];
-    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
+    apply(s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
     s.open_thread("$root");
-    // The thread's replies arrive in the focused window: it is read.
     let key = TimelineKey::thread("!one:x", "$root");
     let diffs = vec![matrix_core::TimelineDiff::Reset(vec![message_from("$r1", "@grace:x", "Grace", None)])];
-    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: key.clone(), diffs });
-    let sent = drain(&mut commands);
-    assert!(sent.iter().any(|(_, command)| matches!(command, Command::MarkRead { key: read, .. } if *read == key)));
-    let room = s.accounts.timeline_mut(&id, &TimelineKey::room("!one:x")).unwrap();
-    assert_eq!(room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread), Some(false));
+    apply(s, Event::TimelineChanged { account: id.clone(), key: key.clone(), diffs });
+    drain(commands)
+        .into_iter()
+        .find_map(|(request, command)| {
+            matches!(command, Command::MarkRead { key: read, .. } if read == key).then_some(request)
+        })
+        .expect("thread read")
+}
+
+fn roots_unread(s: &mut State, id: &AccountId) -> Option<bool> {
+    let room = s.accounts.timeline_mut(id, &TimelineKey::room("!one:x")).unwrap();
+    room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread)
+}
+
+#[test]
+fn reading_a_thread_should_clear_its_roots_unread_reply_once_read() {
+    let (mut s, mut commands) = state();
+    let id = AccountId::new("@a:example.org");
+    let request = read_thread(&mut s, &mut commands, &id);
+    assert_eq!(roots_unread(&mut s, &id), Some(true), "not before the read is through");
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    assert_eq!(roots_unread(&mut s, &id), Some(false));
+}
+
+#[test]
+fn a_thread_read_that_failed_should_keep_its_roots_unread_reply() {
+    let (mut s, mut commands) = state();
+    let id = AccountId::new("@a:example.org");
+    let request = read_thread(&mut s, &mut commands, &id);
+    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+    assert_eq!(roots_unread(&mut s, &id), Some(true));
 }
 
 #[test]
@@ -2207,9 +2231,9 @@ fn reading_a_thread_part_way_should_keep_its_roots_unread_reply() {
     let diffs = vec![matrix_core::TimelineDiff::Reset(replies)];
     apply(&mut s, Event::TimelineChanged { account: id.clone(), key: key.clone(), diffs });
     let read = Command::MarkRead { account: id.clone(), key, event_id: Some("$r1".into()), fully_read: false };
-    s.dispatch(read, Purpose::Read);
-    let room = s.accounts.timeline_mut(&id, &TimelineKey::room("!one:x")).unwrap();
-    assert_eq!(room.messages().next().and_then(|m| m.thread.as_ref()).map(|t| t.unread), Some(true));
+    let request = s.dispatch(read, Purpose::Read);
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    assert_eq!(roots_unread(&mut s, &id), Some(true));
 }
 
 #[test]

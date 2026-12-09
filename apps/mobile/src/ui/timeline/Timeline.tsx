@@ -343,7 +343,8 @@ export function Timeline({
     )
       return;
 
-    if (newest === null) return;
+    // Not before the engine has the timeline open: it would have nothing to read.
+    if (newest === null || timeline.opening) return;
     const marked = { eventId: newest, fullyRead };
     lastMarked.current = marked;
     // A read that failed is marked again, the next time the timeline would mark it.
@@ -359,6 +360,7 @@ export function Timeline({
     atLatest,
     newest,
     readBoundary,
+    timeline.opening,
     sdkMarker,
     seenMarker,
   ]);

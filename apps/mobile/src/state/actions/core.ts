@@ -13,6 +13,7 @@ import {
   mediaKey,
   previewKey,
   threadRead,
+  threadReplies,
   updateAccount,
   updateTimeline,
 } from '../reducer';
@@ -263,9 +264,11 @@ export function markRead(
 
   // Read, a thread's root stops showing an unread reply, ahead of the engine converting it
   // again; a read that fails leaves it so (and rejects, for the timeline to mark it again).
+  const replies = threadReplies(store.getState(), account, key.room_id, root);
+
   return store
     .run(command)
-    .then(() => store.update((s) => threadRead(s, account, key.room_id, root)));
+    .then(() => store.update((s) => threadRead(s, account, key.room_id, root, replies)));
 }
 
 /** Whether reading to the newest message has passed the room's read boundary. */

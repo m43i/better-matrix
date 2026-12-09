@@ -547,9 +547,12 @@ see who is typing there.
     reply or an edit, which may be of one (`RoomSummary::latest_in_thread`), as the SDK's counts
     then outlast the opening. The room-wide read's scan counts what the SDK counts unread and
     what notified (an edit that mentions the user); each event belongs to its thread, or to the
-    timeline of the event it relates to (an edit, a reaction), and the user's own events show
-    they read along only where that timeline is known. On the phone, a thread's dot clears when
-    its read succeeds; a failed read keeps it and is marked again.
+    timeline of the event it relates to (an edit, a reaction, a deletion), and only the user's
+    own messages (not reactions, edits or deletions) show they read along, where that timeline
+    is known. A thread read to its newest reply reaches what the thread folds into it after that
+    (an edit), so a mention added by an edit is read with it. A read for a timeline the engine
+    hasn't open fails rather than reading nothing. Both apps clear a thread's dot when its read
+    succeeds and no reply came meanwhile; a failed read keeps it and is marked again.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

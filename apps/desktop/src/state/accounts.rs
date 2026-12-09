@@ -2135,10 +2135,18 @@ impl Accounts {
         Some(timeline)
     }
 
-    /// The thread under `root` was read up to `read` (`None`: its newest message): once that is
-    /// the newest reply the thread shows, its root's summary stops showing an unread reply at
-    /// once, rather than when the engine next converts the root.
-    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str, read: Option<&str>) {
+    /// How many replies the room's copy of the thread root `root` counts, while it is kept.
+    pub fn thread_replies(&self, id: &AccountId, room_id: &str, root: &str) -> Option<u32> {
+        let timeline = self.get(id)?.timeline(&TimelineKey::room(room_id))?;
+        let message = timeline.messages().find(|message| message.event_id == root)?;
+        message.thread.as_ref().map(|thread| thread.replies)
+    }
+
+    /// The thread under `root` was read up to `read` (`None`: its newest message), when its root
+    /// counted `replies`: its root's summary stops showing an unread reply at once, rather than
+    /// when the engine next converts the root, if that is still the newest reply (none came
+    /// since, and the thread shows `read` last).
+    pub fn thread_read(&mut self, id: &AccountId, room_id: &str, root: &str, read: Option<&str>, replies: Option<u32>) {
         let thread = TimelineKey::thread(room_id, root);
         let newest = self
             .get(id)
@@ -2156,7 +2164,7 @@ impl Accounts {
             EntryView::Message(item) if item.message.event_id == root => item.message.thread.as_mut(),
             _ => None,
         });
-        if let Some(summary) = summary.filter(|summary| summary.unread) {
+        if let Some(summary) = summary.filter(|summary| summary.unread && Some(summary.replies) == replies) {
             summary.unread = false;
             timeline.revision = next_revision();
         }
