@@ -574,6 +574,9 @@ impl State {
         if !self.free_to_navigate() {
             return;
         }
+        if self.in_window_showing(account, room_id, |s| s.compose_from_toast(account, room_id, thread)) {
+            return;
+        }
         self.open_room(account, room_id);
         let opened = self.nav.account.as_ref() == Some(account) && self.active_room_id() == Some(room_id);
         if !opened {

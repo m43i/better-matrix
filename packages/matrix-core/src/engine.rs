@@ -6277,11 +6277,18 @@ mod tests {
         .await
         .expect("first sync");
         let (failed, synced) = synced;
-        // Into its first wait (two seconds), then woken.
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        resync.notify_waiters();
+        // Woken in its first wait: nudged until it retries, as a nudge before it waits (the
+        // failed answer still being read) wakes nothing.
+        let nudge = tokio::spawn(async move {
+            loop {
+                resync.notify_waiters();
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        let _nudge = AbortOnDrop(nudge.abort_handle());
         let again = tokio::task::spawn_blocking(move || next(&synced)).await.expect("second sync");
-        assert!(again - failed < Duration::from_millis(1500), "retried at once, not after the wait");
+        // Sooner than its first wait (two seconds) would have ended.
+        assert!(again - failed < Duration::from_secs(2), "retried at once, not after the wait");
     }
 
     #[tokio::test]

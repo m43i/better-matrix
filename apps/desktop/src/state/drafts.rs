@@ -183,6 +183,9 @@ impl State {
     /// lists it), and its thread.
     pub fn open_draft(&mut self, key: &TimelineKey) {
         let Some(account) = self.nav.account.clone() else { return };
+        if self.in_window_showing(&account, &key.room_id, |s| s.open_draft(key)) {
+            return;
+        }
         self.open_room(&account, &key.room_id);
         if let Some(root) = &key.thread {
             self.open_thread(root);

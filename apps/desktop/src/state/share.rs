@@ -74,12 +74,14 @@ pub fn shareable(content: &MessageContent) -> bool {
     }
 }
 
-/// A message's share sheet, waiting for a frame to show from: what it shares and the row it
-/// points at.
+/// A message's share sheet, waiting for a frame to show from: what it shares, the row it
+/// points at and the window that row is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareSheet {
     pub share: Share,
     pub anchor: String,
+    /// The room window it was asked from; `None` for the main window.
+    pub window: Option<String>,
 }
 
 impl State {
@@ -110,7 +112,7 @@ impl State {
                 let Some(media) = file.media.clone().filter(|_| !held) else { return };
                 let owner = account.summary.id.clone();
                 let path = self.shell.attachment_path(&file.name);
-                let share = ShareSheet { share: Share::new().file(path.clone()), anchor };
+                let share = ShareSheet { share: Share::new().file(path.clone()), anchor, window: self.window_key() };
                 self.dispatch(Command::SaveMedia { account: owner, media, path }, Purpose::ShareFile(share));
             }
             _ => {}
@@ -119,7 +121,10 @@ impl State {
 
     /// Shows a share sheet its file waited for, from a frame's `poll`.
     pub(super) fn show_share_sheet(&mut self, tx: &mut Tx) {
-        if let Some(sheet) = self.share_sheet.take() {
+        // Beside its row, in the window it was asked from.
+        if self.share_sheet.as_ref().is_some_and(|sheet| self.shows_for(sheet.window.as_deref()))
+            && let Some(sheet) = self.share_sheet.take()
+        {
             tx.share(sheet.share, sheet.anchor, State::message_shared);
         }
     }

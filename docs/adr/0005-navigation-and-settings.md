@@ -180,7 +180,8 @@ Date: 2026-11-22
   name as it changes. The main window's own room moves there with its drafts and open thread,
   and the main window goes to the overview.
   - **Window state:** what belongs to one window (`windows::WindowState`: `Nav`, the composers,
-    the popover, the side panel, scroll flags, the newest button, hover, flash, typing, focus)
+    the popover, the side panel, scroll flags, the newest button, flash, typing, focus; Rune
+    tracks hover per window itself)
     swaps into `State` for a room window's turns and the main window's back after
     (`App::turn_scope_with_key`), so every view and action runs there unchanged. Engine events
     arrive in the main window's turns, so what reads another window's part asks for it:
@@ -188,13 +189,22 @@ Date: 2026-11-22
     go by the window in front showing the room (`focused_on`, `looking_at`), and an answer for
     another window's composer (a draft read, a refused schedule) runs with that window's state
     in (`within`). The dialog and the preview stay shared, since their answers arrive the same
-    way; each shows (and takes Escape) only in the window whose turn opened it.
+    way; each shows (and takes Escape) only in the window whose turn opened it, and one opened
+    over another window's (a dialog of another kind, a new preview) shows where it opened. The
+    top bar's and the new chat's people searches run in the main window only; the invite
+    dialog searches as the account it invites into. The GIF picker's search and previews run
+    while any window shows it, the call's layout follows the room showing it, and a share
+    sheet waiting for its file shows in the window that asked (the main window once that one
+    closed).
   - **One window per room:** opening a room a room window shows (the sidebar, a notification, a
-    link) brings that window forward instead (`Tx::focus_window`). A link to another room
-    followed in a room window opens that room there, as it would in the main window.
+    link) brings that window forward instead (`Tx::focus_window`); what goes on in that room
+    (a found message and its thread, a draft, a reply from a notification) runs there
+    (`in_window_showing`). A link to another room followed in a room window opens that room
+    there, as it would in the main window. An account coming back to a room another window
+    shows now leaves it there and shows its overview, so two composers never write one draft.
   - **Closing:** a room window whose room is gone (left, its account signed out) closes itself;
-    closing one closes its timelines unless another window shows them and keeps its drafts
-    for the room's next visit. Quitting writes every window's drafts. Room windows aren't
+    closing one closes its timelines unless another window shows them, closes its dialog and
+    preview, and keeps its drafts for the room's next visit. Quitting writes every window's drafts. Room windows aren't
     reopened at the next launch.
   - **Calls:** a room window showing the call's room shows its stage; the call's videos and
     glow follow whichever window shows it, so the call pops out with its room.

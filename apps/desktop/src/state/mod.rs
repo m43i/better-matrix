@@ -2752,6 +2752,15 @@ impl State {
     /// its thread when one is open): closes the ones no longer shown, opens the new ones. Call
     /// after anything that changes what is shown.
     fn sync_timeline(&mut self) {
+        // A room shows in one window at a time (ADR 0005): the room an account comes back to
+        // here stays in the window that shows it now.
+        if let Some(account) = self.nav.account.clone()
+            && let Some(room_id) = self.nav.rooms.get(&account)
+            && self.window_showing(&account, room_id).is_some()
+        {
+            self.nav.rooms.remove(&account);
+            self.nav.threads.remove(&account);
+        }
         let shown = self.shown_here();
         // What this window showed until now: what it keeps of a timeline goes with it.
         let before: Vec<_> = [&self.composer, &self.thread_composer].iter().filter_map(|c| c.owner.clone()).collect();
@@ -3986,12 +3995,20 @@ impl State {
     /// Sends the user-directory searches (the top bar's, the invite dialog's, the new chat's)
     /// whose text has rested by `now`.
     pub fn search_people(&mut self, now: std::time::Instant) {
-        let Some(account) = self.nav.account.clone() else { return };
-        self.search_destinations(now, &account);
-        if let Some(term) = self.invite_search.due(now) {
+        // The invite dialog searches as the account it invites into, in whichever window it shows.
+        if let Some(Modal::Invite { account, .. }) = &self.modal
+            && let Some(term) = self.invite_search.due(now)
+        {
             let request = self.dispatch(Command::SearchPeople { account: account.clone(), term }, Purpose::People);
             self.invite_search.request = Some(request);
         }
+        // The top bar and the new chat are the main window's: a room window has neither, and
+        // its account may be another.
+        if self.in_room_window() {
+            return;
+        }
+        let Some(account) = self.nav.account.clone() else { return };
+        self.search_destinations(now, &account);
         if let Some(term) = self.chat_search.due(now) {
             let request = self.dispatch(Command::SearchPeople { account, term }, Purpose::People);
             self.chat_search.request = Some(request);
@@ -4324,6 +4341,8 @@ impl State {
         let visit = self.preview_visits;
         let room_id = key.room_id.clone();
         self.preview = Some(Preview { account, room_id, attachment, media, content, batch, index, visit });
+        // It shows in the window it opens in, even over one another window showed.
+        self.preview_shown_here();
         self.load_preview_item(&item);
         self.request_timeline_media();
     }

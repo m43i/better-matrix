@@ -709,6 +709,11 @@ impl super::State {
         let Some(account) = self.nav.account.clone() else { return };
         // This jump is the latest: a lookup still on its way for an earlier one is let go.
         self.locating = None;
+        if self.in_window_showing(&account, &key.room_id, |s| s.open_message(key, event_id)) {
+            self.popover = None;
+            self.reset_search();
+            return;
+        }
         self.message_jump = Some(MessageJump { account, key: key.clone(), event_id: event_id.to_owned() });
         self.open_found_room(&key.room_id);
         if let Some(root) = &key.thread {

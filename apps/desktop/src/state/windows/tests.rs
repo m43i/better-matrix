@@ -224,3 +224,143 @@ fn the_search_shortcuts_should_do_nothing_in_a_room_window() {
     assert_eq!(ran, [false, false]);
     assert_eq!(s.popover, None);
 }
+
+/// Signs in a second account, with a room of its own, and returns it.
+fn second_account(s: &mut State) -> AccountId {
+    let id = AccountId::new("@b:example.org");
+    let summary = AccountSummary {
+        id: id.clone(),
+        display_name: "b".into(),
+        homeserver: "example.org".into(),
+        default_notifications: matrix_core::NotificationMode::AllMessages,
+        avatar: None,
+        sign_in: matrix_core::SignInMethod::Password,
+    };
+    apply(s, Event::AccountAdded(summary));
+    let list = RoomList { rooms: vec![room("!three:x")], spaces: Vec::new(), invitations: Vec::new() };
+    apply(s, Event::RoomsUpdated { account: id.clone(), list });
+    id
+}
+
+/// The people searches sent since the last call, by account.
+fn people_searches(commands: &mut DetachedCommands) -> Vec<String> {
+    drain(commands)
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::SearchPeople { account, .. } => Some(account.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Polls the people searches long enough for typed text to rest.
+fn search_people(s: &mut State) {
+    let now = std::time::Instant::now();
+    s.search_people(now);
+    s.search_people(now + std::time::Duration::from_secs(5));
+}
+
+#[test]
+fn the_new_chat_search_should_be_sent_by_the_main_window_only() {
+    let (mut s, mut commands) = state();
+    s.open_room_window("!one:x");
+    s.open_new_chat();
+    s.chat_search.field.insert("ada");
+    drain(&mut commands);
+    in_window(&mut s, search_people);
+    assert_eq!(people_searches(&mut commands), Vec::<String>::new());
+    search_people(&mut s);
+    assert_eq!(people_searches(&mut commands), [ACCOUNT]);
+}
+
+#[test]
+fn the_invite_search_should_search_as_the_account_it_invites_into() {
+    let (mut s, mut commands) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, State::open_invite);
+    let other = second_account(&mut s);
+    s.select_account(&other);
+    s.invite_search.field.insert("ada");
+    drain(&mut commands);
+    search_people(&mut s);
+    assert_eq!(people_searches(&mut commands), [ACCOUNT]);
+}
+
+#[test]
+fn an_account_coming_back_should_leave_its_room_to_the_room_window_showing_it() {
+    let (mut s, _) = state();
+    s.select_room("!one:x");
+    let other = second_account(&mut s);
+    s.select_account(&other);
+    s.open_room_window("!three:x");
+    let mine = AccountId::new(ACCOUNT);
+    in_window(&mut s, |s| s.open_room(&mine, "!one:x"));
+    s.select_account(&mine);
+    assert_eq!(s.active_room_id(), None);
+    assert_eq!(in_window(&mut s, |s| s.active_room_id().map(str::to_owned)), Some("!one:x".into()));
+}
+
+#[test]
+fn closing_a_room_window_should_close_its_dialog() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| s.ask_to_leave("!one:x"));
+    in_window(&mut s, State::room_window_closed);
+    assert_eq!(s.modal, None);
+}
+
+#[test]
+fn a_dialog_opened_over_one_another_window_shows_should_show_where_it_opened() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.select_room("!two:x");
+    in_window(&mut s, |s| s.ask_to_leave("!one:x"));
+    s.enter_window(Some(MAIN_WINDOW));
+    s.open_invite();
+    s.leave_window(Some(MAIN_WINDOW));
+    assert!(matches!(s.modal_here(), Some(Modal::Invite { .. })));
+    assert!(in_window(&mut s, |s| s.modal_here().is_none()));
+}
+
+#[test]
+fn a_found_message_in_a_room_a_room_window_shows_should_open_there() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.open_message(&TimelineKey::thread("!one:x", "$root"), "$reply");
+    assert_eq!((s.active_room_id(), s.active_thread()), (None, None));
+    assert_eq!(s.windows.focus.as_deref(), Some(WINDOW));
+    let there = in_window(&mut s, |s| {
+        (s.active_thread().map(str::to_owned), s.message_jump.as_ref().map(|jump| jump.event_id.clone()))
+    });
+    assert_eq!(there, (Some("$root".into()), Some("$reply".into())));
+}
+
+#[test]
+fn a_room_window_should_take_up_its_draft_even_after_a_turn_ran_in_it_early() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.in_other_windows(|_| {});
+    let owner = in_window(&mut s, |s| s.composer.owner.clone());
+    assert_eq!(owner, Some((AccountId::new(ACCOUNT), TimelineKey::room("!one:x"))));
+}
+
+#[test]
+fn the_gif_picker_open_in_a_room_window_should_count_in_the_main_windows_turns() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| {
+        s.open_stickers(crate::state::ComposerTarget::Room);
+        s.show_picker_tab(crate::state::PickerTab::Gifs);
+    });
+    assert!(s.picking_gifs());
+}
+
+#[test]
+fn what_a_room_window_asked_for_should_show_there_or_in_the_main_window_once_it_closed() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    assert!(!s.shows_for(Some(WINDOW)));
+    assert!(in_window(&mut s, |s| s.shows_for(Some(WINDOW)) && !s.shows_for(None)));
+    in_window(&mut s, State::room_window_closed);
+    assert!(s.shows_for(Some(WINDOW)));
+}

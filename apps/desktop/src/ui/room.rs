@@ -92,7 +92,9 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
             .child(body)
             .on_layout_tx(|s: &mut State, rect, tx| {
                 let size = [rect[2], rect[3]];
-                match s.call.as_mut() {
+                // The call's layout follows the room showing it, not another window's.
+                let here = s.call_here().is_some();
+                match s.call.as_mut().filter(|_| here) {
                     Some(call) if call.room_size != size => call.room_size = size,
                     _ => tx.live_only(),
                 }

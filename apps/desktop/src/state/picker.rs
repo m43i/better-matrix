@@ -248,7 +248,8 @@ impl State {
 
     /// Whether the picker shows its GIF tab now.
     pub fn picking_gifs(&self) -> bool {
-        matches!(self.popover, Some(Popover::Stickers(_))) && self.picker.tab == PickerTab::Gifs
+        // The picker is one, whichever window shows it.
+        self.picker.tab == PickerTab::Gifs && self.popover_anywhere(|popover| matches!(popover, Popover::Stickers(_)))
     }
 
     /// The previews the GIF tab shows now: they load and play while it is open, whatever the

@@ -10,7 +10,8 @@
 //! window whose room is gone (left, its account signed out) closes, and closing one keeps its
 //! draft for the room's next visit.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::mem::Discriminant;
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,8 +55,6 @@ pub struct WindowState {
     typing: typing::Typing,
     log_shown: Range<usize>,
     clock_shown: Option<(Option<u64>, Option<u64>, Option<u64>)>,
-    /// The window's timelines haven't been followed yet: its first turn does.
-    fresh: bool,
 }
 
 impl WindowState {
@@ -63,7 +62,7 @@ impl WindowState {
     fn showing(account: AccountId, room_id: &str) -> Self {
         let mut nav = Nav { account: Some(account.clone()), ..Nav::default() };
         nav.rooms.insert(account, room_id.to_owned());
-        Self { nav, window_focused: true, window_visible: true, fresh: true, ..Self::default() }
+        Self { nav, window_focused: true, window_visible: true, ..Self::default() }
     }
 
     /// Trades this window's state with what `s` holds now.
@@ -148,6 +147,11 @@ pub struct Windows {
     requests: Vec<WindowRequest>,
     /// A window to bring forward, by key.
     focus: Option<String>,
+    /// Room windows whose first turn hasn't run: it follows their timelines.
+    fresh: HashSet<String>,
+    /// The dialog's kind as the turn running found it: one of another kind when it ends was
+    /// opened in that turn, over the one another window showed.
+    modal_kind: Option<Discriminant<super::Modal>>,
     /// The windows the dialog and the preview show in: the one whose turn opened them.
     /// `None` until that turn ends, which counts as the window whose turn it is.
     modal_window: Option<Option<String>>,
@@ -177,6 +181,30 @@ impl State {
         self.windows.in_room_window()
     }
 
+    /// The preview just opened shows in the window whose turn it is.
+    pub(super) fn preview_shown_here(&mut self) {
+        self.windows.preview_window = None;
+    }
+
+    /// The room window whose turn it is; `None` for the main window.
+    pub(super) fn window_key(&self) -> Option<String> {
+        self.windows.current.clone()
+    }
+
+    /// Whether what `window`'s turn asked for (`None`: the main window's) shows in the window
+    /// whose turn it is: there, or in the main window once that window closed.
+    pub(super) fn shows_for(&self, window: Option<&str>) -> bool {
+        let current = self.windows.current.as_deref();
+        current == window
+            || current.is_none() && window.is_some_and(|key| !self.windows.open.iter().any(|open| open.key == key))
+    }
+
+    /// Whether `popover` shows in any window.
+    pub(super) fn popover_anywhere(&self, popover: impl Fn(&super::Popover) -> bool) -> bool {
+        self.popover.as_ref().is_some_and(&popover)
+            || self.windows.others().any(|own| own.popover.as_ref().is_some_and(&popover))
+    }
+
     /// The dialog, when it shows in the window whose turn it is.
     pub fn modal_here(&self) -> Option<&super::Modal> {
         self.modal.as_ref().filter(|_| self.windows.here(self.windows.modal_window.as_ref()))
@@ -197,11 +225,13 @@ impl State {
     /// its first turn its timelines are followed and its drafts come back; once its room is gone
     /// (left, its account signed out) it shows none, and its poll closes it.
     pub fn enter_window(&mut self, key: Option<&str>) {
+        self.windows.modal_kind = self.modal.as_ref().map(std::mem::discriminant);
         let Some(key) = key.filter(|key| is_room_window(key)) else { return };
         if self.windows.current.is_some() {
             self.swap_out();
         }
-        if self.swap_in(key) {
+        self.swap_in(key);
+        if self.windows.fresh.remove(key) {
             self.sync_timeline();
             self.request_timeline_media();
         }
@@ -218,6 +248,10 @@ impl State {
     /// Rune's turn scope, on leaving a window's turn: the dialog and preview opened in it are
     /// its, and a room window's own state moves out again for the main window's.
     pub fn leave_window(&mut self, key: Option<&str>) {
+        // A dialog of another kind opened here, in place of one shown elsewhere.
+        if self.modal.as_ref().map(std::mem::discriminant) != self.windows.modal_kind {
+            self.windows.modal_window = None;
+        }
         let current = self.windows.current.clone();
         let tag = |shown: bool, owner: &mut Option<Option<String>>| {
             if !shown {
@@ -234,15 +268,13 @@ impl State {
     }
 
     /// Moves room window `key`'s own state in, the main window's aside; the main window's must
-    /// be in. True on the window's first turn.
-    fn swap_in(&mut self, key: &str) -> bool {
+    /// be in.
+    fn swap_in(&mut self, key: &str) {
         // A window gone (its last turns, as it closes) shows nothing.
         let mut own = self.windows.stashed.remove(key).unwrap_or_default();
-        let fresh = std::mem::take(&mut own.fresh);
         own.swap(self);
         self.windows.main = Some(Box::new(own));
         self.windows.current = Some(key.to_owned());
-        fresh
     }
 
     /// Moves the room window's own state out and the main window's back in; a closed window's
@@ -307,6 +339,7 @@ impl State {
         self.accounts.mark_read(&account, room_id);
         self.conversation_seen(&account, room_id);
         self.windows.stashed.insert(key.clone(), own);
+        self.windows.fresh.insert(key.clone());
         self.windows.open.push(RoomWindow { key: key.clone(), title: title.clone() });
         self.windows.requests.push(WindowRequest::Open { key, title });
         if self.active_room_id() == Some(room_id) {
@@ -316,15 +349,34 @@ impl State {
         }
     }
 
+    /// The window other than this one showing `room_id` of `account`, if any: `Some(None)` for
+    /// the main window.
+    pub(super) fn window_showing(&self, account: &AccountId, room_id: &str) -> Option<Option<String>> {
+        if self.windows.main.as_deref().is_some_and(|main| main.shows(account, room_id)) {
+            return Some(None);
+        }
+        self.windows.stashed.iter().find(|(_, own)| own.shows(account, room_id)).map(|(key, _)| Some(key.clone()))
+    }
+
     /// Brings forward the window other than this one showing `room_id` of `account`, if any.
     pub(super) fn focus_room_window(&mut self, account: &AccountId, room_id: &str) -> bool {
-        let shown_in = if self.windows.main.as_deref().is_some_and(|main| main.shows(account, room_id)) {
-            Some(MAIN_WINDOW.to_owned())
-        } else {
-            self.windows.stashed.iter().find(|(_, own)| own.shows(account, room_id)).map(|(key, _)| key.clone())
-        };
-        let Some(key) = shown_in else { return false };
-        self.windows.focus = Some(key);
+        let Some(window) = self.window_showing(account, room_id) else { return false };
+        self.windows.focus = Some(window.unwrap_or_else(|| MAIN_WINDOW.to_owned()));
+        true
+    }
+
+    /// Runs `run` in the window other than this one showing `room_id` of `account`, and brings
+    /// it forward: what goes to a room (a message, a thread, a reply) goes to the window showing
+    /// it. False when no other window shows it.
+    pub(super) fn in_window_showing(
+        &mut self,
+        account: &AccountId,
+        room_id: &str,
+        run: impl FnOnce(&mut State),
+    ) -> bool {
+        let Some(window) = self.window_showing(account, room_id) else { return false };
+        self.focus_room_window(account, room_id);
+        self.within(window.as_deref(), run);
         true
     }
 
@@ -338,6 +390,17 @@ impl State {
     pub fn room_window_closed(&mut self) {
         let Some(key) = self.windows.current.clone() else { return };
         self.windows.open.retain(|window| window.key != key);
+        self.windows.fresh.remove(&key);
+        // Its dialog and preview go with it. A dialog that closes into another (a theme back to
+        // Settings) shows in the main window.
+        let mine = Some(Some(key));
+        if self.preview.is_some() && self.windows.preview_window == mine {
+            self.close_preview();
+        }
+        if self.modal.is_some() && self.windows.modal_window == mine {
+            self.close_modal();
+            self.windows.modal_window = Some(None);
+        }
         self.nav = Nav::default();
         self.sync_timeline();
         self.send_typing();
@@ -444,6 +507,10 @@ impl State {
     pub(super) fn composer_window(&self, at: &super::drafts::Owner) -> Option<Option<String>> {
         let writes =
             |own: &WindowState| [&own.composer, &own.thread_composer].iter().any(|c| c.owner.as_ref() == Some(at));
+        // This window's own goes first, so an answer never bounces between windows.
+        if [&self.composer, &self.thread_composer].iter().any(|c| c.owner.as_ref() == Some(at)) {
+            return None;
+        }
         if self.windows.main.as_deref().is_some_and(writes) {
             return Some(None);
         }
