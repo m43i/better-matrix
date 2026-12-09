@@ -2,6 +2,7 @@
 //! and the keychain. State uses [`Shell`] for those and Rune transactions for file dialogs.
 
 mod attachments;
+mod awake;
 mod files;
 pub mod launch;
 mod notify;
@@ -73,6 +74,8 @@ pub struct Shell {
     /// The widget windows open, each in a process of its own; headless, none (what was asked is
     /// kept).
     widget_windows: widget_window::Windows,
+    /// The computer kept awake during a call.
+    awake: awake::Awake,
     /// Whether the app opens at login, headless: the system's stand-in.
     login_item: Mutex<bool>,
     /// The files asked to be opened or shown in their folder, kept headless only.
@@ -143,6 +146,7 @@ impl Shell {
         Self {
             updates: updates::start(app.clone(), scratch.with_file_name("updates")),
             widget_windows: widget_window::Windows::native(app.clone()),
+            awake: awake::Awake::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
             app: Some(app),
@@ -189,6 +193,7 @@ impl Shell {
             key_saves: Arc::default(),
             scratch: std::env::temp_dir(),
             widget_windows: widget_window::Windows::headless(),
+            awake: awake::Awake::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
         }
@@ -221,6 +226,7 @@ impl Shell {
                 key_saves: Arc::default(),
                 scratch: std::env::temp_dir(),
                 widget_windows: widget_window::Windows::headless(),
+                awake: awake::Awake::default(),
                 login_item: Mutex::default(),
                 path_requests: Mutex::default(),
             },
@@ -645,6 +651,17 @@ impl Shell {
     /// none does.
     pub fn show_ringing(&self, ringing: bool) {
         self.taskbar.ring(ringing);
+    }
+
+    /// Keeps the computer awake at `scope` while a call runs; `None` lets it sleep again.
+    pub fn keep_awake(&mut self, scope: Option<rune::KeepAwakeScope>) {
+        self.awake.keep(scope, self.app.is_some());
+    }
+
+    /// How the computer is kept awake.
+    #[cfg(test)]
+    pub fn kept_awake(&self) -> Option<rune::KeepAwakeScope> {
+        self.awake.wanted()
     }
 
     /// Whether the taskbar button flashes for a ringing call.

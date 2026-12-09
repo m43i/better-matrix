@@ -5055,6 +5055,50 @@ fn ring(account: &AccountId, room_id: &str) -> matrix_core::IncomingCall {
 }
 
 #[test]
+fn a_voice_call_should_keep_the_system_awake_while_the_display_may_sleep() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
+    assert_eq!(s.shell.kept_awake(), Some(rune::KeepAwakeScope::System));
+}
+
+#[test]
+fn a_call_with_video_should_keep_the_display_awake() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", Some(1)))));
+    assert_eq!(s.shell.kept_awake(), Some(rune::KeepAwakeScope::Display));
+}
+
+#[test]
+fn someone_elses_camera_should_keep_the_display_awake_in_a_voice_call() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    let mut info = call_info(&id, "!one:x", None);
+    info.participants.push(matrix_core::CallParticipant {
+        key: "b".into(),
+        person: matrix_core::Person { id: "@b:example.org".into(), name: "B".into(), avatar: None },
+        muted: false,
+        camera: Some(matrix_core::VideoId(7)),
+        screen: None,
+    });
+    apply(&mut s, Event::CallUpdated(Box::new(info)));
+    assert_eq!(s.shell.kept_awake(), Some(rune::KeepAwakeScope::Display));
+}
+
+#[test]
+fn a_call_that_ended_should_let_the_computer_sleep() {
+    let (mut s, _commands) = state();
+    let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", Some(1)))));
+    apply(
+        &mut s,
+        Event::CallEnded { account: id, room_id: "!one:x".into(), call: 1, reason: matrix_core::CallEnd::HungUp },
+    );
+    assert_eq!(s.shell.kept_awake(), None);
+}
+
+#[test]
 fn starting_a_call_should_ask_for_one_in_the_room_shown() {
     let (mut s, mut commands) = state();
     signed_in_with(&mut s, matrix_core::SignInMethod::Password);

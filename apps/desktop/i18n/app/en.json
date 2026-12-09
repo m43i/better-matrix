@@ -48,6 +48,7 @@
   "call.crop_video": "Fill tile",
   "call.decline": "Decline",
   "call.declined": "The call was declined.",
+  "call.keep_awake": "Better Matrix is in a call",
   "call.devices": "Choose a device",
   "call.failed": "The call failed: {{error}}",
   "call.focus_on": "Focus on {{name}}",

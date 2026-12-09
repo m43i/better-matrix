@@ -38,6 +38,14 @@ Date: 2026-11-16
   still works. Quitting hangs up and waits up to 3 s for the call to leave (`EngineStopped::wait`).
   Calling a person goes through the direct chat with them alone: never a group chat they're in, nor
   one a third person joined, which would ring them too.
+- **Awake during a call** (desktop): while a call runs, from its first `CallUpdated` to its
+  `CallEnded`, the app holds the computer awake with Rune's `KeepAwakeGuard`
+  (`platform::awake`): the display too while the call has video (a video call, the user's
+  camera or shared screen, or anyone else's), so a face on screen doesn't dim away, the system
+  alone otherwise, so idle sleep can't cut a voice call while the screen may still lock. A call
+  turning to video takes the display hold before letting the system one go. It is a guard, not
+  the window's `App::keep_awake`, so it holds while the window is closed to the tray or
+  minimized. The reason (`call.keep_awake`) is what the system shows for the hold.
 - **The call task's shape:** setting up races a hang-up, and everything the call holds sits in one
   owner (`session::Session`) that closes it on every path: each LiveKit connection is closed
   explicitly (a dropped one stays connected), devices stop, the membership leaves. Network work

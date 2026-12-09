@@ -48,6 +48,7 @@
   "call.crop_video": "Kachel ausfüllen",
   "call.decline": "Ablehnen",
   "call.declined": "Der Anruf wurde abgelehnt.",
+  "call.keep_awake": "Better Matrix ist in einem Anruf",
   "call.devices": "Gerät wählen",
   "call.failed": "Der Anruf ist fehlgeschlagen: {{error}}",
   "call.focus_on": "{{name}} hervorheben",

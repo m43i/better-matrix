@@ -2045,6 +2045,7 @@ impl State {
                 let replaced = self.call.as_ref().is_some_and(|shown| shown.info.call != call);
                 if !replaced {
                     self.call = None;
+                    self.keep_awake_for_call();
                     if self.popover == Some(Popover::CallLayout) {
                         self.popover = None;
                     }
@@ -2169,10 +2170,25 @@ impl State {
         for video in &changes.removed {
             call.watched.remove(video);
         }
+        self.keep_awake_for_call();
         for video in changes.removed {
             self.dispatch(Command::UnwatchVideo(video), Purpose::CallVideo);
         }
         self.sync_watching();
+    }
+
+    /// Keeps the computer awake while a call runs: the display too while it has video (a camera,
+    /// a shared screen, or a video call), the system alone otherwise; asleep again once it ends.
+    fn keep_awake_for_call(&mut self) {
+        let scope = self.call.as_ref().map(|call| {
+            let info = &call.info;
+            let video = info.video
+                || info.camera.is_some()
+                || info.screen.is_some()
+                || info.participants.iter().any(|someone| someone.camera.is_some() || someone.screen.is_some());
+            if video { rune::KeepAwakeScope::Display } else { rune::KeepAwakeScope::System }
+        });
+        self.shell.keep_awake(scope);
     }
 
     /// Has the engine stream `videos` into their images.

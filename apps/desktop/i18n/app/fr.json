@@ -48,6 +48,7 @@
   "call.crop_video": "Remplir la vignette",
   "call.decline": "Refuser",
   "call.declined": "L'appel a été refusé.",
+  "call.keep_awake": "Better Matrix est en communication",
   "call.devices": "Choisir un appareil",
   "call.failed": "L'appel a échoué : {{error}}",
   "call.focus_on": "Mettre {{name}} en avant",
