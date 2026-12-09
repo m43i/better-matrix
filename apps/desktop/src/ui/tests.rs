@@ -2030,6 +2030,62 @@ fn a_section_should_count_its_rooms_mentions_while_collapsed() {
     assert!(rt.find("room-!dm-grace:example.org").is_none(), "collapsed, its rooms are hidden");
 }
 
+fn focused_key(rt: &Runtime<State>) -> Option<String> {
+    rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key)
+}
+
+fn key_press(rt: &mut Runtime<State>, key: rune::Key) {
+    rt.key(rune::KeyEvent { key, mods: rune::Mods::default() });
+    rt.frame(1.0 / 60.0);
+}
+
+#[test]
+fn a_popover_opened_from_the_keyboard_should_take_focus() {
+    let mut rt = runtime(|_| {});
+    rt.update(|_, tx| tx.focus(super::sidebar::FILTER, true));
+    rt.frame(1.0 / 60.0);
+    key_press(&mut rt, rune::Key::Text(" ".into()));
+    assert_eq!(rt.state.popover, Some(crate::state::Popover::RoomFilter));
+    let focused = focused_key(&rt).unwrap_or_default();
+    assert!(focused.starts_with("sidebar-filter-"), "focus went into the menu: {focused}");
+}
+
+#[test]
+fn escape_should_give_focus_back_to_the_popovers_trigger() {
+    let mut rt = runtime(|_| {});
+    rt.update(|_, tx| tx.focus(super::sidebar::FILTER, true));
+    rt.frame(1.0 / 60.0);
+    key_press(&mut rt, rune::Key::Text(" ".into()));
+    key_press(&mut rt, rune::Key::Escape);
+    assert!(rt.state.popover.is_none());
+    assert_eq!(focused_key(&rt).as_deref(), Some(super::sidebar::FILTER));
+}
+
+#[test]
+fn escape_should_close_a_popover_when_nothing_has_focus() {
+    // No window `on_key`: the popover's scrim takes Escape itself.
+    let mut rt = runtime(|s| s.toggle_room_menu("!lab:example.org"));
+    assert!(rt.state.popover.is_some());
+    key_press(&mut rt, rune::Key::Escape);
+    assert!(rt.state.popover.is_none());
+}
+
+#[test]
+fn escape_should_close_the_status_expiry_choices_before_the_account_menu() {
+    let mut rt = runtime(|_| {});
+    rt.on_key = crate::spec().on_key;
+    press(&mut rt, "account-button");
+    press(&mut rt, "status-message");
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    press(&mut rt, "status-expiry");
+    assert_ne!(rt.state.status_expiry.picker, crate::state::StatusExpiryPicker::Closed);
+    rt.update(|_, tx| tx.blur());
+    key_press(&mut rt, rune::Key::Escape);
+    assert_eq!(rt.state.status_expiry.picker, crate::state::StatusExpiryPicker::Closed);
+    assert_eq!(rt.state.popover, Some(crate::state::Popover::AccountSwitcher), "the menu stays open");
+}
+
 #[test]
 fn escape_while_writing_a_status_message_should_go_back_to_the_menu() {
     let mut rt = runtime(|_| {});

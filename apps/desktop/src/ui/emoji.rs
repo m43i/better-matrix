@@ -255,7 +255,6 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
         .color(p.text)
         .grow(1.0)
         .on_edit(|s: &mut State| &mut s.emoji_search)
-        .on_input_key(State::popover_input_key)
         // Enter picks the first match.
         .on_submit(move |s: &mut State, _| {
             if let Some(emoji) = first {
@@ -350,8 +349,8 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
     };
     let panel = panel.child(grid.scroll(ScrollSpec { stick_bottom: false }));
     match chosen_for {
-        EmojiFor::StatusMessage => col().child(panel).anchored(anchor, Side::Right, Align::End, 10.0),
-        _ => col().child(panel).anchored(anchor, Side::Top, Align::End, 6.0),
+        EmojiFor::StatusMessage => super::components::popover(panel, anchor, Side::Right, Align::End, 10.0),
+        _ => super::components::popover(panel, anchor, Side::Top, Align::End, 6.0),
     }
 }
 

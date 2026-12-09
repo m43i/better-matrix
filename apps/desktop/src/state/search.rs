@@ -632,11 +632,22 @@ impl super::State {
                         self.limit_search(&query, suggestion);
                     }
                 }
-                _ => return self.popover_input_key(key, tx),
+                _ => return self.leave_search_field(key, tx),
             }
             return true;
         }
-        self.popover_input_key(key, tx)
+        self.leave_search_field(key, tx)
+    }
+
+    /// Escape in the search field closes the search and leaves the field, which a key typed
+    /// there would open again.
+    fn leave_search_field(&mut self, key: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+        if key.key != rune::Key::Escape || self.popover.is_none() {
+            return false;
+        }
+        self.close_popover();
+        tx.blur();
+        true
     }
 
     /// Takes an offered limit pressed in the list.

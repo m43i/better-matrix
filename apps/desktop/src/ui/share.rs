@@ -74,7 +74,7 @@ pub fn menu(shared: &Shared, anchor: &str, p: &Palette) -> El {
                 .key("share-show-code")
                 .on_press(move |s: &mut State| s.show_share_code(&by_code)),
         );
-    col().child(panel).anchored(anchor.to_owned(), Side::Bottom, Align::End, 6.0)
+    super::components::popover(panel, anchor.to_owned(), Side::Bottom, Align::End, 6.0)
 }
 
 /// The link as a QR code for a phone to scan, the address under it, and a button copying the link.

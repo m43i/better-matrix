@@ -287,7 +287,7 @@ pub fn space_menu(account: &AccountData, space_id: &str, p: &Palette) -> El {
             .key("space-leave")
             .on_press(move |s: &mut State| s.ask_to_leave_space(&id)),
     );
-    col().child(panel).anchored(format!("scope-{space_id}"), rune::Side::Right, rune::Align::Start, 8.0)
+    super::components::popover(panel, format!("scope-{space_id}"), rune::Side::Right, rune::Align::Start, 8.0)
 }
 
 /// How to install the offered release where the app can't install it itself: the terminal
@@ -339,5 +339,5 @@ pub fn update_panel(s: &State, p: &Palette) -> Option<El> {
         .child(text(hint.to_owned()).font(font::BODY).color(p.text_muted).wrap())
         .children(content)
         .child(row().w_full().justify_end().child(action));
-    Some(col().child(panel).anchored(UPDATE_BUTTON, rune::Side::Right, rune::Align::End, 8.0))
+    Some(super::components::popover(panel, UPDATE_BUTTON, rune::Side::Right, rune::Align::End, 8.0))
 }

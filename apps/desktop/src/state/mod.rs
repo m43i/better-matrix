@@ -4867,16 +4867,6 @@ impl State {
     }
 
     /// A popover's field must dismiss before the editor consumes Escape to blur itself.
-    pub fn popover_input_key(&mut self, key: &rune::KeyEvent, tx: &mut Tx) -> bool {
-        if key.key == rune::Key::Escape && self.popover.is_some() {
-            self.close_popover();
-            tx.blur();
-            true
-        } else {
-            false
-        }
-    }
-
     /// Opens a room's context menu, or closes it when it is already open.
     pub fn toggle_room_menu(&mut self, room_id: &str) {
         let open = matches!(&self.popover, Some(Popover::RoomMenu { room_id: id, .. }) if id == room_id);

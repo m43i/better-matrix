@@ -337,8 +337,8 @@ Date: 2026-11-22
   the UI thread; account settings live on the homeserver.
   - Every desktop dialog uses the shared modal layer's Rune focus trap and Escape dismissal.
     Attachment previews and selects above a dialog have their own traps; Escape dismisses
-    the topmost overlay first. Popover fields (search, new chat and emoji) intercept Escape
-    before the text editor consumes it to blur; the window handles Escape for other popovers.
+    the topmost overlay first. Escape in the top bar's search field closes the search and
+    leaves the field; any other popover closes itself on Escape (ADR 0002, Overlays).
   - A modal to look through or manage (Settings, room settings, saved messages, the sticker
     manager, a directory, an invite list, an edit history, an event's source) closes with an X
     beside its title (`closable_dialog`), never a Close or Done button at the bottom. A dialog

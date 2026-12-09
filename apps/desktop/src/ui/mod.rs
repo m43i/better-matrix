@@ -64,6 +64,9 @@ const UNVERIFIED_BAR: &str = "unverified-bar";
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     cx.zoom(s.settings.zoom.factor());
+    // A popover the keyboard opens takes focus, and gives it back to its trigger when it closes
+    // (`components::popover`).
+    cx.focus_into_popovers();
     // What the state's own animations (the backdrop) read when they step.
     s.reduced_motion.set(cx.is_reduced_motion());
     let p = Palette::new(&s.theme_colors(cx.system_dark()));
@@ -175,7 +178,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // A select's list and the saved messages' filter menu belong to their dialogs, so they go
     // over the modal, below.
     let select = match (&s.popover, &s.modal) {
-        (Some(Popover::Select(of)), _) => Some(settings::select_options(s, of, &p).modal(true, State::close_popover)),
+        (Some(Popover::Select(of)), _) => Some(components::modal_popover(settings::select_options(s, of, &p))),
         (_, Some(Modal::Saved(list))) if list.filters_open => {
             saved::filters(s, list, cx.layout_size("root").unwrap_or([1200.0, 760.0]), &p)
         }
@@ -347,7 +350,8 @@ fn restoring(p: &Palette) -> El {
 }
 
 /// A transparent layer under a popover: a press outside the popover, or a right click (on the
-/// reaction whose list is open, say), closes it.
+/// reaction whose list is open, say), closes it, and so does Escape wherever focus is (Rune's
+/// [`El::on_escape`]: a dialog's own Escape comes first, and a held Escape closes only one layer).
 fn scrim() -> El {
     el().key("scrim")
         .absolute(0.0, 0.0)
@@ -356,6 +360,7 @@ fn scrim() -> El {
         .fill(Color::TRANSPARENT)
         .on_press(State::close_popover)
         .on_secondary_press(|s: &mut State, _, _| s.close_popover())
+        .on_escape(|s: &mut State, _: &mut rune::Tx| s.close_popover())
 }
 
 /// Nudges the user to verify this session, which can't read earlier encrypted messages until

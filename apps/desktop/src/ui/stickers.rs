@@ -63,7 +63,7 @@ pub fn picker(s: &State, target: ComposerTarget, p: &Palette) -> El {
         PickerTab::Gifs => gifs(s, target, p),
     };
     let panel = popover_panel(p).key("sticker-picker").w(WIDTH).preserve_focus_on_press(true).child(header).child(body);
-    col().child(panel).anchored(sticker_button(target), Side::Top, Align::Start, 6.0)
+    super::components::popover(panel, sticker_button(target), Side::Top, Align::Start, 6.0)
 }
 
 /// What a pack is called in the picker and the manager: the user's own pack, unless it names

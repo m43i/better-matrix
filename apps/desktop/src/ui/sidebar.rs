@@ -35,6 +35,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
             .hover(p.sidebar_hover)
             .role("button")
             .cursor(rune::Cursor::Pointer)
+            .focusable(true)
             .label(label.to_owned())
             .help(label.to_owned())
             .child(icon(glyph, 18.0).color(p.sidebar_text))
@@ -450,7 +451,7 @@ pub fn section_menu(s: &State, account: &AccountData, id: &str, p: &Palette) -> 
                     .on_press(move |s: &mut State| s.delete_section(&delete)),
             );
     }
-    col().child(panel).anchored(format!("section-header-{id}"), rune::Side::Bottom, rune::Align::Start, 4.0)
+    super::components::popover(panel, format!("section-header-{id}"), rune::Side::Bottom, rune::Align::Start, 4.0)
 }
 
 /// What is dragged, under the pointer: the room's or section's name.
@@ -501,8 +502,7 @@ pub fn new_chat_panel(s: &State, account: &AccountData, p: &Palette) -> El {
         .fill(p.bg)
         .border(1.0, p.divider)
         .autofocus()
-        .on_edit(|s: &mut State| &mut s.chat_search.field)
-        .on_input_key(State::popover_input_key);
+        .on_edit(|s: &mut State| &mut s.chat_search.field);
     let me = account.summary.id.as_str();
     let mut list = col().w_full();
     // The user's own notes come first: before anything is typed, for their name, and for the
@@ -542,7 +542,7 @@ pub fn new_chat_panel(s: &State, account: &AccountData, p: &Palette) -> El {
             .child(field)
             .child(col().w_full().max_h(320.0).scroll(ScrollSpec { stick_bottom: false }).child(list)),
     );
-    col().child(panel).anchored(NEW_CHAT, rune::Side::Bottom, rune::Align::Start, 6.0)
+    super::components::popover(panel, NEW_CHAT, rune::Side::Bottom, rune::Align::Start, 6.0)
 }
 
 /// The sidebar's place for the note to self, above everything else.
@@ -604,7 +604,7 @@ pub fn create_menu(s: &State, account: &AccountData, p: &Palette) -> El {
             );
         }
     }
-    col().child(panel).anchored(CREATE, rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover(panel, CREATE, rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 /// The filter menu: which rooms the sidebar lists, one choice at a time.
@@ -620,7 +620,7 @@ pub fn filter_menu(s: &State, p: &Palette) -> El {
         );
     }
     let panel = super::components::popover_panel(p).key("filter-menu").w(220.0).child(options);
-    col().child(panel).anchored(FILTER, rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover(panel, FILTER, rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 fn filter_label(filter: RoomFilter) -> &'static str {
