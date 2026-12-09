@@ -97,6 +97,7 @@ fn spec() -> AppSpec<State> {
                 s.popover = Some(Popover::Stickers(state::ComposerTarget::Room));
             }),
             ("demo-gifs", demo::gif_picker),
+            ("demo-linked-gif", demo::linked_gif),
             ("demo-gif-key", demo::gif_key),
             ("demo-packs", |s| demo::pack_manager(s, false)),
             ("demo-pack-image", |s| demo::pack_manager(s, true)),

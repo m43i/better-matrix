@@ -6141,3 +6141,24 @@ fn picking_a_hashtag_should_write_it_out() {
     });
     assert_eq!(rt.state.composer.edit.text, "see #release ");
 }
+
+#[test]
+fn a_window_losing_focus_should_hold_its_animated_pictures() {
+    let mut rt = runtime(|_| {});
+    assert!(!rt.animated_images_paused(), "they play in a focused window");
+    rt.update(|s, _| s.focus_changed(false));
+    rt.frame(1.0 / 60.0);
+    assert!(rt.animated_images_paused());
+    rt.update(|s, _| s.focus_changed(true));
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.animated_images_paused());
+}
+
+#[test]
+fn reduced_motion_should_hold_animated_pictures() {
+    let mut rt = runtime(|_| {});
+    rt.set_system_reduced_motion(true);
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.animated_images_paused());
+}

@@ -715,13 +715,15 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - The card sits below the message text; pressing it opens the link. Its image loads like the
     other media on screen, as a 160-pixel thumbnail; one that fails to load is left out.
     Settings → Messages & media → Link previews turns them off (on by default).
-- **Linked GIFs:** each holds at most 48 MiB of frames, and at most 16 play. A GIF whose frames
-  outgrow that keeps every other frame, each shown as long as the pair it stands for, until they
-  fit (a single frame too big shows still), so a long GIF plays at a lower frame rate rather than
-  freezing.
-  - Past 128 MiB of frames across them, those off screen are forgotten, the one shown longest
-    ago first, and fetched again if they come back; those on screen keep theirs. Each frame is
-    still copied into the picture as it shows: Rune's `Pixels::set` takes an owned buffer.
+- **Linked GIFs:** Rune's image cache decodes and plays them (`GifCache` owns an `ImageCache`
+  of its own); each player is the GIF's `Image` drawn through an `AnimationControl` of its own,
+  which holds or plays it without rebuilding the view. At most 16 play. A GIF whose decoded
+  frames (mips included) would pass 48 MiB streams: Rune keeps its first frame and the file and
+  decodes the frames as they show, at most two at a time, so a long GIF plays at its own frame
+  rate in bounded memory (a frame Rune can't decode in time holds the one before).
+  - Past 128 MiB of frames across them (what Rune says each holds, `Image::decoded_bytes`),
+    those off screen are forgotten, the one shown longest ago first, and fetched again if they
+    come back; those on screen keep theirs.
   - One stopped to make room is marked, not forgotten, so it isn't refetched while shown; it
     plays again from its kept file (or fetched again) once there is room: as many as there are
     free players or players off screen, a download on its way holding the player it will take
@@ -731,15 +733,20 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     for the GIF picker's previews, which GIPHY's terms let an app show but not keep), the latest
     started kept longest (`GifCache::reuse`), so a chat opened again plays its
     GIFs at once rather than downloading each anew (a GIPHY link is two requests).
-  - Only those on screen play, and only while the window is focused; the rest hold their
-    frame. Focus coming back tries the failed downloads on screen again at once
+  - Only those on screen play; the rest hold their frame. While the window isn't focused, or
+    while the system asks for reduced motion, the window holds every animated picture
+    (`Tx::set_animated_images_paused` from `State::animate`): linked GIFs, the picker's previews,
+    stickers and animated images alike, each resuming from its frame. A GIF's control is told
+    only when it changes between held and playing, as playing again would start over a GIF that
+    played its loops out. Focus coming back tries the failed downloads on screen again at once
     (`GifCache::try_shown_again`): one that failed while the computer slept, or before its
     network was back, would otherwise show as a link for up to minutes of back-off.
   - The GIF picker's previews have players of their own (`Picker::players`, at most 48), so a
     picker never pauses, stops or shares a timeline's GIF. They are still: each holds its first
     frame and plays only while the pointer is over it (`GifCache::keep_still`), so a grid of
-    them stays calm; a player starts held when it wouldn't play, and a held player decodes only
-    its first frame until it first plays, so a grid of still previews holds one frame each. A player lets go of the file once decoded.
+    them stays calm; a player starts held when it wouldn't play. Every preview streams
+    (`GifCache::for_previews`), so a grid of still previews holds one decoded frame and its
+    file each.
   - A download that isn't a GIF (`GIF8`) is marked broken: the link shows as text.
 - **Retries:** a failed download (media or linked GIF) waits 5 s, doubling up to 5 minutes, and
   is fetched again only if still on screen (`state::retry::Retries`). `poll` wakes when the

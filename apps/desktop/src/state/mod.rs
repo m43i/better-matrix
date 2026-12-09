@@ -2844,7 +2844,7 @@ impl State {
             // `omarchy_theme_read`.
             self.shell.read_omarchy_theme();
         }
-        // Linked GIFs play only while someone can see them.
+        // Failed GIFs on screen are fetched again now.
         self.fetch_linked(std::time::Instant::now());
         if !focused {
             self.write_drafts(std::time::Instant::now(), true);
@@ -2999,10 +2999,15 @@ impl State {
     }
 
     /// Moves animations driven by the clock (seconds since start, virtual when headless) on:
-    /// the backdrop of the sign-in and launch screens, while it shows in a focused window. True
-    /// when that changed what shows.
+    /// the backdrop of the sign-in and launch screens, while it shows in a focused window, and
+    /// holds animated pictures while the window isn't focused. True when that changed what
+    /// shows.
     pub fn animate(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let (focused, still) = (self.window_focused, self.reduced_motion.get());
+        // Animated pictures (linked GIFs, stickers, custom emoji) hold their frame while the
+        // window isn't focused, and for good while the system asks for reduced motion. Rune
+        // makes asking for the state it is in a no-op.
+        tx.set_animated_images_paused(!focused || still);
         // Each change of visibility wakes this poll once.
         self.window_visible = tx.window_visible();
         // A memo whose microphone failed ends now, with why, rather than on send.
@@ -3223,7 +3228,7 @@ impl State {
             HashSet::new()
         };
         let mut wanted: Vec<String> = shown.iter().filter(|url| self.gifs.wants(url, now)).cloned().collect();
-        self.gifs.show(shown, self.window_focused);
+        self.gifs.show(shown);
         wanted.sort_unstable();
         // One shown before (a chat opened again) plays from its kept file at once, as does one
         // stopped to make room, once there is room again.
@@ -3245,7 +3250,7 @@ impl State {
         let mut wanted: Vec<String> =
             previews.iter().filter(|url| self.picker.players.wants(url, now)).cloned().collect();
         self.picker.players.keep_still(previews.clone());
-        self.picker.players.show(previews, self.window_focused);
+        self.picker.players.show(previews);
         wanted.sort_unstable();
         wanted.retain(|url| !self.picker.players.reuse(url));
         for url in wanted {
