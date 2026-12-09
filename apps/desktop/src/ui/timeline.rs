@@ -309,7 +309,11 @@ enum Row {
     /// Where the room's visible history begins.
     Start,
     HistoryFailed(String),
-    Loading,
+    /// A page of history on its way: the `first`, while the timeline holds no message yet, or
+    /// an older one.
+    Loading {
+        first: bool,
+    },
     /// A message, continuing the one before (same sender, close in time) or not. `latest_call`:
     /// the newest call card, the one that shows whether the room's call is under way.
     Message {
@@ -337,7 +341,7 @@ impl Row {
         match *self {
             Row::Message { entry, .. } | Row::Divider(entry) | Row::Hidden(entry) => Some(entry..entry + 1),
             Row::Events { start, end } => Some(start..end),
-            Row::Start | Row::HistoryFailed(_) | Row::Loading | Row::ReadMarker(_) => None,
+            Row::Start | Row::HistoryFailed(_) | Row::Loading { .. } | Row::ReadMarker(_) => None,
         }
     }
 }
@@ -412,7 +416,8 @@ fn plan(cx: &Context<'_>, timeline: Option<&RoomTimeline>) -> Vec<(String, Row)>
     if let Some(error) = timeline.and_then(|t| t.history_error.clone()) {
         rows.push((cx.key("timeline-history-failed"), Row::HistoryFailed(error)));
     } else if timeline.is_some_and(|t| t.loading && !t.reached_start) {
-        rows.push((cx.key("timeline-loading"), Row::Loading));
+        let first = !entries.iter().any(|e| matches!(e.kind, EntryView::Message(_)));
+        rows.push((cx.key("timeline-loading"), Row::Loading { first }));
     }
     let mut previous: Option<&Message> = None;
     let fading = timeline.and_then(RoomTimeline::fading_read_marker);
@@ -539,7 +544,8 @@ fn build_row(cx: &Context<'_>, timeline: &RoomTimeline, key: &str, row: &Row, p:
                         .on_press(move |s: &mut State| s.retry_history(&timeline_key)),
                 )
         }
-        Row::Loading => row_el()
+        Row::Loading { first: true } => first_page(key, p),
+        Row::Loading { first: false } => row_el()
             .key(key.to_owned())
             .w_full()
             .h(40.0)
@@ -754,6 +760,42 @@ pub fn timeline(
 /// How tall a divider is (a day's, or "New"): the day's stuck at a timeline's top takes as much
 /// of it.
 pub const RULE_HEIGHT: f32 = 36.0;
+
+/// How many messages stand in for the first page while it loads.
+const FIRST_PAGE_ROWS: usize = 4;
+
+/// The first page on its way: messages drawn as pulsing placeholders (rune-kit's `Skeleton`), a
+/// picture and a name above lines of words, where the page's messages will land.
+fn first_page(key: &str, p: &Palette) -> El {
+    use rune_kit::{Kit, Skeleton};
+    thread_local! {
+        // Only its radius is read: the colours are the palette's.
+        static KIT: Kit = Kit::neutral(true);
+    }
+    KIT.with(|kit| {
+        let fill = p.hover.alpha((p.hover.a * 2.0).min(1.0));
+        let message = |i: usize| {
+            let words = Skeleton::new().lines(1 + i % 3).height(12.0).color(fill).build(kit);
+            let name = Skeleton::new().width(96.0 + 40.0 * (i % 2) as f32).height(12.0).color(fill).build(kit);
+            row()
+                .key(format!("{key}-{i}"))
+                .w_full()
+                .px(MESSAGE_PAD_X)
+                .pt(10.0)
+                .pb(2.0)
+                .gap(MESSAGE_GAP)
+                .items_start()
+                .child(Skeleton::new().circle(AVATAR).color(fill).build(kit))
+                .child(col().grow(1.0).min_w(0.0).max_w(480.0).gap(8.0).pt(2.0).child(name).child(words))
+        };
+        col()
+            .key(key.to_owned())
+            .w_full()
+            .gap(8.0)
+            .label(t!("timeline.loading"))
+            .children((0..FIRST_PAGE_ROWS).map(message))
+    })
+}
 
 /// Where the room's visible history begins: its true start, or as far back as its history
 /// visibility lets this user read.

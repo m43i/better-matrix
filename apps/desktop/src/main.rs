@@ -983,6 +983,7 @@ fn spec() -> AppSpec<State> {
                 s.ask_to_leave_space(demo::WORK_SPACE);
                 s.toggle_leave_with("!design:example.org");
             }),
+            ("demo-room-opening", demo::opening),
             ("demo-stress", demo::stress),
             ("demo-toast", |s| {
                 demo::seed(s);

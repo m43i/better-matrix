@@ -79,7 +79,9 @@ see who is typing there.
 - **Opening fast:**
   - The engine subscribes and sends what is cached at once. The first page loads in a spawned
     task beside it, ending in `HistoryLoaded` or `HistoryFailed`; the desktop's `loading` flag
-    waits for one.
+    waits for one. While it loads into a timeline with no message yet, the desktop draws a few
+    placeholder messages (rune-kit's `Skeleton`: a picture, a name and lines of words, pulsing)
+    where they will land; an older page on its way shows "Loading…" above the messages.
   - A closed `Timeline` stays warm, the last 8 per account (`WARM_TIMELINES`). Reopening it only
     subscribes. Open and close races are in [0002](0002-engine-and-desktop-state.md).
   - A thread opens with its root copied from the room's timeline (`Accounts::seed_thread`); the
