@@ -14,15 +14,6 @@ fn runtime(scene: fn(&mut State)) -> Runtime<State> {
     rt
 }
 
-fn click(rt: &mut Runtime<State>, key: &str) {
-    rt.settle_all();
-    rt.frame(1.0 / 60.0);
-    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("missing {key}"));
-    rt.pointer_down(x, y);
-    rt.pointer_up(x, y);
-    rt.frame(0.0);
-}
-
 fn shortcut(rt: &mut Runtime<State>) {
     rt.key(KeyEvent {
         key: Key::Command('k'),
@@ -39,14 +30,14 @@ fn shortcut(rt: &mut Runtime<State>) {
 #[test]
 fn clicking_an_empty_search_should_show_filters_before_typing() {
     let mut rt = runtime(demo::seed);
-    click(&mut rt, "top-search");
+    rt.click("top-search");
     assert!(
         rt.find("search-filters").is_some(),
         "focus: {}, popover: {:?}",
         rt.state.search.field.focused,
         rt.state.popover
     );
-    click(&mut rt, "search-filter-spaces");
+    rt.click("search-filter-spaces");
     assert_eq!(rt.state.search.filter, SearchFilter::Spaces);
     assert!(rt.find("search-active-filter").is_some());
     rt.paste("graphics");
@@ -98,7 +89,7 @@ fn a_room_filter_should_hide_other_kinds_and_its_chip_should_clear_it() {
     assert!(rt.find("found-public-!public-space:example.org").is_none());
     assert!(rt.find("found-person-@grace:example.org").is_none());
     assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|key| key.starts_with("found-message-"))));
-    click(&mut rt, "search-clear-filter");
+    rt.click("search-clear-filter");
     assert_eq!(rt.state.search.filter, SearchFilter::All);
     assert!(rt.find("search-active-filter").is_none());
 }
@@ -106,8 +97,8 @@ fn a_room_filter_should_hide_other_kinds_and_its_chip_should_clear_it() {
 #[test]
 fn clicking_the_selected_filter_should_restore_all_categories() {
     let mut rt = runtime(demo::search);
-    click(&mut rt, "search-filter-people");
-    click(&mut rt, "search-filter-people");
+    rt.click("search-filter-people");
+    rt.click("search-filter-people");
     assert_eq!(rt.state.search.filter, SearchFilter::All);
 }
 
@@ -177,7 +168,7 @@ fn clicking_outside_during_the_search_pause_should_keep_search_closed() {
     rt.update(move |s, _| {
         s.search_people(now);
     });
-    click(&mut rt, "scrim");
+    rt.click("scrim");
     rt.update(move |s, _| {
         s.search_people(now + crate::state::SEARCH_PAUSE);
     });
@@ -210,14 +201,14 @@ fn escape_should_close_each_popover_that_has_a_focused_search_field() {
 #[test]
 fn a_public_result_should_open_its_join_preview() {
     let mut rt = runtime(demo::search);
-    click(&mut rt, "found-public-!public-space:example.org");
+    rt.click("found-public-!public-space:example.org");
     assert!(matches!(&rt.state.modal, Some(crate::state::Modal::Link(dialog)) if
         matches!(&dialog.step, crate::state::LinkStep::Preview(room) if room.space)));
 }
 
 /// Types `query` into the top bar's search of the account on screen.
 fn searching(rt: &mut Runtime<State>, query: &str) {
-    click(rt, "top-search");
+    rt.click("top-search");
     rt.paste(query);
     rt.settle_all();
     rt.frame(0.0);
@@ -230,7 +221,7 @@ fn searching_its_name_should_offer_to_make_the_note_to_self() {
         s.select_account(&matrix_core::AccountId::new("@ada:hobby.chat"));
     });
     searching(&mut rt, "note to");
-    click(&mut rt, NOTE_TO_SELF);
+    rt.click(NOTE_TO_SELF);
     // The search closes for the chat, which opens once the engine has made it.
     assert!(rt.state.popover.is_none());
 }
@@ -286,7 +277,7 @@ fn picking_an_offered_person_should_put_their_pill_in_the_field() {
     let mut rt = runtime(demo::seed);
     shortcut(&mut rt);
     rt.paste("@grace");
-    click(&mut rt, "search-limit-person-@grace:example.org");
+    rt.click("search-limit-person-@grace:example.org");
     assert_eq!(rt.state.search.scope().senders, ["@grace:example.org"]);
     assert_eq!(rt.state.search.query(), "");
     assert!(rt.state.search.field.focused);
@@ -388,7 +379,7 @@ fn picking_a_limit_mid_word_should_take_the_whole_word() {
     shortcut(&mut rt);
     rt.paste("@grace");
     rt.update(|s, _| s.search.field.set_caret("@gra".len()));
-    click(&mut rt, "search-limit-person-@grace:example.org");
+    rt.click("search-limit-person-@grace:example.org");
     assert_eq!(rt.state.search.query(), "");
 }
 
@@ -403,7 +394,7 @@ fn picking_a_limit_typed_just_before_a_pill_should_keep_that_pill() {
         s.search.field.set_caret(0);
         s.search.field.insert("@grace");
     });
-    click(&mut rt, "search-limit-person-@grace:example.org");
+    rt.click("search-limit-person-@grace:example.org");
     assert_eq!(rt.state.search.scope().rooms, [demo::DEMO_THREAD.0]);
     assert_eq!(rt.state.search.scope().senders, ["@grace:example.org"]);
 }
@@ -414,11 +405,11 @@ fn a_limited_search_should_not_show_a_category_it_ignores() {
         demo::seed(s);
         s.select_room(demo::DEMO_THREAD.0);
     });
-    click(&mut rt, "top-search");
-    click(&mut rt, "search-filter-people");
+    rt.click("top-search");
+    rt.click("search-filter-people");
     assert!(rt.find("search-active-filter").is_some());
     rt.paste("@grace");
-    click(&mut rt, "search-limit-person-@grace:example.org");
+    rt.click("search-limit-person-@grace:example.org");
     assert_eq!(rt.state.search.filter, SearchFilter::People);
     assert!(rt.find("search-active-filter").is_none());
 }
