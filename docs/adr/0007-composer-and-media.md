@@ -689,11 +689,13 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     Rune's: 8192 pixels a side, 256 MiB decoded, 64 MiB for a header's own buffers. A larger
     image, another format (animated PNGs among them) or a failure passes through unchanged. An
     encrypted original is scaled again on each fetch: the SDK caches the original.
-  - It counts at an estimate until Rune decodes it, then `MediaCache::measure` (from `poll`)
-    counts what Rune holds: RGBA at every mip level.
-  - Animated frames are counted from the file without decoding (GIF image blocks, APNG `acTL`,
-    WebP `ANMF`). All frames count unless Rune keeps only the first: when frames times its own
-    estimate of a frame (`width × height × 16 / 3`) pass 256 MiB, the rule Rune applies.
+  - It counts at an estimate until Rune decodes it (one frame's RGBA at every mip level, from
+    the sender's dimensions), then `MediaCache::measure` (from `poll`) counts what Rune says it
+    holds (`Image::decoded_bytes`): every mip level of every frame it keeps, and for a streamed
+    animation the file too. No frames are counted from the file by the app.
+  - An animation whose decoded frames would pass 16 MiB streams (`ImageLimits::
+    with_stream_animations_over`): Rune keeps its first frame and the file and decodes the
+    others as they show, at most two at a time, so one animated picture can't fill the budget.
   - A file Rune can't decode is marked and not fetched again.
 - **Link cards:** the first link in a message that isn't a GIF gets a card from its page's
   Open Graph tags: site, title, description (cut at 300 characters) and image
