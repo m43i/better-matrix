@@ -90,7 +90,8 @@ Date: 2026-11-22
   lets them go. That copy is read at the first read and kept, tagged with a generation that any
   sync bringing `im.vector.web.settings` bumps (it is read again at the next read) and that the
   user's own save bumps as it stores the saved choice, so an answer read before either never
-  counts; a read goes out public only if its generation still holds when it is sent. An opt-out
+  counts; a read goes out public only if its generation still holds, and this device's copy
+  still lets it, when it is sent (the sync handler bumps the generation before anything else). An opt-out
   drops the kept copy before it saves, so one whose answer is lost has the server asked again.
   While the server can't be read (5 s), reads go out private. Turning receipts back on takes
   effect once the next sync brings the change here. A public receipt sent before the switch stays where it was. Typing notices are

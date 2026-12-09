@@ -495,3 +495,18 @@ async fn an_opt_out_whose_answer_was_lost_should_make_the_next_read_ask_the_serv
     assert!(account.change_safety(&SafetyChange::SendReadReceipts(false)).await.is_err());
     assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_should_go_out_private_when_an_opt_out_syncs_here_while_it_asks_the_server() {
+    let server = HeldSettings::new(json!({ "sendReadReceipts": false }));
+    let account = Account::for_test(&server.server.url()).await;
+    let read = server.read_held(&account).await;
+    let synced = Raw::new(&json!({ "type": ELEMENT_SETTINGS, "content": { "sendReadReceipts": false } }))
+        .unwrap()
+        .cast_unchecked();
+    let mut changes = matrix_sdk_base::StateChanges::default();
+    changes.account_data.insert(GlobalAccountDataEventType::from(ELEMENT_SETTINGS), synced);
+    account.client().state_store().save_changes(&changes).await.unwrap();
+    server.release.send(()).unwrap();
+    assert_eq!(read.await.unwrap(), ReceiptType::ReadPrivate);
+}

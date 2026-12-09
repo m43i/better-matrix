@@ -353,16 +353,22 @@ impl Account {
     /// while an opt-out is on its way, when this device's copy says so (another session's choice
     /// counts as soon as it syncs), and unless the server's copy, as last read, lets them go: it is
     /// read again after a sync brings Element's settings, and private stands in while it can't be.
-    /// Everything it looks at must still hold when it answers: a sync or a save meanwhile (a new
-    /// generation) makes it private.
+    /// Everything it looks at must still hold when it answers: a save or a sync meanwhile (a new
+    /// generation), or an opt-out this device's copy took in meanwhile, makes it private.
     pub(crate) async fn read_receipt_type(&self) -> ReceiptType {
         let generation = self.receipts.generation();
         let send = self.receipts.sends()
-            && self.local_account_data(ELEMENT_SETTINGS).await.is_ok_and(|settings| sends_read_receipts(&settings))
+            && self.local_sends_read_receipts().await
             && self.server_sends_read_receipts(generation).await
+            && self.local_sends_read_receipts().await
             && self.receipts.sends()
             && self.receipts.generation() == generation;
         if send { ReceiptType::Read } else { ReceiptType::ReadPrivate }
+    }
+
+    /// Whether this device's copy of Element's settings lets reads go out as public receipts.
+    async fn local_sends_read_receipts(&self) -> bool {
+        self.local_account_data(ELEMENT_SETTINGS).await.is_ok_and(|settings| sends_read_receipts(&settings))
     }
 
     /// Whether the server's copy of Element's settings, as of `generation`, lets reads go out as

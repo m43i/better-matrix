@@ -4928,6 +4928,10 @@ async fn sync_until_error(
     let on_response = |response: matrix_sdk::sync::SyncResponse, sent: PresenceState| {
         let (account, sink, progress, feed) = (account.clone(), Arc::clone(sink), Arc::clone(progress), feed.clone());
         async move {
+            // Before anything waits: a read deciding meanwhile mustn't trust an older answer.
+            if crate::safety::receipts_changed_in(&response.account_data) {
+                account.receipts.forget();
+            }
             // A correction should reach the presence task before room and notification work.
             let people = crate::people::synced_presence(&response.presence);
             if !people.is_empty() {
@@ -4966,9 +4970,6 @@ async fn sync_until_error(
                 && let Ok(layout) = account.sidebar_layout().await
             {
                 sink.emit(Event::SidebarLayout { account: account.id().clone(), layout });
-            }
-            if crate::safety::receipts_changed_in(&response.account_data) {
-                account.receipts.forget();
             }
             if crate::safety::changed_in(&response.account_data)
                 && let Some(safety) = account.synced_safety().await
