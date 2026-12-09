@@ -148,7 +148,12 @@ export function callTitle(
   format: NameFormat,
 ): string {
   if (room?.kind === 'Direct' && !room.note_to_self) {
-    const people = call.participants
+    // Someone in the call from two devices is one person.
+    const once = call.participants.filter(
+      (p, i, all) => all.findIndex((q) => q.person.id === p.person.id) === i,
+    );
+
+    const people = once
       .map((p) => personName(p.person.name.trim() || p.person.id, format).trim())
       .filter((name) => name !== '');
 

@@ -32,6 +32,9 @@ export interface Reserve {
   bottom: number;
 }
 
+/** The paging row's height, over the controls while the stage pages. */
+export const PAGER = 40;
+
 /** A surface with its video's shape (width over height), when the shape is known. */
 export interface PhoneTile {
   key: CallTile;
@@ -257,6 +260,25 @@ function withSelfView(
  * user's camera last (`callTiles`); `reserve` is what the self-view keeps clear of.
  */
 export function planPhoneCall(
+  tiles: readonly PhoneTile[],
+  size: [number, number],
+  layout: CallLayout,
+  speaker: string | null,
+  page: number,
+  corner: Corner,
+  reserve: Reserve,
+): CallPlan {
+  const planned = planStage(tiles, size, layout, speaker, page, corner, reserve);
+
+  // A stage that pages keeps room for the paging row too. Whether it does is decided without
+  // that room, so the row showing never undoes the paging that brought it.
+  if (planned.pages <= 1) return planned;
+  const paged = { ...reserve, bottom: reserve.bottom + PAGER };
+
+  return planStage(tiles, size, layout, speaker, page, corner, paged);
+}
+
+function planStage(
   tiles: readonly PhoneTile[],
   size: [number, number],
   layout: CallLayout,

@@ -511,9 +511,10 @@ fn a_chat_with_a_person_chosen_in_another_account_should_open_in_the_room_window
     let (mut s, _) = state();
     let other = second_account(&mut s);
     s.open_room_window("!one:x");
-    let purpose = Purpose::DirectChat { account: other.clone(), window: Some(WINDOW.into()), chosen: true };
-    s.pending.insert(RequestId(99), purpose);
-    apply(&mut s, Event::DirectChat { request: RequestId(99), room_id: "!three:x".into() });
+    let purpose = Purpose::DirectChat { account: other.clone(), chosen: true };
+    let command = Command::OpenDirectChat { account: other.clone(), user_id: "@c:x".into() };
+    let request = in_window(&mut s, |s| s.dispatch(command, purpose));
+    apply(&mut s, Event::DirectChat { request, room_id: "!three:x".into() });
     let shown = in_window(&mut s, |s| (s.nav.account.clone(), s.active_room_id().map(str::to_owned)));
     assert_eq!(shown, (Some(other), Some("!three:x".into())));
 }
@@ -567,7 +568,7 @@ fn each_window_should_keep_its_own_message_lookup() {
 fn a_late_chat_answer_should_not_take_the_main_window_back_to_its_account() {
     let (mut s, _) = state();
     let other = second_account(&mut s);
-    let purpose = Purpose::DirectChat { account: AccountId::new(ACCOUNT), window: None, chosen: false };
+    let purpose = Purpose::DirectChat { account: AccountId::new(ACCOUNT), chosen: false };
     s.pending.insert(RequestId(99), purpose);
     s.select_account(&other);
     apply(&mut s, Event::DirectChat { request: RequestId(99), room_id: "!one:x".into() });
@@ -680,4 +681,47 @@ fn a_room_window_moving_to_another_account_should_leave_the_main_windows_search(
     s.search.field.insert("lunch");
     in_window(&mut s, |s| s.select_account(&other));
     assert_eq!(s.search.field.text, "lunch");
+}
+
+#[test]
+fn a_chat_answered_after_its_room_window_closed_should_open_in_the_main_window() {
+    let (mut s, _) = state();
+    let other = second_account(&mut s);
+    s.open_room_window("!one:x");
+    let purpose = Purpose::DirectChat { account: other.clone(), chosen: true };
+    let command = Command::OpenDirectChat { account: other.clone(), user_id: "@c:x".into() };
+    let request = in_window(&mut s, |s| s.dispatch(command, purpose));
+    in_window(&mut s, State::room_window_closed);
+    apply(&mut s, Event::DirectChat { request, room_id: "!three:x".into() });
+    assert_eq!((s.nav.account.as_ref(), s.active_room_id()), (Some(&other), Some("!three:x")));
+}
+
+#[test]
+fn a_widget_confirmation_asked_for_in_a_room_window_should_show_there() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    let account = AccountId::new(ACCOUNT);
+    let command = Command::ManageWidgetPermissions { account, room_id: "!one:x".into(), widget_id: "w".into() };
+    let request = in_window(&mut s, |s| s.dispatch(command, Purpose::WidgetRun { closed: false }));
+    let access = matrix_core::WidgetAccess {
+        name: "Board".into(),
+        origin: "https://board.example".into(),
+        user_id: ACCOUNT.into(),
+        room: "!one:x".into(),
+        kind: matrix_core::WidgetAccessKind::Saved(Vec::new()),
+    };
+    apply(&mut s, Event::WidgetAccess { request, access });
+    assert!(s.modal_here().is_none(), "not over the main window");
+    assert!(in_window(&mut s, |s| s.modal_here().is_some()), "over the room window");
+}
+
+#[test]
+fn an_answer_for_a_room_window_should_leave_the_account_the_app_opens_with() {
+    let (mut s, _) = state();
+    let other = second_account(&mut s);
+    s.open_room_window("!one:x");
+    s.select_account(&other);
+    let request = in_window(&mut s, |s| s.dispatch(Command::Cancel(RequestId(1)), Purpose::Moderate));
+    apply(&mut s, Event::Finished { request, result: Ok(()) });
+    assert_eq!(s.settings.last_account.as_ref(), Some(&other));
 }

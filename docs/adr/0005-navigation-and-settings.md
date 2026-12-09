@@ -191,7 +191,8 @@ Date: 2026-11-22
     in (`within`). More generally, every answer to a command a room window sent (one carrying
     its request, `Event::request`) applies with that window's state in while it is open
     (`asked_here`, `window_asked`), so its existing account and room checks run where it was
-    asked (an upgraded room opens there). The dialog and the preview stay shared, since their answers arrive the same
+    asked (an upgraded room opens there), a dialog or preview it opens shows there, and the
+    account the app opens with stays the main window's. The dialog and the preview stay shared, since their answers arrive the same
     way; each shows (and takes Escape) only in the window whose turn opened it. A dialog the
     user opens or changes in a turn (compared with how the turn found it, engine events'
     changes included) shows in that turn's window, even in place of another window's; so does
@@ -215,7 +216,7 @@ Date: 2026-11-22
     (a found message and its thread, a located message, a draft, a reply from a notification,
     files picked for its composer, a call to someone whose chat it is) runs there
     (`in_window_showing`, `open_room_and`). A direct chat asked for answers in the window that
-    asked. A hashtag pressed in a room window searches in the main window, as the room's
+    asked (the main window once that one closed). A hashtag pressed in a room window searches in the main window, as the room's
     account; with a dialog open, only the main window comes forward. A chat with a person
     picked from a link in a room window keeps the window's room until the chat exists, then
     opens there in the account picked. A space link followed there opens in the main window. A link to another room followed in a room window opens that room

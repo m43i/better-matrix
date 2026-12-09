@@ -366,8 +366,23 @@ fn speaker_index(audio: &livekit::PlatformAudio, choice: &super::DeviceChoice) -
 pub(crate) async fn watch_remote(track: RtcVideoTrack, id: VideoId, sinks: Sinks) {
     let mut stream = NativeVideoStream::new(track);
     while let Some(frame) = stream.next().await {
-        sinks.send(id, frame.buffer.as_ref(), None);
+        match upright(frame.buffer.as_ref(), frame.rotation) {
+            Some(turned) => sinks.send(id, &turned, None),
+            None => sinks.send(id, frame.buffer.as_ref(), None),
+        }
     }
+}
+
+/// A frame sent sideways stood upright, if it was: phones send their camera as the sensor sees it,
+/// with how far to turn it, so a portrait feed shows as one.
+fn upright(buffer: &dyn VideoBuffer, rotation: VideoRotation) -> Option<I420Buffer> {
+    let degrees = match rotation {
+        VideoRotation::VideoRotation0 => return None,
+        VideoRotation::VideoRotation90 => 90,
+        VideoRotation::VideoRotation180 => 180,
+        VideoRotation::VideoRotation270 => 270,
+    };
+    Some(platform::rotate(&buffer.to_i420(), degrees))
 }
 
 /// Runs device work (opening a camera waits for its first frame) on a blocking thread.
@@ -397,6 +412,17 @@ pub(crate) async fn release(captures: impl IntoIterator<Item = Capture> + Send +
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sideways_frame_should_be_shown_upright() {
+        let turned = upright(&I420Buffer::new(1280, 720), VideoRotation::VideoRotation90).expect("turned");
+        assert_eq!((turned.width(), turned.height()), (720, 1280));
+    }
+
+    #[test]
+    fn an_upright_frame_should_be_shown_as_it_came() {
+        assert!(upright(&I420Buffer::new(720, 1280), VideoRotation::VideoRotation0).is_none());
+    }
 
     #[test]
     fn a_preview_should_fit_the_width_and_keep_the_aspect() {

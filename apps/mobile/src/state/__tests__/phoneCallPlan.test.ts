@@ -7,6 +7,7 @@ import {
   nearestCorner,
   ownAspect,
   PAD,
+  PAGER,
   type PhoneTile,
   planPhoneCall,
   type Reserve,
@@ -272,5 +273,18 @@ describe('the stage', () => {
     expect(planPhoneCall([self], [0, 0], AUTO, null, 0, 'bottomRight', NO_RESERVE).tiles).toEqual(
       [],
     );
+  });
+});
+
+describe('paging', () => {
+  const crowd = [...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => tile(camera(id))), self];
+  const stage: [number, number] = [390, 712];
+  const controls: Reserve = { top: 0, bottom: 82 };
+  const planned = () => planPhoneCall(crowd, stage, AUTO, null, 0, 'bottomRight', controls);
+
+  it('a stage that pages should keep its tiles above the paging row', () => {
+    expect(planned().pages).toBeGreaterThan(1);
+    const bottom = Math.max(...planned().tiles.map(({ rect: [, y, , h] }) => y + h));
+    expect(bottom).toBeLessThanOrEqual(stage[1] - controls.bottom - PAGER);
   });
 });

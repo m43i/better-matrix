@@ -360,7 +360,15 @@ impl State {
         if let Some(window) = window {
             self.swap_in(window);
         }
+        let (dialog, preview) = (self.modal.is_some(), self.preview.is_some());
         run(self);
+        // A dialog or preview that opened here (an answer to what this window asked) shows here.
+        if !dialog && self.modal.is_some() {
+            self.windows.modal_window = Some(window.map(str::to_owned));
+        }
+        if !preview && self.preview.is_some() {
+            self.windows.preview_window = Some(window.map(str::to_owned));
+        }
         if window.is_some() {
             self.swap_out();
         }

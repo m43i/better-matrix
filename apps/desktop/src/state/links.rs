@@ -171,7 +171,7 @@ impl State {
         if !chosen {
             self.select_account(&account);
         }
-        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen };
+        let purpose = Purpose::DirectChat { account: account.clone(), chosen };
         self.dispatch(Command::OpenDirectChat { account, user_id }, purpose);
     }
 

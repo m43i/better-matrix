@@ -275,7 +275,9 @@ Date: 2026-11-16
     tile identities and source aspects, layout choice, speaker, page and strip proportion. Its
     rectangles both place the tiles and select video watches. Each tile takes its **tile
     shape**: its feed's aspect, clamped to 9:21–21:9 so one odd feed can't squeeze the rest,
-    and 16:9 without video (camera off, or before the first frame). The gallery is a justified
+    and 16:9 without video (camera off, or before the first frame). A feed's shape is its upright
+    frame's: phones send what the sensor sees with how far to turn it, and a remote frame is
+    turned before it is shown (`media::upright`), so a phone held upright arrives portrait. The gallery is a justified
     grid, as FaceTime and Google Meet lay out phones beside webcams: the tiles, in the call's
     order, wrap into rows at one shared height, the tallest at which every row fits the stage;
     the rows are then evened out (so the last isn't left near empty) and each centred. One

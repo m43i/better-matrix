@@ -160,6 +160,8 @@ function PhoneVideoStage({ info, view }: { info: CallInfo; view: CallView }) {
 
   const status = stageStatus(info);
   const chat = useShowChat(info);
+  // With no tile to tap (everyone else left, self-view hidden), the controls stay.
+  const controls = shown || planned.tiles.length === 0;
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.bg }]} testID="call-stage">
@@ -191,20 +193,24 @@ function PhoneVideoStage({ info, view }: { info: CallInfo; view: CallView }) {
           </Text>
         </View>
       ) : null}
-      {shown ? (
+      {controls ? (
         <View
           testID="call-floating-controls"
           style={[
             styles.floatingControls,
             { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
           ]}
-          onLayout={(event) => {
-            const height = Math.round(event.nativeEvent.layout.height);
-            setControlsHeight((old) => (old === height ? old : height));
-          }}
         >
           <Paging planned={planned} floating />
-          <CallControls info={info} onChat={chat} />
+          {/* The controls alone are measured: the planner keeps room for the paging row. */}
+          <View
+            onLayout={(event) => {
+              const height = Math.round(event.nativeEvent.layout.height) + insets.bottom;
+              setControlsHeight((old) => (old === height ? old : height));
+            }}
+          >
+            <CallControls info={info} onChat={chat} />
+          </View>
         </View>
       ) : null}
     </View>

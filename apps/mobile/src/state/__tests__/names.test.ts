@@ -154,6 +154,13 @@ describe('callTitle', () => {
     expect(callTitle(direct, call('Hopper, Grace'), COMMA_SWAP)).toBe('Grace, Hopper');
   });
 
+  it('should name someone in the call from two devices once', () => {
+    const twice = call('Grace', 'Grace');
+    const [first, second] = twice.participants;
+    const participants = first && second ? [first, { ...second, person: first.person }] : [];
+    expect(callTitle(direct, { ...twice, participants }, AS_SET)).toBe('Grace');
+  });
+
   it('should title a direct call with two people in it with both names', () => {
     expect(callTitle(direct, call('Grace', 'Alan'), AS_SET)).toBe('Grace and Alan');
   });

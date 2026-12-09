@@ -969,10 +969,9 @@ enum Purpose {
     /// Inviting someone.
     Invite,
     /// Opening a direct chat, from search or a member list; it opens if the account is still
-    /// the one shown in the window that asked (`window`, `None` for the main one).
+    /// the one shown in the window that asked (or the main one, once that closed).
     DirectChat {
         account: AccountId,
-        window: Option<String>,
         /// Picked by the user (a person's link): it opens even if the window shows another.
         chosen: bool,
     },
@@ -991,11 +990,10 @@ enum Purpose {
     },
     /// Voting in or ending a poll.
     Poll,
-    /// A direct chat being opened (or started) to call its person, from `window`.
+    /// A direct chat being opened (or started) to call its person.
     DirectCall {
         account: AccountId,
         video: bool,
-        window: Option<String>,
     },
     /// Saving an account's sidebar arrangement. One save per account runs at a time, so the
     /// server never ends on an older arrangement.
@@ -2002,12 +2000,12 @@ impl State {
                 self.request_avatars();
             }
             Event::DirectChat { request, room_id } => match self.pending.get(&request).cloned() {
-                Some(Purpose::DirectChat { account, window, chosen }) => {
-                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, None, chosen));
+                Some(Purpose::DirectChat { account, chosen }) => {
+                    self.direct_chat_ready(&account, &room_id, None, chosen);
                 }
                 // The chat is there: open it and call.
-                Some(Purpose::DirectCall { account, video, window }) => {
-                    self.within(window.as_deref(), |s| s.direct_chat_ready(&account, &room_id, Some(video), false));
+                Some(Purpose::DirectCall { account, video }) => {
+                    self.direct_chat_ready(&account, &room_id, Some(video), false);
                 }
                 _ => {}
             },
@@ -4078,7 +4076,7 @@ impl State {
             self.reset_search();
             self.chat_search = PeopleSearch::default();
         }
-        let purpose = Purpose::DirectChat { account: account.clone(), window: self.window_key(), chosen: false };
+        let purpose = Purpose::DirectChat { account: account.clone(), chosen: false };
         self.dispatch(command(account), purpose);
     }
 
@@ -4719,6 +4717,10 @@ impl State {
     }
 
     fn remember_account(&mut self) {
+        // The account the app opens with is the main window's.
+        if self.in_room_window() {
+            return;
+        }
         // A remembered account may still be restoring. Other accounts arriving first must
         // neither replace it on screen nor overwrite the saved choice.
         if self.nav.account.as_ref().is_some_and(|id| self.accounts.get(id).is_none()) {
@@ -5020,7 +5022,7 @@ impl State {
         match existing {
             Some(room_id) => self.open_room_and(&account, &room_id, |s| s.start_call(video)),
             None => {
-                let purpose = Purpose::DirectCall { account: account.clone(), video, window: self.window_key() };
+                let purpose = Purpose::DirectCall { account: account.clone(), video };
                 self.dispatch(Command::OpenDirectChat { account, user_id: user_id.to_owned() }, purpose);
             }
         }

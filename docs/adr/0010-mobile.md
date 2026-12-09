@@ -504,7 +504,7 @@ Date: 2026-11-16
     for a video call with the current one checked, then Hide / Show self-view). The title
     (`callTitle`) is a group room's name, and in a direct chat the people in the call in the
     user's name format ("Grace", "Grace and Alan", "Grace, Alan and 2 more"; the person called
-    while it rings out), else the chat's name. The `call` route declares its header (shown,
+    while it rings out; someone there from two devices counts once), else the chat's name. The `call` route declares its header (shown,
     titled from the store by `callStageTitle`) in `_layout.tsx`, not the screen: iOS puts a
     modal's header in a stack of its own, so a modal whose screen turns its header on remounts
     and drew the route's name ("call") before the screen's title arrived. A voice call, and
@@ -526,7 +526,10 @@ Date: 2026-11-16
     down), the user last, paging, a short last row stretched across. A shared screen, or Focus,
     puts that surface on top in its own shape with everyone else in a strip of upright cards
     right below it (beside it, lying down), paging; the pair sits centred. Grid puts everyone
-    in the grid. Tiled layouts end above the controls and grow when they hide; only the
+    in the grid. Tiled layouts end above the controls and grow when they hide; a stage that pages
+    keeps room above the controls for the paging row as well, decided without that room (only
+    the controls are measured), so the row showing never undoes the paging that brought it. The
+    controls stay while no tile is left to tap (everyone else gone, self-view hidden); only the
     one-to-one video goes under them. Cameras fill their tiles (the user toggles Full video);
     screens show whole. A face lies under every video, so a camera whose first frame hasn't
     come shows who it is. The strip has no divider on a phone.
