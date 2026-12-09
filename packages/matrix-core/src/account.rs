@@ -1353,8 +1353,9 @@ impl Account {
         Ok(())
     }
 
-    /// Reads a room without opening it: its read receipt and fully-read marker moved to the latest
-    /// message the SDK knows, when there are unread ones, and the unread mark taken away. Fails when there are unread
+    /// Reads a room without opening it: its read receipt (public or private, as the user chose)
+    /// and fully-read marker moved to the latest message the SDK knows, when there are unread
+    /// ones, and the unread mark taken away. Fails when there are unread
     /// messages but no message to mark read yet.
     pub async fn mark_room_read(&self, room_id: &str) -> Result<(), Error> {
         use matrix_sdk::ruma::events::marked_unread::MarkedUnreadEventContent;
@@ -1364,9 +1365,7 @@ impl Account {
                 return Err(Error::NothingToRead);
             };
             let event_id = event.event_id().ok_or(Error::NothingToRead)?.to_owned();
-            let receipts =
-                matrix_sdk::room::Receipts::new().fully_read_marker(event_id.clone()).public_read_receipt(event_id);
-            room.send_multiple_receipts(receipts).await?;
+            room.send_multiple_receipts(read_receipts(event_id, self.read_receipt_type().await)).await?;
         }
         room.set_account_data(MarkedUnreadEventContent::new(false)).await?;
         Ok(())
@@ -1699,6 +1698,20 @@ fn transient(error: &matrix_sdk::HttpError) -> bool {
         _ => error.as_client_api_error().is_some_and(|api| {
             api.status_code.is_server_error() || api.status_code == matrix_sdk::reqwest::StatusCode::TOO_MANY_REQUESTS
         }),
+    }
+}
+
+/// A read up to `event_id` as one request: the fully-read marker, and the receipt as `receipt`
+/// (public `m.read`, or `m.read.private` that only the user's own sessions see).
+pub(crate) fn read_receipts(
+    event_id: matrix_sdk::ruma::OwnedEventId,
+    receipt: matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType,
+) -> matrix_sdk::room::Receipts {
+    use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+    let receipts = matrix_sdk::room::Receipts::new().fully_read_marker(event_id.clone());
+    match receipt {
+        ReceiptType::ReadPrivate => receipts.private_read_receipt(event_id),
+        _ => receipts.public_read_receipt(event_id),
     }
 }
 

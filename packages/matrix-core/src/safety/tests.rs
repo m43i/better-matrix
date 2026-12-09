@@ -58,14 +58,14 @@ impl Homeserver {
 
 #[test]
 fn an_account_without_choices_should_show_everything() {
-    assert_eq!(read(&Value::Null, &Value::Null, &Value::Null), Safety::default());
+    assert_eq!(read(&Value::Null, &Value::Null, &Value::Null, &Value::Null), Safety::default());
     assert!(Safety::default().shows_media(true, false));
 }
 
 #[test]
 fn ignored_people_should_read_sorted() {
     let ignored = json!({ "ignored_users": { "@zed:example.org": {}, "@ada:example.org": {} } });
-    let safety = read(&ignored, &Value::Null, &Value::Null);
+    let safety = read(&ignored, &Value::Null, &Value::Null, &Value::Null);
     assert_eq!(safety.ignored, vec!["@ada:example.org".to_owned(), "@zed:example.org".to_owned()]);
     assert!(safety.ignores("@zed:example.org"));
 }
@@ -73,7 +73,7 @@ fn ignored_people_should_read_sorted() {
 #[test]
 fn a_media_choice_another_client_made_should_be_read() {
     let media = json!({ "media_previews": "private", "invite_avatars": "off" });
-    let safety = read(&Value::Null, &media, &Value::Null);
+    let safety = read(&Value::Null, &media, &Value::Null, &Value::Null);
     assert_eq!(safety.media, ShowMedia::Private);
     assert!(!safety.invite_pictures);
 }
@@ -81,21 +81,22 @@ fn a_media_choice_another_client_made_should_be_read() {
 #[test]
 fn an_unknown_media_choice_should_hide_as_msc4278_asks() {
     let media = json!({ "media_previews": "sometimes", "invite_avatars": 3 });
-    let safety = read(&Value::Null, &media, &Value::Null);
+    let safety = read(&Value::Null, &media, &Value::Null, &Value::Null);
     assert_eq!(safety.media, ShowMedia::Never);
     assert!(!safety.invite_pictures);
 }
 
 #[test]
 fn a_null_media_choice_should_hide() {
-    let safety = read(&Value::Null, &json!({ "media_previews": null, "invite_avatars": null }), &Value::Null);
+    let safety =
+        read(&Value::Null, &json!({ "media_previews": null, "invite_avatars": null }), &Value::Null, &Value::Null);
     assert_eq!(safety.media, ShowMedia::Never);
     assert!(!safety.invite_pictures);
 }
 
 #[test]
 fn a_media_choice_without_its_fields_should_show() {
-    let safety = read(&Value::Null, &json!({ "other": 1 }), &Value::Null);
+    let safety = read(&Value::Null, &json!({ "other": 1 }), &Value::Null, &Value::Null);
     assert_eq!(safety.media, ShowMedia::Always);
     assert!(safety.invite_pictures);
 }
@@ -334,4 +335,44 @@ async fn two_quick_choices_of_one_setting_should_end_on_the_later() {
     assert_eq!(second.unwrap().media, ShowMedia::Never);
     let saved = server.sent(&format!("/account_data/{MEDIA_UNSTABLE}"));
     assert_eq!(saved.last().map(|body| body["media_previews"].clone()), Some(json!("off")));
+}
+
+#[test]
+fn read_receipts_should_go_out_unless_elements_setting_turns_them_off() {
+    assert!(read(&Value::Null, &Value::Null, &Value::Null, &json!({ "other": 1 })).send_read_receipts);
+    let settings = json!({ "sendReadReceipts": false });
+    assert!(!read(&Value::Null, &Value::Null, &Value::Null, &settings).send_read_receipts);
+}
+
+#[test]
+fn a_sync_carrying_elements_settings_should_count_as_a_change() {
+    let event = Raw::new(&json!({ "type": ELEMENT_SETTINGS, "content": {} })).unwrap().cast_unchecked();
+    assert!(changed_in(&[event]));
+}
+
+#[tokio::test]
+async fn keeping_read_receipts_private_should_save_elements_setting_keeping_its_others() {
+    let server = Homeserver::new(json!([]));
+    let account = server.synced_account().await;
+    account.save_account_data(ELEMENT_SETTINGS, &json!({ "autoplayGifs": true })).await.unwrap();
+    let safety = account.change_safety(&SafetyChange::SendReadReceipts(false)).await.unwrap();
+    assert!(!safety.send_read_receipts);
+    let saved = server.sent(&format!("/account_data/{ELEMENT_SETTINGS}"));
+    assert_eq!(saved.last(), Some(&json!({ "autoplayGifs": true, "sendReadReceipts": false })));
+}
+
+#[tokio::test]
+async fn reads_should_go_out_private_once_the_user_keeps_them_private() {
+    let server = Homeserver::new(json!([]));
+    let account = server.synced_account().await;
+    assert_eq!(account.read_receipt_type().await, ReceiptType::Read);
+    account.change_safety(&SafetyChange::SendReadReceipts(false)).await.unwrap();
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+}
+
+#[tokio::test]
+async fn reads_should_follow_a_choice_another_client_synced_here() {
+    let server = Homeserver::new(json!([{ "type": ELEMENT_SETTINGS, "content": { "sendReadReceipts": false } }]));
+    let account = server.synced_account().await;
+    assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
 }
