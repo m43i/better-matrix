@@ -389,8 +389,7 @@ async function present(store: Store, n: Notification, alerts: SyncAlerts): Promi
     const room = await makeRoom(n.account, n.room_id, n.event_id);
 
     // Check after any picture or system lookup: the app may have resumed while it waited.
-    // A provisional push can still be filled in silently.
-    if (!room || (!room.quiet && !alerts.canAlert(n.sent_ms))) return;
+    if (!room || !alerts.shouldPost(n.sent_ms, room.quiet)) return;
 
     if (conversations && native)
       native.showMessage({ ...messageNotificationOf(n, picture, nameFormat()), ...room });
@@ -583,7 +582,7 @@ export function installNotifications(store: Store): void {
     language = now;
     setUpActions().catch(() => undefined);
   });
-  const syncAlerts = new SyncAlerts(AppState.currentState === 'background');
+  const syncAlerts = new SyncAlerts(AppState.currentState !== 'active');
   AppState.addEventListener('change', (state) => syncAlerts.appStateChanged(state));
   store.addEffect((event) => {
     if (event.type === 'AccountAdded') {

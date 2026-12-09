@@ -1,5 +1,5 @@
-// What a system notification for `Event::Notification` says and when it shows: pure, so it is
-// tested without the native module (notifications.ts presents what this decides).
+// What a system notification for `Event::Notification` says and when it shows. These rules
+// run without the native module (notifications.ts presents what they decide).
 
 import type { AppStateStatus } from 'react-native';
 import { z } from 'zod';
@@ -29,20 +29,21 @@ export function shouldPresent(foreground: boolean, roomOnScreen: boolean): boole
 /** The engine survives suspension. Only messages sent since launch or resume can raise an alert. */
 export class SyncAlerts {
   constructor(
-    private backgrounded: boolean,
+    private awaitingForeground: boolean,
     private liveSince = Date.now(),
   ) {}
 
   appStateChanged(state: AppStateStatus, now = Date.now()): void {
-    if (state === 'background') this.backgrounded = true;
-    else if (this.backgrounded && (state === 'active' || state === 'inactive')) {
+    if (state === 'background') this.awaitingForeground = true;
+    else if (this.awaitingForeground && (state === 'active' || state === 'inactive')) {
       this.liveSince = now;
-      this.backgrounded = false;
+      this.awaitingForeground = false;
     }
   }
 
-  canAlert(sentMs: number): boolean {
-    return sentMs === 0 || sentMs >= this.liveSince;
+  /** A generic push already alerted. Its silent replacement is useful even for an old message. */
+  shouldPost(sentMs: number, quiet: boolean): boolean {
+    return quiet || !(sentMs > 0 && sentMs < this.liveSince);
   }
 }
 
