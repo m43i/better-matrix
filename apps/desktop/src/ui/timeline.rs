@@ -1619,6 +1619,16 @@ fn threaded<'a>(cx: &Context<'_>, message: &'a Message) -> Option<&'a ThreadSumm
     message.thread.as_ref().filter(|_| interactive && !cx.in_thread())
 }
 
+/// A thread link read out: "3 replies", when the latest came, and "Unread" while a reply is.
+fn thread_label(thread: &ThreadSummary) -> String {
+    [Some(tp!("thread.replies", thread.replies)), thread.latest_at.map(reply_when)]
+        .into_iter()
+        .flatten()
+        .chain(thread.unread.then(|| t!("overview.unread").to_owned()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The dot that marks a thread with a reply the user hasn't read.
 fn unread_dot(p: &Palette) -> El {
     el().size(7.0, 7.0).radius(3.5).fill(p.accent)
@@ -1647,7 +1657,7 @@ fn thread_footer(root: &str, thread: &ThreadSummary, said: &Palette) -> El {
         .center_y()
         .border_sides([1.0, 0.0, 0.0, 0.0], said.text.alpha(0.1))
         .role("button")
-        .label(tp!("thread.replies", thread.replies))
+        .label(thread_label(thread))
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
         .child(lead)
@@ -1683,6 +1693,7 @@ fn thread_link(root: &str, thread: &ThreadSummary, cx: &Context<'_>, p: &Palette
         .radius(6.0)
         .hover(p.hover.alpha(p.hover.a * 2.0))
         .role("button")
+        .label(thread_label(thread))
         .cursor(rune::Cursor::Pointer);
     if thread.unread {
         link = link.child(unread_dot(p));

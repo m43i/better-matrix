@@ -6405,3 +6405,25 @@ fn a_code_blocks_copy_button_should_copy_its_code_and_say_so_a_moment() {
     rt.frame(1.0 / 60.0);
     assert_eq!(label(&rt).as_deref(), Some(crate::i18n::t!("actions.copy_code")));
 }
+
+#[test]
+fn a_thread_link_should_read_out_that_a_reply_is_unread() {
+    for layout in [crate::state::MessageLayout::Bubbles, crate::state::MessageLayout::default()] {
+        thread_link_reads_out_unread(layout);
+    }
+}
+
+fn thread_link_reads_out_unread(layout: crate::state::MessageLayout) {
+    let mut rt = runtime(|s| {
+        s.settings.message_layout = layout;
+        s.select_room(demo::DEMO_THREAD.0);
+    });
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    let link = format!("thread-link-{}", demo::DEMO_THREAD.1);
+    let link = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(link.as_str())).expect("the thread link");
+    let label = link.label.expect("the thread link's label");
+    assert!(label.starts_with(&crate::i18n::tp!("thread.replies", 3)), "{label}");
+    assert!(label.ends_with(crate::i18n::t!("overview.unread")), "{label}");
+}
