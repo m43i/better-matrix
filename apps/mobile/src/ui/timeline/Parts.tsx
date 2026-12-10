@@ -159,6 +159,15 @@ export const Reactions = memo(function Reactions({
   );
 });
 
+/** A thread link read out: the replies, when the latest came, and whether one is unread. */
+function threadLabel(thread: ThreadSummary, now: number): string {
+  return [
+    repliesText(thread.replies),
+    ...(thread.latest_at !== null ? [replyWhen(thread.latest_at, now)] : []),
+    ...(thread.unread ? [t('overview.unread')] : []),
+  ].join(', ');
+}
+
 /**
  * A thread's link at the foot of a bubble, under a hairline: the thread icon (a dot while a reply
  * is unread), "3 replies", when the latest came, and a chevron; opening the thread. Drawn inside
@@ -169,19 +178,12 @@ export function ThreadFooter({ root, thread }: { root: string; thread: ThreadSum
   const palette = usePalette();
   const { account, timelineKey } = useTimelineContext();
 
-  // What it shows, read out: the replies, when the latest came, and whether one is unread.
-  const label = [
-    repliesText(thread.replies),
-    ...(thread.latest_at !== null ? [replyWhen(thread.latest_at, now)] : []),
-    ...(thread.unread ? [t('overview.unread')] : []),
-  ].join(', ');
-
   return (
     <Pressable
       testID={`thread-footer-${root}`}
       onPress={() => router.push(routes.thread(account, timelineKey.room_id, root))}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={threadLabel(thread, now)}
       accessibilityHint={t('mobile.conversation.open_thread')}
       style={[styles.footer, { borderTopColor: palette.divider }]}
     >
@@ -222,6 +224,7 @@ export function ThreadLink({ root, thread }: { root: string; thread: ThreadSumma
     <Pressable
       onPress={() => router.push(routes.thread(account, timelineKey.room_id, root))}
       accessibilityRole="button"
+      accessibilityLabel={threadLabel(thread, now)}
       accessibilityHint={t('mobile.conversation.open_thread')}
       style={[styles.thread, { alignSelf: side }]}
     >
