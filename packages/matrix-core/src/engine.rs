@@ -3117,8 +3117,9 @@ impl State {
                             if let Some(read) = read {
                                 let along = matrix_sdk::ruma::events::receipt::ReceiptThread::Thread(thread.clone());
                                 timeline.room().send_single_receipt(receipt.clone(), along, read.clone()).await?;
-                                let reads = account.reads.note(&key.room_id, Some(thread), read);
-                                read_room_once_all_read(timeline.room(), &reads, receipt).await?;
+                                account.reads.note(&key.room_id, Some(thread), read);
+                                read_room_once_all_read(timeline.room(), &account.reads.of(&key.room_id), receipt)
+                                    .await?;
                             }
                         } else if let Some(read) =
                             mark_timeline_read(&timeline, event_id.as_deref(), fully_read, receipt).await?
@@ -5536,11 +5537,12 @@ async fn mark_timeline_read(
         }
     };
     let Some(event_id) = event_id else { return Ok(None) };
-    timeline.send_single_receipt(receipt, event_id.clone()).await?;
+    // The marker first: a read that fails after its receipt went would go unremembered.
     if fully_read {
         let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event_id.clone());
         timeline.send_multiple_receipts(marker).await?;
     }
+    timeline.send_single_receipt(receipt, event_id.clone()).await?;
     Ok(Some(event_id))
 }
 
@@ -6976,11 +6978,11 @@ mod tests {
             .expect("sync room");
         let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
         mark_timeline_read(&timeline, None, true, ReceiptType::Read).await.expect("mark fully read");
+        let markers = received.recv_timeout(Duration::from_secs(1)).expect("read markers request");
+        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
         let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
         assert!(receipt.contains("/receipt/m.read/$root"), "{receipt}");
         assert_eq!(body(&receipt), serde_json::json!({"thread_id":"main"}));
-        let markers = received.recv_timeout(Duration::from_secs(1)).expect("read markers request");
-        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
     }
 
     #[tokio::test]
@@ -7003,10 +7005,10 @@ mod tests {
         let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
         assert_eq!(timeline.latest_event_id().await.as_deref().map(|id| id.as_str()), Some("$unseen"));
         mark_timeline_read(&timeline, Some("$root"), true, ReceiptType::Read).await.expect("mark viewport read");
-        let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
-        assert!(receipt.contains("/receipt/m.read/$root"), "{receipt}");
         let markers = received.recv_timeout(Duration::from_secs(1)).expect("markers request");
         assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
+        let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
+        assert!(receipt.contains("/receipt/m.read/$root"), "{receipt}");
     }
 
     #[tokio::test]
@@ -7022,10 +7024,10 @@ mod tests {
         account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
         let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
         mark_timeline_read(&timeline, None, true, ReceiptType::ReadPrivate).await.expect("mark read privately");
-        let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
-        assert!(receipt.contains("/receipt/m.read.private/$root"), "{receipt}");
         let markers = received.recv_timeout(Duration::from_secs(1)).expect("read markers request");
         assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
+        let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
+        assert!(receipt.contains("/receipt/m.read.private/$root"), "{receipt}");
     }
 
     /// A server whose room holds a thread root from someone else (`$root`, sent at 1) with two
@@ -7111,11 +7113,11 @@ mod tests {
         let (account, _room) = synced_room(&server).await;
         let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
         mark_timeline_read(&timeline, Some("$root"), true, ReceiptType::Read).await.expect("mark read");
+        let markers = received.recv_timeout(Duration::from_secs(1)).expect("markers request");
+        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
         let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
         assert!(receipt.contains("/receipt/m.read/$root"), "{receipt}");
         assert_eq!(body(&receipt), serde_json::json!({"thread_id":"main"}));
-        let markers = received.recv_timeout(Duration::from_secs(1)).expect("markers request");
-        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root"}));
     }
 
     #[tokio::test]
@@ -7249,7 +7251,8 @@ mod tests {
         account.reads.note(room.room_id().as_str(), None, read.expect("read sent"));
         received.recv_timeout(Duration::from_secs(1)).expect("room's receipt");
         let (root, read) = (matrix_sdk::ruma::owned_event_id!("$root"), matrix_sdk::ruma::owned_event_id!("$reply2"));
-        let reads = account.reads.note(room.room_id().as_str(), Some(root), read);
+        account.reads.note(room.room_id().as_str(), Some(root), read);
+        let reads = account.reads.of(room.room_id().as_str());
         read_room_once_all_read(&room, &reads, ReceiptType::Read).await.expect("read room");
         let receipt = received.recv_timeout(Duration::from_secs(1)).expect("room-wide receipt");
         assert!(receipt.contains("/receipt/m.read/$main"), "{receipt}");
@@ -7307,7 +7310,8 @@ mod tests {
             );
             let thread = matrix_sdk::ruma::events::receipt::ReceiptThread::Thread(root.clone());
             room.send_single_receipt(ReceiptType::Read, thread, read.clone()).await.expect("thread receipt");
-            let reads = account.reads.note(room.room_id().as_str(), Some(root), read);
+            account.reads.note(room.room_id().as_str(), Some(root), read);
+            let reads = account.reads.of(room.room_id().as_str());
             read_room_once_all_read(&room, &reads, ReceiptType::Read).await.expect("read room");
         };
         read("$root", "$reply2").await;

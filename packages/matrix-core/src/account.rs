@@ -79,17 +79,16 @@ pub(crate) struct SentReads(Arc<Mutex<HashMap<String, Reads>>>);
 
 impl SentReads {
     /// Notes that a timeline of `room_id` (a thread's root, `None` the main one) was read up to
-    /// `read`: the room's reads sent this run, this one too.
+    /// `read`.
     pub(crate) fn note(
         &self,
         room_id: &str,
         along: Option<matrix_sdk::ruma::OwnedEventId>,
         read: matrix_sdk::ruma::OwnedEventId,
-    ) -> Reads {
-        let Ok(mut reads) = self.0.lock() else { return Reads::from([(along, read)]) };
-        let room = reads.entry(room_id.to_owned()).or_default();
-        room.insert((along, read));
-        room.clone()
+    ) {
+        if let Ok(mut reads) = self.0.lock() {
+            reads.entry(room_id.to_owned()).or_default().insert((along, read));
+        }
     }
 
     /// The reads of `room_id` sent this run.

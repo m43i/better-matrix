@@ -536,8 +536,7 @@ see who is typing there.
     and sends nothing. The engine remembers the reads it sent this run, by room and timeline
     (`SentReads`), every one, as a later read may go further back (a thread reopened at an
     older reply) and the newest is how far the user read; the store holds a receipt only once
-    sync brings it back. The catch-up
-    and thread roots' `unread` count them, so reading the room and then a thread, or two
+    sync brings it back. The catch-up and thread roots' `unread` count them, so reading the room and then a thread, or two
     threads, before sync, or reopening a room just read, judges as the server will. The room
     list's "Mark as read" reads the whole room, threads included, when it shows unread
     messages; with none counted it only takes the user's unread mark away.
