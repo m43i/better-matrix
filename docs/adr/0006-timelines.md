@@ -551,9 +551,9 @@ see who is typing there.
     reply or an edit, which may be of one (`RoomSummary::latest_in_thread`), as the SDK's counts
     then outlast the opening. The room-wide read's scan counts what the SDK counts unread and
     what notified (an edit that mentions the user); each event belongs to its thread, or to the
-    timeline of the event it relates to (an edit, a reaction, a deletion), and only the user's
-    own messages (not reactions, edits or deletions) show they read along, where that timeline
-    is known. A thread read is of the reply the app saw, so a mention added by editing a reply
+    timeline of the event it relates to (an edit, a reaction, a deletion), and only receipts
+    show the user read along there: their own message may have gone without them reading
+    (sent elsewhere, or scheduled). A thread read is of the reply the app saw, so a mention added by editing a reply
     after that read keeps the room unread until a later thread read passes the edit. A read for a
     timeline the engine hasn't open fails rather than reading nothing. Both apps clear a thread's
     dot at once when its read succeeds and the read message is no older than the root's latest

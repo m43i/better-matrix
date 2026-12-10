@@ -169,12 +169,19 @@ export function ThreadFooter({ root, thread }: { root: string; thread: ThreadSum
   const palette = usePalette();
   const { account, timelineKey } = useTimelineContext();
 
+  // What it shows, read out: the replies, when the latest came, and whether one is unread.
+  const label = [
+    repliesText(thread.replies),
+    ...(thread.latest_at !== null ? [replyWhen(thread.latest_at, now)] : []),
+    ...(thread.unread ? [t('overview.unread')] : []),
+  ].join(', ');
+
   return (
     <Pressable
       testID={`thread-footer-${root}`}
       onPress={() => router.push(routes.thread(account, timelineKey.room_id, root))}
       accessibilityRole="button"
-      accessibilityLabel={repliesText(thread.replies)}
+      accessibilityLabel={label}
       accessibilityHint={t('mobile.conversation.open_thread')}
       style={[styles.footer, { borderTopColor: palette.divider }]}
     >

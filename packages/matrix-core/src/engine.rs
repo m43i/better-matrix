@@ -5607,15 +5607,9 @@ async fn read_room_once_all_read(
             reached = true;
         }
         let timeline = timeline_of.get(event_id);
+        // Only receipts show the user read along: their own message may have gone without them
+        // reading (sent from elsewhere, or scheduled).
         read_along.extend(marks.get(event_id).into_iter().flatten().cloned());
-        // The user's own message (not a reaction, an edit or a deletion) shows they were reading
-        // along there; only where that is known.
-        if event.sender().as_deref() == Some(me)
-            && is_message(event.raw())
-            && let Some(timeline) = timeline
-        {
-            read_along.insert(timeline.clone());
-        }
         // What the SDK counts unread, or what notified (an edit that mentions the user).
         let notified = event.sender().as_deref() != Some(me)
             && event.push_actions().is_some_and(|actions| actions.iter().any(|action| action.should_notify()));
@@ -7263,6 +7257,29 @@ mod tests {
         let receipt = received.recv_timeout(Duration::from_secs(1)).expect("room-wide receipt");
         assert!(receipt.contains("/receipt/m.read/$main"), "{receipt}");
         assert_eq!(body(&receipt), serde_json::json!({}));
+    }
+
+    #[tokio::test]
+    async fn the_users_own_reply_in_a_thread_should_not_count_as_reading_it() {
+        // Thread `$root`'s replies are unread, though the user's own (scheduled) reply went after
+        // them; the user reads another thread, under their own message.
+        let message = |id: &str, sender: &str, at: u64, thread: Option<&str>| {
+            let mut event = serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":id,"sender":sender,"origin_server_ts":at,"content":{"msgtype":"m.text","body":"Text"}});
+            if let Some(root) = thread {
+                event["content"]["m.relates_to"] = serde_json::json!({"rel_type":"m.thread","event_id":root});
+            }
+            event
+        };
+        let later = vec![
+            message("$mine", "@a:example.org", 4, Some("$root")),
+            message("$root2", "@a:example.org", 5, None),
+            message("$other", "@b:example.org", 6, Some("$root2")),
+        ];
+        let (server, received) = later_server("$root", serde_json::json!({"ts": 1}), later);
+        let (_account, room) = synced_room(&server).await;
+        let read = matrix_sdk::ruma::event_id!("$other");
+        read_room_once_all_read(&room, &thread_read("$root2", read), ReceiptType::Read).await.expect("read room");
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
     }
 
     #[tokio::test]
