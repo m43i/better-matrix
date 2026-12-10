@@ -294,7 +294,11 @@ pub(crate) async fn thread_unread(
         return false;
     }
     let Ok(root) = matrix_sdk::ruma::EventId::parse(root) else { return false };
-    let mut read = reads.get(&Some(root.clone())).cloned().into_iter().collect::<Vec<_>>();
+    let mut read = reads
+        .iter()
+        .filter(|(along, _)| along.as_ref() == Some(&root))
+        .map(|(_, read)| read.clone())
+        .collect::<Vec<_>>();
     for thread in [ReceiptThread::Thread(root), ReceiptThread::Unthreaded] {
         for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
             if let Ok(Some((event_id, _))) = room.load_user_receipt(kind, &thread, me).await {

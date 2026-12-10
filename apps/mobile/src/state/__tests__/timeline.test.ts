@@ -54,6 +54,13 @@ describe('applyDiffs', () => {
     expect(next[1]).toBe(kept);
   });
 
+  it('should keep an entry a set leaves as it was', () => {
+    const kept = entry('b');
+    const next = applyDiffs([kept], [{ type: 'Set', data: { index: 0, entry: entry('b') } }]);
+
+    expect(next[0]).toBe(kept);
+  });
+
   it('should take the entries a reset changes', () => {
     const changed = messageEntry('b', { timestamp_ms: 9 });
     const next = applyDiffs([entry('b')], [{ type: 'Reset', data: [changed] }]);

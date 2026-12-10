@@ -66,9 +66,12 @@ pub struct ClientIdentity {
     pub uri: Url,
 }
 
-/// A room's reads sent this run: by timeline (a thread's root, `None` the main one), the event
-/// read up to. The store holds a receipt only once sync brings it back.
-pub(crate) type Reads = HashMap<Option<matrix_sdk::ruma::OwnedEventId>, matrix_sdk::ruma::OwnedEventId>;
+/// A room's reads sent this run: each the timeline read along (a thread's root, `None` the main
+/// one) and the event read up to. All of them, as a later read may go to an older event (a thread
+/// reopened further back), and how far one went is the newest. The store holds a receipt only
+/// once sync brings it back.
+pub(crate) type Reads =
+    std::collections::HashSet<(Option<matrix_sdk::ruma::OwnedEventId>, matrix_sdk::ruma::OwnedEventId)>;
 
 /// The reads an account sent this run, by room. Cheap to clone; clones share them.
 #[derive(Clone, Debug, Default)]
@@ -83,9 +86,9 @@ impl SentReads {
         along: Option<matrix_sdk::ruma::OwnedEventId>,
         read: matrix_sdk::ruma::OwnedEventId,
     ) -> Reads {
-        let Ok(mut reads) = self.0.lock() else { return HashMap::from([(along, read)]) };
+        let Ok(mut reads) = self.0.lock() else { return Reads::from([(along, read)]) };
         let room = reads.entry(room_id.to_owned()).or_default();
-        room.insert(along, read);
+        room.insert((along, read));
         room.clone()
     }
 

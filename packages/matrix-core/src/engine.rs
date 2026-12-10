@@ -7072,10 +7072,7 @@ mod tests {
 
     /// The thread under `root` read up to `read`, as the only thread read sent.
     fn thread_read(root: &str, read: &matrix_sdk::ruma::EventId) -> crate::account::Reads {
-        std::collections::HashMap::from([(
-            Some(matrix_sdk::ruma::EventId::parse(root).expect("root")),
-            read.to_owned(),
-        )])
+        crate::account::Reads::from([(Some(matrix_sdk::ruma::EventId::parse(root).expect("root")), read.to_owned())])
     }
 
     /// The JSON body of an HTTP request.
@@ -7284,6 +7281,17 @@ mod tests {
 
     #[tokio::test]
     async fn reading_two_threads_before_the_next_sync_should_read_the_whole_room() {
+        read_two_threads(false).await;
+    }
+
+    #[tokio::test]
+    async fn a_thread_reopened_further_back_should_still_count_as_read_to_its_end() {
+        read_two_threads(true).await;
+    }
+
+    /// Reads thread `$root` and then another before the next sync, the first again at an older
+    /// reply in between when `reopened_further_back`; the room should be read whole.
+    async fn read_two_threads(reopened_further_back: bool) {
         // A second thread, under the user's own message, with one reply from someone else.
         let later = vec![
             serde_json::json!({"type":"m.room.message","room_id":"!room:example.org","event_id":"$root2","sender":"@a:example.org","origin_server_ts":4,"content":{"msgtype":"m.text","body":"Mine"}}),
@@ -7305,6 +7313,11 @@ mod tests {
         read("$root", "$reply2").await;
         received.recv_timeout(Duration::from_secs(1)).expect("first thread's receipt");
         assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "the other thread is unread");
+        if reopened_further_back {
+            read("$root", "$reply").await;
+            received.recv_timeout(Duration::from_secs(1)).expect("first thread's older receipt");
+            assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "the other thread is unread");
+        }
         read("$root2", "$other").await;
         received.recv_timeout(Duration::from_secs(1)).expect("second thread's receipt");
         let receipt = received.recv_timeout(Duration::from_secs(1)).expect("room-wide receipt");
