@@ -22,6 +22,20 @@ export function threadKey(roomId: string, root: string): TimelineKey {
   return { room_id: roomId, thread: root };
 }
 
+/**
+ * `entries` reset to `data`, keeping as the same object each entry the reset leaves as it was,
+ * as other diffs do: a snapshot that only adds history doesn't look like a change to every row.
+ */
+function reset(entries: readonly TimelineEntry[], data: readonly TimelineEntry[]): TimelineEntry[] {
+  const kept = new Map(entries.map((e) => [e.id, e]));
+
+  return data.map((e) => {
+    const was = kept.get(e.id);
+
+    return was && JSON.stringify(was) === JSON.stringify(e) ? was : e;
+  });
+}
+
 /** `entries` after `diffs`, as a new array; `entries` is left as it was. */
 export function applyDiffs(
   entries: readonly TimelineEntry[],
@@ -32,7 +46,7 @@ export function applyDiffs(
   for (const diff of diffs) {
     switch (diff.type) {
       case 'Reset':
-        next = diff.data.slice();
+        next = reset(next, diff.data);
         break;
       case 'Append':
         next.push(...diff.data);

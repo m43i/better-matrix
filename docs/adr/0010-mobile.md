@@ -707,7 +707,9 @@ Date: 2026-11-16
   (older history arriving, which may join the top group of events, or a change further up) is
   held until the pages stop arriving and a moment passes (`useLandedRows`, `bringsHistory`), so
   a page appears in one frame instead of row by row; a change reaching the newest row (a new
-  message, an edit of it) draws at once, with whatever was held. What is
+  message, an edit of it) draws at once, with whatever was held. An engine reset keeps the
+  entries it leaves as they were (`applyDiffs`), so a snapshot that only adds history is held
+  too. What is
   held isn't on screen: a linked message is looked for once it lands, and read receipts wait
   for the newest message to be drawn. The page's spinner floats over the list's top as a pill rather than being its first row:
   FlashList holds its first visible row in place as rows land above it, and a loading row there
