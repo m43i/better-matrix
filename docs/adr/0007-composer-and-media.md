@@ -844,6 +844,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     Downloading, decoding, ready and failed are explicit states; `poll` promotes a finished
     decode once so the decoder's wake rebuilds the viewer without waiting for another UI action.
     A failed decode shows an error and keeps the thumbnail available.
+  - Desktop pictures open fitted to the preview. The wheel zooms toward the pointer, the plus
+    and minus buttons zoom around the centre, and Fit to window resets both zoom and pan.
+    Rune Kit's image zoom math keeps the picture between fit and eight times fit and bounds
+    dragging to its edges. The thumbnail and original share one view for each visit to a file.
+    Moving to another item resets it.
   - PDFs render on a worker with hayro, a pure-Rust rasteriser, so no platform needs a system
     library. Pages arrive one by one as `rune::Pixels` at 2× point size, up to 60.
   - A PDF render stops at 40 million pixels (160 MiB), draws pages above 8 million pixels
@@ -864,7 +869,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   file and edits to it. Download uses the save dialog. Fetch, conversion and open failures
   become notices.
 - **Dragging attachments out:** an image or video preview in the timeline, a file's card and
-  the preview's picture drag out to another app (`El::drag_out`) as a promised file
+  the preview's fitted picture drag out to another app (`El::drag_out`) as a promised file
   (`State::drag_attachment`, Rune's `PromisedFile`) under the attachment's name; a press
   released before the drag threshold still opens it. Nothing is fetched until the drop lands:
   then the promise asks the engine to save the original where the other app asked

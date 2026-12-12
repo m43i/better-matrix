@@ -286,7 +286,7 @@ pub fn rename_section(layout: &mut SidebarLayout, scope: &Scope, id: &str, name:
     }
 }
 
-/// Removes a section of the user's; its rooms go back to the built-in sections.
+/// Removes a section. Rooms held nowhere else return to their built-in sections.
 pub fn delete_section(layout: &mut SidebarLayout, scope: &Scope, id: &str) {
     let scope_layout = scope_mut(layout, scope);
     scope_layout.sections.retain(|s| s.id != id);
@@ -294,15 +294,39 @@ pub fn delete_section(layout: &mut SidebarLayout, scope: &Scope, id: &str) {
     scope_layout.order.retain(|o| o != id);
 }
 
-/// Moves a room into a section at `index` among its rooms: one of the user's, or a built-in
-/// one, which takes it out of the user's sections (it then shows under the built-in section of
-/// its kind, in its place by recency).
-pub fn move_room(layout: &mut SidebarLayout, scope: &Scope, room_id: &str, to: &str, index: usize) {
-    let sections = &mut scope_mut(layout, scope).sections;
-    for section in sections.iter_mut() {
-        section.rooms.retain(|room| room != room_id);
+/// The checklist follows the sidebar order even when a room filter hides some sections.
+pub fn custom_sections<'a>(layout: &'a SidebarLayout, scope: &Scope) -> Vec<&'a Section> {
+    let Some(scope) = layout.scopes.get(&scope_key(scope)) else { return Vec::new() };
+    let mut sections: Vec<_> = scope.sections.iter().collect();
+    sections.sort_by_key(|s| scope.order.iter().position(|id| id == &s.id).unwrap_or(usize::MAX));
+    sections
+}
+
+/// A room can have several sidebar rows. Only its built-in row is unique by room ID alone.
+pub fn row_key(room_id: &str, section: Option<&str>) -> String {
+    match section {
+        Some(id) => format!("room-{id}-{room_id}"),
+        None => format!("room-{room_id}"),
     }
-    if let Some(section) = sections.iter_mut().find(|s| s.id == to) {
+}
+
+/// Adds or removes one membership, leaving the room's position in other sections alone.
+pub fn set_membership(layout: &mut SidebarLayout, scope: &Scope, room: &str, id: &str, include: bool) {
+    let Some(section) = scope_mut(layout, scope).sections.iter_mut().find(|s| s.id == id) else { return };
+    if !include {
+        section.rooms.retain(|held| held != room);
+    } else if !section.rooms.iter().any(|held| held == room) {
+        section.rooms.push(room.to_owned());
+    }
+}
+
+/// Move just the dragged row. The drop index excludes any existing copy in the destination.
+pub fn move_room(layout: &mut SidebarLayout, scope: &Scope, room_id: &str, from: Option<&str>, to: &str, index: usize) {
+    if let Some(from) = from {
+        set_membership(layout, scope, room_id, from, false);
+    }
+    if let Some(section) = scope_mut(layout, scope).sections.iter_mut().find(|s| s.id == to) {
+        section.rooms.retain(|room| room != room_id);
         section.rooms.insert(index.min(section.rooms.len()), room_id.to_owned());
     }
 }
@@ -331,8 +355,8 @@ mod tests {
         let mut layout = SidebarLayout::default();
         let a = add_section(&mut layout, &Scope::Home, "A");
         let b = add_section(&mut layout, &Scope::Home, "B");
-        move_room(&mut layout, &Scope::Home, "!r", &a, 0);
-        move_room(&mut layout, &Scope::Home, "!r", &b, 0);
+        move_room(&mut layout, &Scope::Home, "!r", None, &a, 0);
+        move_room(&mut layout, &Scope::Home, "!r", Some(&a), &b, 0);
         let held: Vec<_> = layout.scopes["home"].sections.iter().map(|s| s.rooms.len()).collect();
         assert_eq!(held, [1, 0]);
     }
@@ -341,9 +365,22 @@ mod tests {
     fn moving_a_room_to_a_built_in_section_should_free_it() {
         let mut layout = SidebarLayout::default();
         let a = add_section(&mut layout, &Scope::Home, "A");
-        move_room(&mut layout, &Scope::Home, "!r", &a, 0);
-        move_room(&mut layout, &Scope::Home, "!r", ROOMS, 0);
+        move_room(&mut layout, &Scope::Home, "!r", None, &a, 0);
+        move_room(&mut layout, &Scope::Home, "!r", Some(&a), ROOMS, 0);
         assert!(layout.scopes["home"].sections[0].rooms.is_empty());
+    }
+
+    #[test]
+    fn dropping_onto_an_existing_copy_should_reposition_it_without_duplicating_it() {
+        let mut layout = SidebarLayout::default();
+        let a = add_section(&mut layout, &Scope::Home, "A");
+        let b = add_section(&mut layout, &Scope::Home, "B");
+        set_membership(&mut layout, &Scope::Home, "!r", &a, true);
+        set_membership(&mut layout, &Scope::Home, "!r", &b, true);
+        set_membership(&mut layout, &Scope::Home, "!other", &b, true);
+        move_room(&mut layout, &Scope::Home, "!r", Some(&a), &b, 1);
+        assert_eq!(layout.scopes["home"].sections[0].rooms, ["!other", "!r"]);
+        assert!(layout.scopes["home"].sections[1].rooms.is_empty());
     }
 
     #[test]
@@ -351,7 +388,7 @@ mod tests {
         let mut layout = SidebarLayout::default();
         let a = add_section(&mut layout, &Scope::Home, "A");
         for (room, index) in [("!x", 0), ("!y", 1), ("!z", 1)] {
-            move_room(&mut layout, &Scope::Home, room, &a, index);
+            move_room(&mut layout, &Scope::Home, room, None, &a, index);
         }
         assert_eq!(layout.scopes["home"].sections[0].rooms, ["!x", "!z", "!y"]);
     }

@@ -9,7 +9,7 @@ use super::icons;
 use super::theme::{Palette, font};
 use crate::state::{
     AccountData, Dragged, DropTarget, FAVOURITES, LOW_PRIORITY, Popover, ROOMS, RoomFilter, Scope, SectionView, State,
-    filtered, is_builtin, sections, wants_attention,
+    filtered, is_builtin, row_key, sections, wants_attention,
 };
 
 /// The new-chat button's key, which its search anchors to.
@@ -241,7 +241,7 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
     let menu = id.clone();
     header = header.on_secondary_press(move |s: &mut State, _, _| s.toggle_popover(Popover::SectionMenu(menu.clone())));
     let dragged = match s.dragging.as_ref().map(|drag| &drag.item) {
-        Some(Dragged::Room(id)) => Some(id.as_str()),
+        Some(Dragged::Room { room_id, from }) => Some((room_id.as_str(), from.as_deref())),
         _ => None,
     };
     let mut block = col().key(format!("section-{id}")).w_full().gap(2.0).radius(8.0).child(header);
@@ -251,22 +251,22 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
     // Where a dropped room goes, in the user's own sections; the built-in ones order by recency.
     let line = || row().w_full().px(8.0).child(el().grow(1.0).h(2.0).radius(1.0).fill(p.accent));
     let mut shown = 0;
-    let home = s.active_scope() == crate::state::Scope::Home;
+    let section = view.name.as_ref().map(|_| id.as_str());
+    let home = s.active_scope() == Scope::Home;
     for room in &view.rooms {
         let selected = open == Some(room.room_id.as_str());
         if view.collapsed && !selected {
             continue;
         }
-        if dragged != Some(room.room_id.as_str()) {
+        if dragged.map(|(room, _)| room) != Some(room.room_id.as_str()) {
             if !is_builtin(&id) && drop_at == Some(shown) {
                 block = block.child(line());
             }
             shown += 1;
         }
-        let account = s.active_account();
-        let partner = dm_partner(room).and_then(|id| account.and_then(|account| account.presence.get(id)));
-        let space = home.then(|| account.and_then(|account| added_from(account, &room.room_id))).flatten();
-        block = block.child(room_row(room, partner, space, selected, dragged == Some(room.room_id.as_str()), s, p));
+        let space = home.then(|| s.active_account().and_then(|a| added_from(a, &room.room_id))).flatten();
+        let dragging = dragged == Some((room.room_id.as_str(), section));
+        block = block.child(room_row(room, section, space, selected, dragging, s, p));
     }
     if !is_builtin(&id) && drop_at.is_some_and(|at| at >= shown) && !view.collapsed {
         block = block.child(line());
@@ -324,13 +324,14 @@ fn added_from<'a>(account: &'a AccountData, room_id: &str) -> Option<&'a str> {
 /// rooms then costs nearly nothing per commit.
 fn room_row(
     room: &RoomSummary,
-    partner: Option<&PersonPresence>,
+    section: Option<&str>,
     space: Option<&str>,
     selected: bool,
     dragged: bool,
     s: &State,
     p: &Palette,
 ) -> El {
+    let partner = dm_partner(room).and_then(|id| s.active_account()?.presence.get(id));
     let media = &s.media;
     let name = s.settings.room_name(room);
     let picture_ready = room.avatar.as_ref().is_some_and(|picture| media.image(picture).is_some());
@@ -340,8 +341,8 @@ fn room_row(
         partner,
         (&room.avatar, picture_ready, selected, dragged, p.identity),
     );
-    rune::memo(format!("room-{}", room.room_id), version, || {
-        build_room_row(room, &name, partner, space, selected, dragged, media, p)
+    rune::memo(row_key(&room.room_id, section), version, || {
+        build_room_row(room, section, &name, partner, space, selected, dragged, media, p)
     })
 }
 
@@ -357,6 +358,7 @@ pub fn dm_partner(room: &RoomSummary) -> Option<&str> {
 #[expect(clippy::too_many_arguments, reason = "the row's memo passes each thing it shows, as its version lists them")]
 fn build_room_row(
     room: &RoomSummary,
+    section: Option<&str>,
     name: &str,
     partner: Option<&PersonPresence>,
     space: Option<&str>,
@@ -365,6 +367,7 @@ fn build_room_row(
     media: &crate::state::MediaCache,
     p: &Palette,
 ) -> El {
+    let suffix = section.map_or_else(|| room.room_id.clone(), |id| format!("{id}-{}", room.room_id));
     let emphasis = if selected {
         NavEmphasis::Selected
     } else if wants_attention(room) {
@@ -381,10 +384,7 @@ fn build_room_row(
     let status = match room.notifications {
         NotificationMode::AllMessages => message.and_then(|message| {
             crate::state::leading_emoji(message).map(|emoji| {
-                text(emoji.to_owned())
-                    .font(font::NAV)
-                    .key(format!("status-emoji-{}", room.room_id))
-                    .help(message.to_owned())
+                text(emoji.to_owned()).font(font::NAV).key(format!("status-emoji-{suffix}")).help(message.to_owned())
             })
         }),
         NotificationMode::MentionsOnly => Some(icon(&icons::AT, 14.0).color(status_color)),
@@ -400,19 +400,21 @@ fn build_room_row(
             with_presence(face, 18.0, partner, ring, p)
         }
     };
+    let at = section.map(str::to_owned);
     let (open, menu) = (room.room_id.clone(), room.room_id.clone());
-    let tag = space.map(|space| nav_tag(space, p).key(format!("room-space-{}", room.room_id)).help(space.to_owned()));
+    let tag = space.map(|space| nav_tag(space, p).key(format!("room-space-{suffix}")).help(space.to_owned()));
     let row = tagged_nav_row(leading, name, tag, emphasis, status, p)
-        .key(format!("room-{}", room.room_id))
+        .key(row_key(&room.room_id, section))
         .opacity(if dragged { 0.35 } else { 1.0 })
         .on_press(crate::state::navigate(move |s| s.select_room(&open)))
-        .on_secondary_press(move |s: &mut State, _, _| s.toggle_room_menu(&menu));
+        .on_secondary_press(move |s: &mut State, _, _| s.toggle_room_menu(&menu, at.as_deref()));
     // The note to self keeps its place above the sections: it is not dragged into one.
     if room.note_to_self {
         return row;
     }
-    let (drag, zone) = (room.room_id.clone(), room.room_id.clone());
-    row.on_drag(move |s: &mut State, gesture, _| s.drag_in_sidebar(Dragged::Room(drag.clone()), gesture)).on_layout_tx(
+    let drag = Dragged::Room { room_id: room.room_id.clone(), from: section.map(str::to_owned) };
+    let zone = row_key(&room.room_id, section);
+    row.on_drag(move |s: &mut State, gesture, _| s.drag_in_sidebar(drag.clone(), gesture)).on_layout_tx(
         move |s: &mut State, rect, tx| {
             s.row_zone(&zone, rect);
             tx.live_only();
@@ -421,7 +423,7 @@ fn build_room_row(
 }
 
 /// A section's menu: collapse or expand it; the user's own sections can also be renamed or
-/// deleted (their rooms go back to the built-in sections).
+/// deleted without changing the others.
 pub fn section_menu(s: &State, account: &AccountData, id: &str, p: &Palette) -> El {
     use super::components::{Tone, menu_action, popover_panel};
     let collapsed = sections(account, &account.sidebar, &s.active_scope())
@@ -457,7 +459,7 @@ pub fn section_menu(s: &State, account: &AccountData, id: &str, p: &Palette) -> 
 /// What is dragged, under the pointer: the room's or section's name.
 pub fn drag_ghost(s: &State, drag: &crate::state::SidebarDrag, account: &AccountData, p: &Palette) -> El {
     let name = match &drag.item {
-        Dragged::Room(id) => {
+        Dragged::Room { room_id: id, .. } => {
             account.room(id).map_or_else(|| id.clone(), |room| super::room::display_name(room, &s.settings))
         }
         Dragged::Space(id) => account.space(id).map_or_else(|| id.clone(), |space| space.name.clone()),

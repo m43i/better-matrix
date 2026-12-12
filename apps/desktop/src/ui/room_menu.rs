@@ -3,13 +3,13 @@
 //! then leaving the room (or, for a direct chat, deleting it), which asks for confirmation first.
 
 use matrix_core::{NotificationMode, RoomKind, RoomPriority, RoomSummary};
-use rune::{Align, El, Side, icon, text};
+use rune::{Align, El, ScrollSpec, Side, col, icon, text};
 
 use super::components::{Tone, divider, menu_action, menu_icon, menu_row, popover_panel, submenu_row};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
-use crate::state::{AccountData, ShareCopy, Shared, State};
+use crate::state::{AccountData, RoomSubmenu, ShareCopy, Shared, State, custom_sections, row_key};
 
 /// The room menu's "Open in new window".
 pub const OPEN_WINDOW: &str = "room-menu-open-window";
@@ -41,7 +41,15 @@ pub fn mode_id(mode: NotificationMode) -> &'static str {
 }
 
 /// The menu, and its submenu when open: both are drawn as popovers.
-pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_open: bool, p: &Palette) -> Vec<El> {
+pub fn room_menu(
+    s: &State,
+    account: &AccountData,
+    room_id: &str,
+    section: Option<&str>,
+    submenu: Option<RoomSubmenu>,
+    height: f32,
+    p: &Palette,
+) -> Vec<El> {
     let Some(room) = account.room(room_id) else { return Vec::new() };
     let (leave_label, leave_icon) = match room.kind {
         RoomKind::Group => (t!("room_menu.leave"), &icons::LEAVE),
@@ -66,8 +74,16 @@ pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_
         (t!("room_menu.low_priority"), &icons::ARROW_DOWN)
     };
     let (to_favourite, to_low) = (room.room_id.clone(), room.room_id.clone());
+    let choices = if room.note_to_self || favourite || low {
+        Vec::new()
+    } else {
+        custom_sections(&account.sidebar, &s.active_scope())
+    };
+    let available = (height - 16.0).max(100.0);
     let menu = popover_panel(p)
         .w(260.0)
+        .max_h(available)
+        .scroll(ScrollSpec { stick_bottom: false })
         .key("room-menu")
         .child(text(s.settings.room_name(room)).font(font::SECTION).color(p.text_muted).px(12.0).py(6.0).truncate())
         .child(
@@ -87,6 +103,22 @@ pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_
                 s.set_room_priority(&to_low, priority);
             },
         ))
+        .children((!choices.is_empty()).then(|| {
+            submenu_row(&icons::FOLDER, t!("room_menu.sections"), submenu == Some(RoomSubmenu::Sections), p)
+                .key("room-menu-sections")
+                .on_press(|s: &mut State| s.show_room_submenu(RoomSubmenu::Sections))
+                .on_hover_change(|s: &mut State, over, _| {
+                    if over {
+                        s.show_room_submenu(RoomSubmenu::Sections);
+                    }
+                })
+        }))
+        .children(section.map(|section| {
+            let (id, from) = (room.room_id.clone(), section.to_owned());
+            menu_action(&icons::MINUS, t!("room_menu.remove_section"), Tone::Normal, p)
+                .key("room-menu-remove-section")
+                .on_press(move |s: &mut State| s.set_room_section(&id, &from, false))
+        }))
         .children(home_action(account, room, p))
         // A room window shows its own room already.
         .children((!s.in_room_window()).then(|| {
@@ -97,12 +129,12 @@ pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_
         }))
         .child(divider(p))
         .child(
-            submenu_row(&icons::BELL, t!("notify.heading"), notifications_open, p)
+            submenu_row(&icons::BELL, t!("notify.heading"), submenu == Some(RoomSubmenu::Notifications), p)
                 .key(NOTIFICATIONS_ROW)
-                .on_press(State::show_room_notifications)
+                .on_press(|s: &mut State| s.show_room_submenu(RoomSubmenu::Notifications))
                 .on_hover_change(|s: &mut State, over, _| {
                     if over {
-                        s.show_room_notifications();
+                        s.show_room_submenu(RoomSubmenu::Notifications);
                     }
                 }),
         )
@@ -131,9 +163,31 @@ pub fn room_menu(s: &State, account: &AccountData, room_id: &str, notifications_
                 .key("room-menu-leave")
                 .on_press(move |s: &mut State| s.ask_to_leave(&leave)),
         );
-    let mut panels = vec![super::components::popover(menu, format!("room-{room_id}"), Side::Right, Align::Start, 6.0)];
-    if notifications_open {
+    let mut panels = vec![super::components::popover(menu, row_key(room_id, section), Side::Right, Align::Start, 6.0)];
+    if submenu == Some(RoomSubmenu::Notifications) {
         panels.push(notifications_menu(account, room, p));
+    } else if submenu == Some(RoomSubmenu::Sections) && !choices.is_empty() {
+        let mut list = col().w_full();
+        for choice in choices {
+            let checked = choice.rooms.contains(&room.room_id);
+            let check = checked.then(|| icon(&icons::CHECK, 18.0).color(p.accent));
+            let (id, destination) = (room.room_id.clone(), choice.id.clone());
+            list = list.child(
+                menu_row(menu_icon(&icons::FOLDER, p), &choice.name, None, check, p)
+                    .key(format!("room-section-{destination}"))
+                    .role("menuitemcheckbox")
+                    .checked(checked)
+                    .on_press(move |s: &mut State| s.set_room_section(&id, &destination, !checked)),
+            );
+        }
+        let panel = popover_panel(p).key("room-sections-menu").w(260.0).child(
+            col()
+                .w_full()
+                .max_h(320.0_f32.min(available - 14.0))
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(list),
+        );
+        panels.push(super::components::popover(panel, "room-menu-sections", Side::Right, Align::Start, 4.0));
     }
     panels
 }

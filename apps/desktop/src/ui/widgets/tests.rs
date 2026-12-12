@@ -327,7 +327,7 @@ fn the_voice_button_should_stay_where_calls_work() {
 fn the_room_menu_should_start_a_meeting_in_its_room() {
     let (mut rt, mut commands) = sending(|s| {
         demo::seed(s);
-        s.toggle_room_menu("!lab:example.org");
+        s.toggle_room_menu("!lab:example.org", None);
     });
     press(&mut rt, "room-menu-start-meeting");
     assert!(sent(&mut commands).iter().any(|(_, command)| matches!(
@@ -340,7 +340,7 @@ fn the_room_menu_should_start_a_meeting_in_its_room() {
 fn the_room_menu_should_offer_no_meeting_where_none_is_offered() {
     let rt = runtime(|s| {
         meetings_offered(s, false);
-        s.toggle_room_menu("!lab:example.org");
+        s.toggle_room_menu("!lab:example.org", None);
     });
     assert!(rt.find("room-menu").is_some() && rt.find("room-menu-start-meeting").is_none());
 }

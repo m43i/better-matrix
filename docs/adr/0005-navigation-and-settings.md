@@ -103,8 +103,14 @@ Date: 2026-11-22
     Favourites or Low priority leaves the user's sections as they are, so a room one of them held
     goes back there when its tag goes. A room
     tagged both counts as a favourite. Tag order is not used.
-  - The user's own hold the rooms dropped into them, in drop order. Rename and delete are in
-    the section's right-click menu; deleting returns its rooms to the built-in ones.
+  - A room or direct chat can belong to several of the user's sections in one scope. Each
+    section keeps its own ordered list of room IDs in the existing synced layout. All copies
+    show the same selection and unread state. Favourites and Low priority still take precedence.
+  - On desktop the room menu's Sections checklist adds or removes individual memberships.
+    Remove from this section removes the clicked row. A drag moves that row alone, reordering
+    any existing copy at the destination. Each custom row, its menu anchor and its drop zone
+    are keyed by both section and room. Removing the last membership returns a chat to Rooms
+    or Direct messages. Renaming or deleting a section from its menu leaves other sections alone.
   - Drag and drop uses `on_drag`; rows report rects via `on_layout_tx` with `live_only`. A press
     that moves no more than 4 points stays a press. Sections reorder but never nest.
 - **Sidebar header:** the scope's name, the filter button, a new direct chat button, and "+"

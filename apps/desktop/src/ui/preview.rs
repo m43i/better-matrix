@@ -5,6 +5,7 @@
 
 use matrix_core::{Attachment, AttachmentKind};
 use rune::{Color, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
+use rune_kit::image_zoom::math::{STEP, ZoomBounds, wheel_zoom_factor};
 use rune_kit::{ControlSize, Kit, Slider};
 
 use super::icons;
@@ -45,6 +46,7 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
     // The room the file has: under the bar, over the strip.
     let bottom = if batch { STRIP } else { 0.0 };
     let (width, height) = ((w - 2.0 * MARGIN).max(100.0), (h - 2.0 * MARGIN - bottom).max(100.0));
+    let mut zoom = None;
     let content = match &preview.content {
         PreviewContent::Image { thumbnail, status: state } => {
             let image = match state {
@@ -53,16 +55,17 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
             };
             let mut content = col().items_center();
             if let Some(image) = image {
-                let (account, dragged) = (preview.account.clone(), preview.attachment.clone());
-                content = content.size(width, height).child(
-                    el().key("preview-image")
-                        .size(width, height)
-                        .role("img")
-                        .label(preview.attachment.name.clone())
-                        .pixels_fit(image.pixels(), SurfaceFit::Fit)
-                        // Dragged out, the original goes to another app.
-                        .drag_out(move |s: &State| s.drag_attachment(&account, &dragged)),
-                );
+                let [iw, ih] = image.size().unwrap_or([1, 1]).map(|n| n.max(1) as f32);
+                let fit = (width / iw).min(height / ih);
+                let bounds = ZoomBounds {
+                    width: iw * fit,
+                    height: ih * fit,
+                    viewport_width: width,
+                    viewport_height: height,
+                    max_scale: 8.0,
+                };
+                zoom = Some(bounds);
+                content = content.size(width, height).child(picture(preview, image, bounds));
             }
             let message = match state {
                 ImageStatus::Failed(error) => Some(tf!("preview.failed", error = error)),
@@ -163,7 +166,7 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
         })
         .child(backdrop)
         .child(col().w_full().h_full().pb(bottom).center().child(content))
-        .child(bar(preview));
+        .child(bar(preview, zoom));
     if batch {
         layer = layer
             .child(side(&icons::CHEVRON_LEFT, t!("preview.previous"), "preview-previous", -1, h - bottom))
@@ -173,8 +176,45 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
     layer
 }
 
+/// Wheel coordinates are local to the fixed viewport, even while the image moves.
+fn picture(preview: &Preview, image: &rune::Image, bounds: ZoomBounds) -> El {
+    let (w, h) = (bounds.viewport_width, bounds.viewport_height);
+    let view = preview.picture.shown(&bounds);
+    let (width, height) = (bounds.width * view.scale, bounds.height * view.scale);
+    let mut picture = el()
+        .key("preview-image")
+        .absolute((w - width) / 2.0 + view.x, (h - height) / 2.0 + view.y)
+        .size(width, height)
+        .role("img")
+        .label(preview.attachment.name.clone())
+        .pixels_fit(image.pixels(), SurfaceFit::Fit);
+    if view.scale > 1.0 {
+        picture = picture.cursor(rune::Cursor::Grab).on_drag(move |s: &mut State, drag, tx| {
+            if let Some(preview) = &mut s.preview {
+                tx.instant();
+                preview.picture.pan(drag, &bounds);
+            }
+        });
+    } else {
+        let (account, file) = (preview.account.clone(), preview.attachment.clone());
+        picture = picture.drag_out(move |s: &State| s.drag_attachment(&account, &file));
+    }
+    el().key("preview-viewport")
+        .size(w, h)
+        .clip_soft(0.0)
+        .on_wheel(move |s: &mut State, wheel, tx| {
+            if let Some(preview) = &mut s.preview {
+                tx.instant();
+                let anchor = [wheel.x - w / 2.0, wheel.y - h / 2.0];
+                preview.picture.zoom(wheel_zoom_factor(-wheel.dy), anchor, &bounds);
+            }
+            true
+        })
+        .child(picture)
+}
+
 /// The file's name at the left, with its place in the batch; download and close at the right.
-fn bar(preview: &Preview) -> El {
+fn bar(preview: &Preview, zoom: Option<ZoomBounds>) -> El {
     let mut bar =
         row().key("preview-bar").absolute(0.0, 0.0).w_full().px(20.0).py(14.0).gap(10.0).center_y().child(
             text(preview.attachment.name.clone()).font(font::BODY_STRONG).color(Color::WHITE).shrink().truncate(),
@@ -184,6 +224,27 @@ fn bar(preview: &Preview) -> El {
         bar = bar.child(text(place).font(font::META).color(Color::WHITE.alpha(0.7)));
     }
     bar = bar.child(el().grow(1.0));
+    if let Some(bounds) = zoom {
+        let step = |glyph, label, key, factor| {
+            action(glyph, label, key).help(label).on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                if let Some(preview) = &mut s.preview {
+                    tx.instant();
+                    preview.picture.zoom(factor, [0.0; 2], &bounds);
+                }
+            })
+        };
+        bar = bar
+            .child(step(&icons::MINUS, t!("location.zoom_out"), "preview-zoom-out", 1.0 / STEP))
+            .child(action(&icons::FIT, t!("preview.fit"), "preview-fit").help(t!("preview.fit")).on_press(
+                |s: &mut State, tx: &mut rune::Tx| {
+                    if let Some(preview) = &mut s.preview {
+                        tx.instant();
+                        preview.picture = Default::default();
+                    }
+                },
+            ))
+            .child(step(&icons::PLUS, t!("location.zoom_in"), "preview-zoom-in", STEP));
+    }
     // A held-back file can't be downloaded until shown.
     if !matches!(preview.content, PreviewContent::Held) {
         bar = bar.child(

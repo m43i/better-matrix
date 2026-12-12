@@ -125,8 +125,8 @@ pub use saved::{SavedIn, SavedList, SavedSince, saved_room_label, saved_rooms};
 pub use scheduled::{When, failure_reason, local_offset};
 pub use search::{LIMIT_FROM, LIMIT_OFFER, PeopleSearch, SEARCH_PAUSE, SearchFilter, SearchStatus, matches};
 pub use sections::{
-    DIRECT, FAVOURITES, INVITATIONS, LOW_PRIORITY, ROOMS, RoomFilter, SectionView, filtered, is_builtin, note_to_self,
-    ordered_spaces, sections,
+    DIRECT, FAVOURITES, INVITATIONS, LOW_PRIORITY, ROOMS, RoomFilter, SectionView, custom_sections, filtered,
+    is_builtin, note_to_self, ordered_spaces, row_key, sections,
 };
 pub(crate) use settings::mention_name;
 pub use settings::{
@@ -172,14 +172,21 @@ pub enum Screen {
     Chat,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomSubmenu {
+    Notifications,
+    Sections,
+}
+
 /// A floating panel over the window. At most one is open; new kinds are new variants.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Popover {
     AccountSwitcher,
-    /// The context menu of one room in the sidebar, with its notifications submenu open or not.
+    /// The context menu of a particular sidebar row.
     RoomMenu {
         room_id: String,
-        notifications: bool,
+        section: Option<String>,
+        submenu: Option<RoomSubmenu>,
     },
     /// The emoji picker, for a reaction or for a composer.
     Emoji(EmojiFor),
@@ -361,7 +368,10 @@ pub struct SidebarDrag {
 /// What is dragged in the sidebar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dragged {
-    Room(String),
+    Room {
+        room_id: String,
+        from: Option<String>,
+    },
     Section(String),
     /// A space on the rail, by room ID.
     Space(String),
@@ -3890,11 +3900,11 @@ impl State {
     }
 
     /// Where a sidebar room row is drawn, for placing a dropped room among its neighbours.
-    pub fn row_zone(&mut self, room_id: &str, rect: [f32; 4]) {
-        match self.row_zones.get_mut(room_id) {
+    pub fn row_zone(&mut self, key: &str, rect: [f32; 4]) {
+        match self.row_zones.get_mut(key) {
             Some(zone) => *zone = rect,
             None => {
-                self.row_zones.insert(room_id.to_owned(), rect);
+                self.row_zones.insert(key.to_owned(), rect);
             }
         }
     }
@@ -3961,7 +3971,7 @@ impl State {
                 Some(DropTarget::Space { index })
             }
             // Into the section under the pointer, above the first row whose middle is below it.
-            Dragged::Room(room_id) => {
+            Dragged::Room { room_id, .. } => {
                 let (section, _) = self.section_zones.iter().find(|(id, [zx, zy, zw, zh])| {
                     shown.contains(id) && x >= *zx && x <= zx + zw && y >= *zy && y <= zy + zh
                 })?;
@@ -3979,7 +3989,9 @@ impl State {
                     .iter()
                     .filter(|room| room.room_id != *room_id)
                     .take_while(|room| {
-                        self.row_zones.get(&room.room_id).is_some_and(|[_, ry, _, rh]| ry + rh / 2.0 < y)
+                        self.row_zones
+                            .get(&row_key(&room.room_id, (!is_builtin(section)).then_some(section.as_str())))
+                            .is_some_and(|[_, ry, _, rh]| ry + rh / 2.0 < y)
                     })
                     .count();
                 Some(DropTarget::Room { section: section.clone(), index })
@@ -4010,7 +4022,7 @@ impl State {
                 // A room dropped into Favourites or Low priority takes that tag; dropped anywhere
                 // else, it loses it, so it shows where it was dropped.
                 let loaded = self.active_account().is_some_and(|account| account.sidebar_loaded);
-                if let (Dragged::Room(room_id), DropTarget::Room { section, .. }) = (&item, &target)
+                if let (Dragged::Room { room_id, .. }, DropTarget::Room { section, .. }) = (&item, &target)
                     && let Some(account) = self.nav.account.clone()
                     && loaded
                 {
@@ -4023,10 +4035,10 @@ impl State {
                 self.change_layout(|layout, scope| match (item, target) {
                     // Into Favourites or Low priority only the tag changes: a section of the
                     // user's that holds the room keeps it for when the tag goes.
-                    (Dragged::Room(_), DropTarget::Room { section, .. })
+                    (Dragged::Room { .. }, DropTarget::Room { section, .. })
                         if section == FAVOURITES || section == LOW_PRIORITY => {}
-                    (Dragged::Room(room_id), DropTarget::Room { section, index }) => {
-                        sections::move_room(layout, scope, &room_id, &section, index);
+                    (Dragged::Room { room_id, from }, DropTarget::Room { section, index }) => {
+                        sections::move_room(layout, scope, &room_id, from.as_deref(), &section, index);
                     }
                     (Dragged::Section(id), DropTarget::Section { index }) => {
                         sections::move_shown_section(layout, scope, &all, &shown, &id, index);
@@ -4394,7 +4406,17 @@ impl State {
         self.reveal_thumbnail = true;
         let visit = self.preview_visits;
         let room_id = key.room_id.clone();
-        self.preview = Some(Preview { account, room_id, attachment, media, content, batch, index, visit });
+        self.preview = Some(Preview {
+            account,
+            room_id,
+            attachment,
+            media,
+            content,
+            picture: Default::default(),
+            batch,
+            index,
+            visit,
+        });
         // It shows in the window it opens in, even over one another window showed.
         self.preview_shown_here();
         self.load_preview_item(&item);
@@ -4428,6 +4450,7 @@ impl State {
         let Some(preview) = self.preview.as_mut() else { return };
         preview.visit = self.preview_visits;
         preview.index = index;
+        preview.picture = Default::default();
         preview.attachment = item.attachment.clone();
         preview.media = media;
         preview.content = content;
@@ -5097,17 +5120,28 @@ impl State {
         }
     }
 
-    /// Opens a room's context menu, or closes it when it is already open.
-    pub fn toggle_room_menu(&mut self, room_id: &str) {
-        let open = matches!(&self.popover, Some(Popover::RoomMenu { room_id: id, .. }) if id == room_id);
-        self.popover = (!open).then(|| Popover::RoomMenu { room_id: room_id.to_owned(), notifications: false });
+    pub fn toggle_room_menu(&mut self, room_id: &str, section: Option<&str>) {
+        let open = matches!(&self.popover, Some(Popover::RoomMenu { room_id: id, section: at, .. })
+            if id == room_id && at.as_deref() == section);
+        self.popover = (!open).then(|| Popover::RoomMenu {
+            room_id: room_id.to_owned(),
+            section: section.map(str::to_owned),
+            submenu: None,
+        });
     }
 
-    /// Opens the notifications submenu of the open room menu.
-    pub fn show_room_notifications(&mut self) {
-        if let Some(Popover::RoomMenu { notifications, .. }) = &mut self.popover {
-            *notifications = true;
+    pub fn show_room_submenu(&mut self, menu: RoomSubmenu) {
+        if let Some(Popover::RoomMenu { submenu, .. }) = &mut self.popover {
+            *submenu = Some(menu);
         }
+    }
+
+    pub fn set_room_section(&mut self, room_id: &str, id: &str, include: bool) {
+        // Keep the checklist open while the row anchoring it stays put.
+        if !matches!(&self.popover, Some(Popover::RoomMenu { section: Some(at), .. }) if at != id) {
+            self.popover = None;
+        }
+        self.change_layout(|layout, scope| sections::set_membership(layout, scope, room_id, id, include));
     }
 
     /// Asks to leave a room, or for a direct chat to delete it; [`State::confirm`] carries it out.

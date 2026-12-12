@@ -2432,3 +2432,14 @@ red = "#685742"
 yellow = "#b36d43"
 green = "#5f875f"
 "##;
+
+/// Three custom sidebar sections on Home.
+pub fn topic_sections(s: &mut State) {
+    let topics = [("work", "Work"), ("friends", "Friends"), ("music", "Music")];
+    let mut layout = matrix_core::SidebarLayout::default();
+    let scope = layout.scopes.entry("home".into()).or_default();
+    for (id, name) in topics {
+        scope.sections.push(matrix_core::Section { id: id.into(), name: name.into(), rooms: Vec::new() });
+    }
+    s.apply(Event::SidebarLayout { account: AccountId::new(ADA), layout }, &mut rune::Tx::default());
+}

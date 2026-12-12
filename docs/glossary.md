@@ -256,7 +256,8 @@ message above, the toolbar the pointer is on wins over the row under it.
 
 **Section**
 : A group in the sidebar: the built-in Rooms, Direct messages, Favourites and Low priority, or one
-of the user's own, per Home or space. See [ADR 0005](adr/0005-navigation-and-settings.md).
+of the user's own, per Home or space. A room or direct chat can appear in several custom
+sections at once. See [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Room priority**
 : Whether the user put a room among their **Favourites** or their **Low priority** rooms, or
@@ -364,7 +365,7 @@ homeserver's well-known file and run like a widget (`Command::OpenIntegrations`)
 **Attachment preview**
 : An image, PDF, video or audio clip shown full size over the window, with download, close and
 right-click file actions (copy image, download, open in the default application;
-`State::preview`). On phones, the full-screen viewer has the same file actions under More and a
+`State::preview`). Desktop images zoom around the pointer and pan by dragging. On phones, the full-screen viewer has the same file actions under More and a
 long press. See [ADR 0007](adr/0007-composer-and-media.md).
 
 **Attachment batch**

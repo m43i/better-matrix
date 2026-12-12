@@ -772,7 +772,7 @@ fn spec() -> AppSpec<State> {
             ("demo-home-added", demo::added_to_home),
             ("demo-home-added-menu", |s| {
                 demo::added_to_home(s);
-                s.toggle_room_menu("!meetup:example.org");
+                s.toggle_room_menu("!meetup:example.org", None);
             }),
             ("demo-room-info", |s| {
                 demo::seed(s);
@@ -803,7 +803,7 @@ fn spec() -> AppSpec<State> {
                 );
                 s.apply(matrix_core::Event::SidebarLayout { account: id, layout }, &mut rune::Tx::default());
                 s.dragging = Some(state::SidebarDrag {
-                    item: state::Dragged::Room("!dm-kai:example.org".into()),
+                    item: state::Dragged::Room { room_id: "!dm-kai:example.org".into(), from: None },
                     point: [180.0, 150.0],
                     target: Some(state::DropTarget::Room { section: "section-1".into(), index: 1 }),
                 });
@@ -1010,13 +1010,23 @@ fn spec() -> AppSpec<State> {
             }),
             ("demo-room-menu", |s| {
                 demo::seed(s);
-                s.toggle_room_menu("!lab:example.org");
-                s.show_room_notifications();
+                s.toggle_room_menu("!lab:example.org", None);
+                s.show_room_submenu(state::RoomSubmenu::Notifications);
+            }),
+            ("demo-room-sections", |s| {
+                demo::seed(s);
+                demo::topic_sections(s);
+                let room = "!dm-grace:example.org";
+                s.set_room_section(room, "work", true);
+                s.set_room_section(room, "music", true);
+                s.select_room(room);
+                s.toggle_room_menu(room, Some("work"));
+                s.show_room_submenu(state::RoomSubmenu::Sections);
             }),
             ("demo-organised", demo::organised),
             ("demo-organised-menu", |s| {
                 demo::organised(s);
-                s.toggle_room_menu("!dm-grace:example.org");
+                s.toggle_room_menu("!dm-grace:example.org", None);
             }),
             ("demo-settings-keywords", |s| {
                 demo::organised(s);
@@ -1025,7 +1035,7 @@ fn spec() -> AppSpec<State> {
             }),
             ("demo-dm-menu", |s| {
                 demo::seed(s);
-                s.toggle_room_menu("!dm-grace:example.org");
+                s.toggle_room_menu("!dm-grace:example.org", None);
             }),
             ("demo-leave", |s| {
                 demo::seed(s);
@@ -3044,7 +3054,7 @@ mod tests {
     fn leave_room_should_ask_before_leaving() {
         let mut rt = runtime(|s| {
             demo::seed(s);
-            s.toggle_room_menu("!lab:example.org");
+            s.toggle_room_menu("!lab:example.org", None);
         });
         press(&mut rt, "room-menu-leave");
         assert!(rt.find("confirm-dialog").is_some());
@@ -3199,7 +3209,7 @@ mod tests {
     fn the_room_menus_open_in_new_window_should_open_the_room_in_a_window_of_its_own() {
         let mut rt = windowed(|s| {
             demo::seed(s);
-            s.toggle_room_menu(LAB);
+            s.toggle_room_menu(LAB, None);
         });
         press(&mut rt, "room-menu-open-window");
         rt.frame(1.0 / 60.0);

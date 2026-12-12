@@ -3,6 +3,7 @@
 
 use matrix_core::{AccountId, Attachment, AttachmentKind, MediaRef, Message, MessageContent};
 use rune::{Image, Pixels};
+use rune_kit::image_zoom::math::{FIT_VIEW, ZoomBounds, ZoomView, clamp_view, pan_by, zoom_at};
 
 use super::accounts::{Entry, EntryView, continues_group};
 use crate::platform::video;
@@ -74,6 +75,42 @@ pub enum DocumentStatus {
     Failed(String),
 }
 
+/// Zoom relative to the fitted picture, with a pan starting at the last pointer press.
+#[derive(Debug)]
+pub struct PictureView {
+    view: ZoomView,
+    drag_from: Option<ZoomView>,
+}
+
+impl Default for PictureView {
+    fn default() -> Self {
+        Self { view: FIT_VIEW, drag_from: None }
+    }
+}
+
+impl PictureView {
+    pub fn shown(&self, bounds: &ZoomBounds) -> ZoomView {
+        clamp_view(self.view, bounds)
+    }
+
+    pub fn zoom(&mut self, factor: f32, anchor: [f32; 2], bounds: &ZoomBounds) {
+        let view = self.shown(bounds);
+        self.view = zoom_at(view, view.scale * factor, anchor, bounds);
+        self.drag_from = None;
+    }
+
+    pub fn pan(&mut self, drag: &rune::Drag, bounds: &ZoomBounds) {
+        if drag.phase == rune::Phase::Down {
+            self.drag_from = Some(self.shown(bounds));
+        }
+        let Some(from) = self.drag_from else { return };
+        self.view = if drag.cancelled() { from } else { pan_by(from, [drag.dx, drag.dy], bounds) };
+        if drag.phase == rune::Phase::Up {
+            self.drag_from = None;
+        }
+    }
+}
+
 /// An open preview.
 #[derive(Debug)]
 pub struct Preview {
@@ -85,6 +122,7 @@ pub struct Preview {
     /// The file as uploaded.
     pub media: MediaRef,
     pub content: PreviewContent,
+    pub picture: PictureView,
     /// The attachment batch the opened one belongs to, the previewable ones in timeline order:
     /// the strip under the file and the arrow keys step through it. Just the opened one when
     /// it stands alone.

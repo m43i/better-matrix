@@ -65,6 +65,7 @@ icons! {
     AUDIO = "audio": r#"<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>"#;
     HOME = "home": r#"<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>"#;
     UPDATE = "update": r#"<path d="M20 7a9 9 0 1 0 1 9M20 3v5h-5M12 17V9M9 12l3-3 3 3"/>"#;
+    FIT = "fit": r#"<path d="M8 3H4a1 1 0 0 0-1 1v4M16 3h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4M21 16v4a1 1 0 0 1-1 1h-4"/><rect x="7" y="8" width="10" height="8" rx="1"/>"#;
     PLUS = "plus": r#"<path d="M12 5v14M5 12h14"/>"#;
     MINUS = "minus": r#"<path d="M5 12h14"/>"#;
     LOCATE = "locate": r#"<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>"#;

@@ -26,6 +26,7 @@ fn the_cached_thumbnail_should_stay_in_place_when_the_original_arrives() {
             sticker: false,
         },
         media: MediaRef::opaque("picture"),
+        picture: Default::default(),
         batch: Vec::new(),
         index: 0,
         visit: 0,
@@ -219,4 +220,59 @@ fn a_video_slider_should_use_the_space_between_the_time_and_sound_button() {
     let [seek_x, _, seek_w, _] = rt.presented("preview-seek").unwrap().0;
     let [sound_x, _, _, _] = rt.presented("preview-sound").unwrap().0;
     assert!(seek_x >= time_x + time_w && seek_x + seek_w <= sound_x);
+}
+
+fn picture_rect(rt: &Runtime<State>) -> [f32; 4] {
+    rt.presented("preview-image").expect("the image").0
+}
+
+#[test]
+fn the_wheel_should_zoom_toward_the_pointer_and_fit_should_restore_the_picture() {
+    let mut rt = runtime(demo::preview_batch);
+    let fitted = picture_rect(&rt);
+    let (x, y) = rt.find("preview-image").unwrap();
+    let anchor = y - 100.0;
+    rt.wheel_event(rune::WheelEvent::new(0.0, 60.0).at(x, anchor));
+    rt.frame(1.0 / 60.0);
+    let enlarged = picture_rect(&rt);
+    assert!(enlarged[3] > fitted[3]);
+    let at = |rect: [f32; 4]| (anchor - rect[1]) / rect[3];
+    assert!((at(fitted) - at(enlarged)).abs() < 0.005);
+    press(&mut rt, "preview-fit");
+    rt.settle_all();
+    assert_eq!(picture_rect(&rt), fitted);
+}
+
+#[test]
+fn the_zoom_buttons_should_enlarge_the_picture_and_stop_at_fit() {
+    let mut rt = runtime(demo::preview_batch);
+    let fitted = picture_rect(&rt);
+    press(&mut rt, "preview-zoom-in");
+    assert!(picture_rect(&rt)[2] > fitted[2]);
+    press(&mut rt, "preview-zoom-out");
+    press(&mut rt, "preview-zoom-out");
+    assert_eq!(picture_rect(&rt), fitted);
+}
+
+#[test]
+fn dragging_a_zoomed_picture_should_pan_it_without_leaving_the_preview() {
+    let mut rt = runtime(demo::preview_batch);
+    press(&mut rt, "preview-zoom-in");
+    let (x, y) = rt.find("preview-viewport").unwrap();
+    let before = picture_rect(&rt);
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, y + 50.0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y + 50.0);
+    rt.frame(1.0 / 60.0);
+    assert!((picture_rect(&rt)[1] - before[1] - 50.0).abs() < 1.0);
+}
+
+#[test]
+fn leaving_a_picture_should_reset_zoom_and_hide_the_controls_for_other_files() {
+    let mut rt = runtime(demo::preview_batch);
+    press(&mut rt, "preview-zoom-in");
+    press(&mut rt, "preview-next");
+    assert!(rt.find("preview-zoom-in").is_none());
+    assert_eq!(rt.state.preview.as_ref().unwrap().picture.shown(&ZoomBounds::default()).scale, 1.0);
 }

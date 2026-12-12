@@ -9199,7 +9199,7 @@ fn a_favourite_should_leave_the_users_own_section() {
     with_summaries(&mut s, &id, vec![RoomSummary { priority: matrix_core::RoomPriority::Favourite, ..room("!r:x") }]);
     let mut layout = matrix_core::SidebarLayout::default();
     let mine = sections::add_section(&mut layout, &Scope::Home, "Mine");
-    sections::move_room(&mut layout, &Scope::Home, "!r:x", &mine, 0);
+    sections::move_room(&mut layout, &Scope::Home, "!r:x", None, &mine, 0);
     let shown = section_ids(&s, &id, &layout);
     assert!(shown.contains(&(FAVOURITES.to_owned(), vec!["!r:x".to_owned()])));
     assert!(shown.contains(&(mine, Vec::new())));
@@ -11421,4 +11421,31 @@ fn a_recent_status_message_chosen_after_a_custom_deadline_should_keep_how_long_i
     apply(&mut s, Event::Finished { request, result: Ok(()) });
     let kept = s.recent_status_messages.of(&id).next().map(|recent| recent.expiry());
     assert_eq!(kept, Some(StatusExpiry::Hour));
+}
+
+#[test]
+fn a_saved_layout_should_list_a_room_in_each_of_its_sections_on_another_session() {
+    let (mut s, mut commands) = state();
+    let id = AccountId::new("@a:example.org");
+    with_rooms(&mut s, &id, &["!one:x"], Vec::new());
+    let mut layout = matrix_core::SidebarLayout::default();
+    let a = sections::add_section(&mut layout, &Scope::Home, "A");
+    let b = sections::add_section(&mut layout, &Scope::Home, "B");
+    sections::set_membership(&mut layout, &Scope::Home, "!one:x", &a, true);
+    apply(&mut s, Event::SidebarLayout { account: id.clone(), layout });
+    drain(&mut commands);
+    s.set_room_section("!one:x", &b, true);
+    let Some(Command::SetSidebarLayout { layout, .. }) =
+        all_commands(&mut commands).into_iter().find(|c| matches!(c, Command::SetSidebarLayout { .. }))
+    else {
+        panic!("the added membership should sync");
+    };
+    let (mut other, _commands) = state();
+    with_rooms(&mut other, &id, &["!one:x"], Vec::new());
+    apply(&mut other, Event::SidebarLayout { account: id.clone(), layout });
+    let shown = section_ids(&other, &id, &other.active_account().unwrap().sidebar);
+    for section in [a, b] {
+        assert!(shown.contains(&(section, vec!["!one:x".to_owned()])));
+    }
+    assert!(shown.contains(&(ROOMS.to_owned(), Vec::new())));
 }

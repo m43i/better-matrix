@@ -1705,6 +1705,7 @@ fn escape_should_close_an_attachment_preview_before_the_dialog_beneath_it() {
                     sticker: false,
                 },
                 media: MediaRef::opaque("preview"),
+                picture: Default::default(),
                 batch: Vec::new(),
                 index: 0,
                 visit: 0,
@@ -2082,7 +2083,7 @@ fn escape_should_give_focus_back_to_the_popovers_trigger() {
 #[test]
 fn escape_should_close_a_popover_when_nothing_has_focus() {
     // No window `on_key`: the popover's scrim takes Escape itself.
-    let mut rt = runtime(|s| s.toggle_room_menu("!lab:example.org"));
+    let mut rt = runtime(|s| s.toggle_room_menu("!lab:example.org", None));
     assert!(rt.state.popover.is_some());
     key_press(&mut rt, rune::Key::Escape);
     assert!(rt.state.popover.is_none());
@@ -4879,11 +4880,11 @@ fn room_settings_should_not_be_offered_without_the_right() {
 
 #[test]
 fn the_room_menu_should_offer_settings_only_with_the_right() {
-    let rt = runtime(|s| s.toggle_room_menu(demo::DEMO_THREAD.0));
+    let rt = runtime(|s| s.toggle_room_menu(demo::DEMO_THREAD.0, None));
     assert!(rt.find("room-menu-settings").is_some());
     let rt = runtime(|s| {
         without_settings_rights(s);
-        s.toggle_room_menu(demo::DEMO_THREAD.0);
+        s.toggle_room_menu(demo::DEMO_THREAD.0, None);
     });
     assert!(rt.find("room-menu").is_some() && rt.find("room-menu-settings").is_none());
 }
@@ -6061,7 +6062,7 @@ fn a_direct_chats_overview_should_share_the_person() {
 #[test]
 fn a_rooms_menu_should_copy_the_link_to_a_room_without_an_address_by_its_id() {
     let clipboard = rune::clipboard::memory();
-    let mut rt = runtime(|s| s.toggle_room_menu("!lab:example.org"));
+    let mut rt = runtime(|s| s.toggle_room_menu("!lab:example.org", None));
     rt.use_clipboard(&clipboard);
     press(&mut rt, "room-menu-copy-link");
     assert_eq!(
@@ -6083,7 +6084,7 @@ fn a_room_of_a_space_should_offer_adding_it_to_home() {
         let layout = matrix_core::SidebarLayout::default();
         s.apply(Event::SidebarLayout { account: AccountId::new(demo::ADA), layout }, &mut rune::Tx::default());
         s.select_scope(crate::state::Scope::Space("!rust:example.org".into()));
-        s.toggle_room_menu("!meetup:example.org");
+        s.toggle_room_menu("!meetup:example.org", None);
     });
     press(&mut rt, "room-menu-add-home");
     let home = rt.state.active_account().map(|account| account.sidebar.home.clone());
@@ -6092,7 +6093,7 @@ fn a_room_of_a_space_should_offer_adding_it_to_home() {
 
 #[test]
 fn a_room_in_no_space_should_not_offer_adding_it_to_home() {
-    let rt = runtime(|s| s.toggle_room_menu("!lab:example.org"));
+    let rt = runtime(|s| s.toggle_room_menu("!lab:example.org", None));
     assert!(rt.find("room-menu-add-home").is_none() && rt.find("room-menu-remove-home").is_none());
 }
 
@@ -6100,7 +6101,7 @@ fn a_room_in_no_space_should_not_offer_adding_it_to_home() {
 fn a_room_added_to_home_should_offer_removing_it_from_home() {
     let rt = runtime(|s| {
         demo::added_to_home(s);
-        s.toggle_room_menu("!meetup:example.org");
+        s.toggle_room_menu("!meetup:example.org", None);
     });
     assert!(rt.find("room-menu-remove-home").is_some());
 }
@@ -6426,4 +6427,78 @@ fn thread_link_reads_out_unread(layout: crate::state::MessageLayout) {
     let label = link.label.expect("the thread link's label");
     assert!(label.starts_with(&crate::i18n::tp!("thread.replies", 3)), "{label}");
     assert!(label.ends_with(crate::i18n::t!("overview.unread")), "{label}");
+}
+
+fn room_context_menu(rt: &mut Runtime<State>, key: &str) {
+    let (x, y) = rt.find(key).unwrap();
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(1.0 / 60.0);
+}
+
+#[test]
+fn the_room_menu_should_add_a_person_to_several_sections_and_remove_just_one_copy() {
+    let mut rt = runtime(demo::topic_sections);
+    let room = "!dm-grace:example.org";
+    room_context_menu(&mut rt, &format!("room-{room}"));
+    press(&mut rt, "room-menu-sections");
+    press(&mut rt, "room-section-work");
+    rt.settle_all();
+    room_context_menu(&mut rt, &format!("room-work-{room}"));
+    press(&mut rt, "room-menu-sections");
+    press(&mut rt, "room-section-friends");
+    press(&mut rt, "room-section-music");
+    assert!(rt.find(&format!("room-music-{room}")).is_some());
+    assert!(rt.find(&format!("room-friends-{room}")).is_some());
+    assert!(rt.find(&format!("room-{room}")).is_none());
+    press(&mut rt, "room-menu-remove-section");
+    assert!(rt.find(&format!("room-work-{room}")).is_none());
+    assert!(rt.find(&format!("room-friends-{room}")).is_some());
+    assert!(rt.find(&format!("room-music-{room}")).is_some());
+}
+
+#[test]
+fn dragging_a_room_should_move_only_the_row_that_was_grabbed() {
+    let mut rt = runtime(|s| {
+        demo::topic_sections(s);
+        s.set_room_section("!lab:example.org", "work", true);
+        s.set_room_section("!lab:example.org", "music", true);
+    });
+    let from = rt.find("room-work-!lab:example.org").unwrap();
+    let to = rt.find("section-header-friends").unwrap();
+    drag(&mut rt, from, to);
+    assert!(rt.find("room-work-!lab:example.org").is_none());
+    assert!(rt.find("room-friends-!lab:example.org").is_some());
+    assert!(rt.find("room-music-!lab:example.org").is_some());
+}
+
+#[test]
+fn removing_the_last_membership_should_put_a_chat_back_in_direct_messages() {
+    let mut rt = runtime(|s| {
+        demo::topic_sections(s);
+        s.set_room_section("!dm-grace:example.org", "music", true);
+    });
+    room_context_menu(&mut rt, "room-music-!dm-grace:example.org");
+    press(&mut rt, "room-menu-remove-section");
+    assert!(rt.find("room-!dm-grace:example.org").is_some());
+}
+
+#[test]
+fn the_room_menu_should_scroll_to_its_last_action_in_a_short_window() {
+    let mut state = State::detached();
+    demo::seed(&mut state);
+    demo::topic_sections(&mut state);
+    state.set_room_section("!dm-grace:example.org", "work", true);
+    state.toggle_room_menu("!dm-grace:example.org", Some("work"));
+    let mut rt = Runtime::new(state, super::view, (920.0, 420.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    let [x, y, w, h] = rt.presented("room-menu").unwrap().0;
+    assert!(y >= 0.0 && y + h <= 420.0);
+    rt.wheel(x + w / 2.0, y + h / 2.0, -1000.0);
+    rt.frame(1.0 / 60.0);
+    let [_, top, _, height] = rt.presented("room-menu-leave").unwrap().0;
+    assert!(top >= y && top + height <= y + h);
 }

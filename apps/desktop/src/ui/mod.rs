@@ -147,8 +147,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
             vec![account_menu::account_menu(s, window, &p)]
         }
-        (Some(Popover::RoomMenu { room_id, notifications }), Some(account)) => {
-            room_menu::room_menu(s, account, room_id, *notifications, &p)
+        (Some(Popover::RoomMenu { room_id, section, submenu }), Some(account)) => {
+            let height = cx.layout_size("root").map_or(760.0, |size| size[1]);
+            room_menu::room_menu(s, account, room_id, section.as_deref(), *submenu, height, &p)
         }
         (Some(Popover::Search), Some(account)) => {
             let [width, height] = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
