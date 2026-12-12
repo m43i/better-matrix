@@ -579,6 +579,11 @@ thumbnail), or a video's poster (only the sender's thumbnail).
 **Notification mode**
 : When a room notifies: all messages, mentions only, or mute. Stored as push rules on the server.
 
+**Desktop notifications**
+: Which messages that match the server's push rules get a system notification on this computer
+(`DesktopNotifications`). The default keeps the chat in the foreground quiet. Message previews
+control whether those notifications show message text.
+
 **Keyword**
 : A word that notifies the user like a mention wherever it is written: a content push rule on
 the server, edited under each account in Settings, Notifications (`Event::Keywords`).

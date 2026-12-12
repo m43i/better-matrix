@@ -130,8 +130,8 @@ pub use sections::{
 };
 pub(crate) use settings::mention_name;
 pub use settings::{
-    Appearance, CustomNameFormat, Emoticons, MessageLayout, NameFormat, NameFormatDraft, PlaybackSpeed, Settings,
-    SettingsSection, Zoom,
+    Appearance, CustomNameFormat, DesktopNotifications, Emoticons, MessageLayout, NameFormat, NameFormatDraft,
+    PlaybackSpeed, Settings, SettingsSection, Zoom,
 };
 pub use sign_in::{Asked, SignInForm, SignInStep};
 pub use status_message::{
@@ -258,6 +258,8 @@ pub enum SelectFor {
     NameFormat,
     /// An account's default notifications.
     Notifications(AccountId),
+    /// Which chats notify on this computer.
+    DesktopNotifications,
     /// Ringing aloud or silently.
     Ring,
     /// A microphone, speaker or camera.
@@ -1292,7 +1294,7 @@ pub struct State {
     pub omarchy: Option<Colors>,
     /// A file drag is over the room, for the drop highlight.
     pub drop_hover: bool,
-    /// Whether the window has keyboard focus; notifications for the open room are skipped then.
+    /// Whether the window has keyboard focus. A workspace change can hide it before focus moves.
     pub window_focused: bool,
     /// The window was closed (to the tray) and hasn't come back on screen since.
     closed_window: bool,
@@ -2980,8 +2982,14 @@ impl State {
     /// while focused never lost it as far as Rune knows. So coming back counts as focus, or its
     /// GIFs would hold still and its messages stay unread until the next change of focus.
     pub fn visibility_changed(&mut self, visible: bool) {
-        if visible && std::mem::take(&mut self.closed_window) && !self.window_focused {
+        self.window_visible = visible;
+        if !visible {
+            return;
+        }
+        if !self.in_room_window() && std::mem::take(&mut self.closed_window) && !self.window_focused {
             self.focus_changed(true);
+        } else if self.window_focused {
+            self.read_visible_room();
         }
     }
 
@@ -3018,6 +3026,13 @@ impl State {
             return;
         }
         self.breath.ask();
+        if self.window_visible {
+            self.read_visible_room();
+        }
+    }
+
+    /// On a workspace switch, keyboard focus can return before the window is visible.
+    fn read_visible_room(&mut self) {
         for (account, key) in self.shown_here() {
             if !self.open_timelines.contains(&(account.clone(), key.clone())) {
                 continue;
@@ -3305,7 +3320,7 @@ impl State {
 
     /// The "New" marker itself entered the viewport, without the media prefetch margin.
     pub fn read_marker_reached(&mut self, account: &AccountId, key: &TimelineKey, id: &str) -> bool {
-        if !self.window_focused {
+        if !self.in_front() {
             return false;
         }
         if !self.accounts.dismiss_read_marker(account, key, id) {
@@ -3347,7 +3362,7 @@ impl State {
         if !self.accounts.set_read_position(account, key, event_id) {
             return false;
         }
-        if self.window_focused {
+        if self.in_front() {
             self.mark_timeline_read(account.clone(), key.clone());
         }
         true

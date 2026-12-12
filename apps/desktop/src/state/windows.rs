@@ -65,6 +65,10 @@ impl WindowState {
         Self { nav, window_focused: true, window_visible: true, ..Self::default() }
     }
 
+    fn in_front(&self) -> bool {
+        self.window_visible && self.window_focused
+    }
+
     /// Trades this window's state with what `s` holds now.
     fn swap(&mut self, s: &mut State) {
         use std::mem::swap;
@@ -505,6 +509,13 @@ impl State {
         self.write_drafts(std::time::Instant::now(), true);
     }
 
+    /// The room window the current action asked Rune to raise, before the next poll takes it.
+    #[cfg(target_os = "linux")]
+    pub fn requested_room_title(&self) -> Option<&str> {
+        let key = self.windows.focus.as_ref()?;
+        self.windows.open.iter().find(|room| room.key == *key).map(|room| room.title.as_str())
+    }
+
     /// The window poll's part for windows: brings forward the window asked for, and keeps a
     /// room window's title its room's name, closing it once it shows no room.
     pub(super) fn poll_windows(&mut self, tx: &mut Tx) {
@@ -556,23 +567,34 @@ impl State {
         shown
     }
 
+    /// A workspace can go off screen before its window loses keyboard focus.
+    pub(super) fn in_front(&self) -> bool {
+        self.window_visible && self.window_focused
+    }
+
     /// Whether a window in front shows the timeline `key` of `account`.
     pub(super) fn focused_on(&self, account: &AccountId, key: &TimelineKey) -> bool {
         let at = (account.clone(), key.clone());
-        (self.window_focused && self.shown_here().contains(&at))
-            || self.windows.others().any(|own| own.window_focused && own.shown(self).contains(&at))
+        (self.in_front() && self.shown_here().contains(&at))
+            || self.windows.others().any(|own| own.in_front() && own.shown(self).contains(&at))
     }
 
     /// Whether the user is looking at `room_id`, through whichever account, in any window:
     /// another account in the room hears the same messages the user is reading.
     pub(super) fn looking_at(&self, room_id: &str) -> bool {
-        (self.window_focused && self.active_room_id() == Some(room_id))
-            || self.windows.others().any(|own| own.window_focused && own.room().is_some_and(|(_, id)| id == room_id))
+        (self.in_front() && self.active_room_id() == Some(room_id))
+            || self.windows.others().any(|own| own.in_front() && own.room().is_some_and(|(_, id)| id == room_id))
+    }
+
+    /// Includes chats left open in a background window, through any account.
+    pub(super) fn room_open_anywhere(&self, room_id: &str) -> bool {
+        self.active_room_id() == Some(room_id)
+            || self.windows.others().any(|own| own.room().is_some_and(|(_, id)| id == room_id))
     }
 
     /// Whether any window is in front.
     pub(super) fn any_window_focused(&self) -> bool {
-        self.window_focused || self.windows.others().any(|own| own.window_focused)
+        self.in_front() || self.windows.others().any(WindowState::in_front)
     }
 
     /// Whether the room timeline `key` of `account` is scrolled to its bottom in the window

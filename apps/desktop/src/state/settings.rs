@@ -6,6 +6,51 @@ use std::borrow::Cow;
 use super::themes::{CustomTheme, ThemeId};
 use crate::i18n::{Language, t};
 
+/// Which messages allowed by the account's push rules get a system notification on this device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DesktopNotifications {
+    #[default]
+    OtherChats,
+    Unopened,
+    Away,
+    Off,
+}
+
+impl DesktopNotifications {
+    pub const ALL: [Self; 4] = [Self::OtherChats, Self::Unopened, Self::Away, Self::Off];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::OtherChats => "other-chats",
+            Self::Unopened => "unopened",
+            Self::Away => "away",
+            Self::Off => "off",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Self {
+        Self::ALL.into_iter().find(|mode| mode.id() == id).unwrap_or_default()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::OtherChats => t!("settings.notify_other"),
+            Self::Unopened => t!("settings.notify_unopened"),
+            Self::Away => t!("settings.notify_away"),
+            Self::Off => t!("settings.notify_off"),
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::OtherChats => t!("settings.notify_other_hint"),
+            Self::Unopened => t!("settings.notify_unopened_hint"),
+            Self::Away => t!("settings.notify_away_hint"),
+            Self::Off => t!("settings.notify_off_hint"),
+        }
+    }
+}
+
 /// Light, dark, or whatever the system uses.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Appearance {
@@ -195,6 +240,9 @@ pub struct Settings {
     pub emoticons: Emoticons,
     /// The microphone, speaker and camera for calls and voice messages, by name.
     pub devices: matrix_core::DeviceChoice,
+    pub desktop_notifications: DesktopNotifications,
+    /// Include message text in system notifications.
+    pub notification_previews: bool,
     /// Ring aloud for an incoming call; silent, only the notification and the card show.
     pub ring_sound: bool,
     /// How fast voice memos and audio clips play.
@@ -267,6 +315,8 @@ impl Default for Settings {
             show_maps: true,
             emoticons: Emoticons::default(),
             devices: matrix_core::DeviceChoice::default(),
+            desktop_notifications: DesktopNotifications::default(),
+            notification_previews: true,
             ring_sound: true,
             playback_speed: PlaybackSpeed::default(),
             show_hidden_events: false,

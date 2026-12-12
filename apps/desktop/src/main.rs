@@ -19,6 +19,7 @@ use state::{Appearance, Popover, Scope, SettingsSection, State};
 
 /// Reverse-DNS app ID: data folders, keychain service, notification identity.
 pub const APP_ID: &str = "chat.bettermatrix.desktop";
+const MAIN_TITLE: &str = "Better Matrix";
 /// The executable's icon resource on Windows; `build.rs` embeds the icon under this ID.
 #[cfg(target_os = "windows")]
 const APP_ICON: u16 = 1;
@@ -1050,7 +1051,7 @@ fn spec() -> AppSpec<State> {
         setup: Some(|s, waker| s.media.attach(waker)),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("Better Matrix", (1200.0, 760.0), State::detached, ui::view)
+        ..AppSpec::new(MAIN_TITLE, (1200.0, 760.0), State::detached, ui::view)
     }
 }
 
@@ -1076,6 +1077,7 @@ fn room_window(key: String, title: String) -> rune::SharedWindowSpec<State> {
         .poll(poll)
         .on_key(on_key)
         .on_focus(|s, focused, _| s.focus_changed(focused))
+        .on_visibility(|s, visible, _| s.visibility_changed(visible))
         .on_close(|s, _| s.room_window_closed())
 }
 
@@ -2994,6 +2996,22 @@ mod tests {
         rt.state.focus_changed(true);
         rt.update(State::close_window);
         assert!(!rt.state.window_focused);
+    }
+
+    #[test]
+    fn desktop_notification_controls_should_change_only_this_device() {
+        let mut rt = runtime(|s| {
+            demo::seed(s);
+            s.open_settings();
+            s.show_settings_section(SettingsSection::Notifications);
+        });
+        let before = rt.state.active_account().unwrap().summary.default_notifications;
+        press(&mut rt, "select-desktop-notifications");
+        press(&mut rt, "desktop-notifications-away");
+        press(&mut rt, "notification-previews");
+        assert_eq!(rt.state.settings.desktop_notifications, state::DesktopNotifications::Away);
+        assert!(!rt.state.settings.notification_previews);
+        assert_eq!(rt.state.active_account().unwrap().summary.default_notifications, before);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The freedesktop notification service, over one session-bus connection the first post opens:
 //! one thread shows and withdraws notifications, another hears every click, reply and close,
 //! however many stay in the notification history. A failed show closes the connection, which
-//! ends its listener, and the next post opens a new one.
+//! ends its listener, and the post retries on a new one.
 //!
 //! What a notification offers follows what the server says it can do (`GetCapabilities`, asked
 //! once per connection): a reply box where it has inline replies (KDE Plasma), else Reply
@@ -99,7 +99,8 @@ struct Bus {
     capabilities: Capabilities,
     /// The service's owner (its unique bus name) when connected: a daemon restarted since gives
     /// its own ids, so the ones remembered name other notifications.
-    owner: Option<String>,
+    owner: String,
+    shown: Arc<Mutex<Shown>>,
 }
 
 /// Who owns the notification service now, if anyone.
@@ -127,15 +128,10 @@ fn same_server(then: Option<&str>, now: Option<&str>) -> bool {
 
 /// Lets go of the connection to a server that went (restarted), with what it showed: its ids
 /// would name a new server's notifications, another app's among them.
-fn drop_stale(bus: &mut Option<Bus>, shown: &Mutex<Shown>) {
-    let stale = bus.as_ref().is_some_and(|bus| !same_server(bus.owner.as_deref(), owner(&bus.connection).as_deref()));
-    if stale {
-        if let Some(bus) = bus.take() {
-            drop(block_on(bus.connection.close()));
-        }
-        if let Ok(mut shown) = shown.lock() {
-            *shown = Shown::default();
-        }
+fn drop_stale(bus: &mut Option<Bus>) {
+    let stale = bus.as_ref().is_some_and(|bus| !same_server(Some(&bus.owner), owner(&bus.connection).as_deref()));
+    if stale && let Some(bus) = bus.take() {
+        drop(block_on(bus.connection.close()));
     }
 }
 
@@ -202,19 +198,19 @@ pub(super) fn serve(
     queue: std::sync::mpsc::Receiver<Request>,
     act: impl Fn(ToastTarget, ToastAction, Option<String>) + Send + Sync + 'static,
 ) {
-    let (shown, act) = (Arc::new(Mutex::new(Shown::default())), Arc::new(act));
+    let act = Arc::new(act);
     let mut bus: Option<Bus> = None;
     for request in queue {
-        drop_stale(&mut bus, &shown);
+        drop_stale(&mut bus);
         match request {
-            Request::Post(toast) => post(&mut bus, &shown, &act, *toast),
-            Request::Withdraw(key) => withdraw(bus.as_ref(), &shown, &key),
+            Request::Post(toast) => post(&mut bus, &act, *toast),
+            Request::Withdraw(key) => withdraw(bus.as_ref(), &key),
             Request::Replace(toast) => {
                 // Where the old one would stay up, posting the toast with its id updates it.
                 if bus.as_ref().is_none_or(|bus| bus.capabilities.closes_shown) {
-                    withdraw(bus.as_ref(), &shown, &toast.id);
+                    withdraw(bus.as_ref(), &toast.id);
                 }
-                post(&mut bus, &shown, &act, *toast);
+                post(&mut bus, &act, *toast);
             }
         }
     }
@@ -223,7 +219,6 @@ pub(super) fn serve(
 /// Shows `toast`, connecting first if needed; one whose id shows already takes its place.
 fn post(
     bus: &mut Option<Bus>,
-    shown: &Arc<Mutex<Shown>>,
     act: &Arc<impl Fn(ToastTarget, ToastAction, Option<String>) + Send + Sync + 'static>,
     toast: Toast,
 ) {
@@ -231,38 +226,46 @@ fn post(
     // Decoded here, off the UI thread.
     let picture = toast.picture.as_deref().and_then(|bytes| round_picture(bytes, PICTURE_SIZE));
     // A toast posted again (a call ringing anew) takes its old one's place.
-    let replaces = shown.lock().ok().and_then(|shown| shown.server_id(&toast.id)).unwrap_or(0);
     let id = deliver(
         bus,
-        || connect(shown, act),
-        |bus| block_on(show(bus, &toast, &labels, replaces, picture.as_ref())),
-        // The server answering with an error (Plasma turning down a repeat of the
-        // last notification) still serves the notifications it shows.
-        |error| matches!(error, zbus::Error::MethodError(..)),
-        // Closing ends the listener's stream, so its thread goes with the connection.
+        || connect(act),
+        |bus| {
+            let replaces = bus.shown.lock().ok().and_then(|shown| shown.server_id(&toast.id)).unwrap_or(0);
+            block_on(show(bus, &toast, &labels, replaces, picture.as_ref()))
+        },
+        // A refusal from the service (e.g. Plasma rejecting a duplicate) keeps its
+        // connection. An error from the bus itself can mean the service went away.
+        |error| {
+            matches!(error, zbus::Error::MethodError(_, _, reply)
+            if reply.header().sender().is_some_and(|sender| sender.as_str() != "org.freedesktop.DBus"))
+        },
         |bus| drop(block_on(bus.connection.close())),
     );
-    if let Some(id) = id
-        && let Ok(mut shown) = shown.lock()
+    if let (Some(id), Some(bus)) = (id, bus)
+        && let Ok(mut shown) = bus.shown.lock()
     {
         shown.remember(id, toast.id, toast.target);
     }
 }
 
 /// Closes the notification of the toast `key`, if it shows.
-fn withdraw(bus: Option<&Bus>, shown: &Mutex<Shown>, key: &str) {
-    let id = shown.lock().ok().and_then(|mut shown| shown.forget(key));
-    if let (Some(id), Some(bus)) = (id, bus) {
-        let _ = block_on(bus.connection.call_method(Some(SERVICE), PATH, Some(SERVICE), "CloseNotification", &(id,)));
+fn withdraw(bus: Option<&Bus>, key: &str) {
+    let Some(bus) = bus else { return };
+    let id = bus.shown.lock().ok().and_then(|mut shown| shown.forget(key));
+    if let Some(id) = id {
+        let _ = block_on(bus.connection.call_method(
+            Some(bus.owner.as_str()),
+            PATH,
+            Some(SERVICE),
+            "CloseNotification",
+            &(id,),
+        ));
     }
 }
 
 /// Connects, asks what the server can do, and hears the service's signals on a thread of its
 /// own until the connection closes.
-fn connect(
-    shown: &Arc<Mutex<Shown>>,
-    act: &Arc<impl Fn(ToastTarget, ToastAction, Option<String>) + Send + Sync + 'static>,
-) -> Option<Bus> {
+fn connect(act: &Arc<impl Fn(ToastTarget, ToastAction, Option<String>) + Send + Sync + 'static>) -> Option<Bus> {
     let connection = block_on(zbus::Connection::session()).ok()?;
     // A server that can't say offers the plainest notifications. Asking starts one that starts
     // on demand, so it has an owner below.
@@ -281,22 +284,24 @@ fn connect(
     .unwrap_or_default();
     // Clicks are heard from this server alone: one started in its place numbers its own
     // notifications, which the ids remembered would take for the app's.
-    let owner = owner(&connection);
+    let owner = owner(&connection)?;
     let signals = block_on(async {
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
-            .sender(owner.as_deref().unwrap_or(SERVICE))
+            .sender(owner.as_str())
             .interface(SERVICE)
             .path(PATH)
             .build()?;
         zbus::MessageStream::for_match_rule(rule, &connection, None).await
     })
     .ok()?;
-    let (act, shown) = (Arc::clone(act), Arc::clone(shown));
-    let _ = std::thread::Builder::new()
+    let shown = Arc::new(Mutex::new(Shown::default()));
+    let (act, listening) = (Arc::clone(act), Arc::clone(&shown));
+    std::thread::Builder::new()
         .name("notification-clicks".into())
-        .spawn(move || block_on(hear(signals, &shown, |target, action, token| act(target, action, token))));
-    Some(Bus { connection, capabilities: Capabilities::of(&listed, &server), owner })
+        .spawn(move || block_on(hear(signals, &listening, |target, action, token| act(target, action, token))))
+        .ok()?;
+    Some(Bus { connection, capabilities: Capabilities::of(&listed, &server), owner, shown })
 }
 
 /// Does what the user chose on each notification, and forgets those closed, until `signals`
@@ -429,29 +434,42 @@ async fn show(
     picture: Option<&Picture>,
 ) -> zbus::Result<u32> {
     let arguments = notify(toast, bus.capabilities, labels, replaces, picture);
-    bus.connection.call_method(Some(SERVICE), PATH, Some(SERVICE), "Notify", &arguments).await?.body().deserialize()
+    bus.connection
+        .call_method(Some(bus.owner.as_str()), PATH, Some(SERVICE), "Notify", &arguments)
+        .await?
+        .body()
+        .deserialize()
 }
 
-/// Shows something over `bus`, connecting first when there is none. A show that failed on the
-/// way lets go of the connection (`close`), so the next one connects anew rather than failing on
-/// a dead bus; one the server `refused` keeps it, with the clicks it brings on what showed.
+/// A daemon restart can land between checking its owner and posting. Retry the same
+/// notification with a fresh connection, listener and set of ids.
 fn deliver<C, T, E>(
     bus: &mut Option<C>,
-    connect: impl FnOnce() -> Option<C>,
-    show: impl FnOnce(&C) -> Result<T, E>,
-    refused: impl FnOnce(&E) -> bool,
-    close: impl FnOnce(C),
+    mut connect: impl FnMut() -> Option<C>,
+    mut show: impl FnMut(&C) -> Result<T, E>,
+    refused: impl Fn(&E) -> bool,
+    mut close: impl FnMut(C),
 ) -> Option<T> {
-    if bus.is_none() {
-        *bus = connect();
+    // Give the replacement daemon up to a second to claim its name, off the UI thread.
+    for delay_ms in [0, 250, 750] {
+        if delay_ms != 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
+        if bus.is_none() {
+            *bus = connect();
+        }
+        let Some(connection) = bus.as_ref() else { continue };
+        match show(connection) {
+            Ok(id) => return Some(id),
+            Err(error) if refused(&error) => return None,
+            Err(_) => {
+                if let Some(connection) = bus.take() {
+                    close(connection);
+                }
+            }
+        }
     }
-    let shown = show(bus.as_ref()?);
-    if shown.as_ref().is_err_and(|error| !refused(error))
-        && let Some(connection) = bus.take()
-    {
-        close(connection);
-    }
-    shown.ok()
+    None
 }
 
 /// The notifications still on screen or in the history, by the id the notification service
@@ -558,7 +576,7 @@ mod tests {
         let (mut bus, mut closed) = (None, Vec::new());
         let shown =
             deliver(&mut bus, || Some(1), |_| Err::<u32, ()>(()), |_| false, |connection| closed.push(connection));
-        assert_eq!((shown, bus, closed), (None, None, vec![1]));
+        assert_eq!((shown, bus, closed), (None, None, vec![1, 1, 1]));
     }
 
     #[test]
@@ -570,20 +588,28 @@ mod tests {
     }
 
     #[test]
-    fn the_show_after_a_failed_one_should_connect_again() {
-        let (mut bus, mut connects) = (None, 0);
-        deliver(&mut bus, || Some(1), |_| Err::<u32, ()>(()), |_| false, drop);
+    fn a_lost_connection_should_retry_the_same_notification_on_a_new_connection() {
+        let mut bus = Some(1);
+        let shown =
+            deliver(&mut bus, || Some(2), |connection| (*connection == 2).then_some(7).ok_or(()), |_| false, drop);
+        assert_eq!((shown, bus), (Some(7), Some(2)));
+    }
+
+    #[test]
+    fn a_notification_should_survive_a_server_still_restarting_at_the_first_retry() {
+        let mut bus = Some(1);
+        let mut attempts = 0;
         let shown = deliver(
             &mut bus,
             || {
-                connects += 1;
-                Some(2)
+                attempts += 1;
+                (attempts == 2).then_some(2)
             },
-            |connection| Ok::<u32, ()>(*connection),
+            |connection| (*connection == 2).then_some(7).ok_or(()),
             |_| false,
             drop,
         );
-        assert_eq!((shown, connects), (Some(2), 1));
+        assert_eq!(shown, Some(7));
     }
 
     #[test]

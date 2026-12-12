@@ -609,6 +609,7 @@ fn a_one_to_one_notification_should_use_the_senders_name() {
 fn a_notification_for_the_room_being_read_should_be_skipped() {
     let (mut s, posted) = recording_state();
     apply(&mut s, Event::Notification(notification("!one:x")));
+    burst_over(&mut s);
     assert!(posted.lock().unwrap().posted.is_empty());
 }
 
@@ -629,6 +630,91 @@ fn a_notification_for_the_open_room_should_be_shown_when_the_window_is_in_the_ba
     apply(&mut s, Event::Notification(notification("!one:x")));
     burst_over(&mut s);
     assert_eq!(posted.lock().unwrap().posted.len(), 1);
+}
+
+#[test]
+fn a_window_on_another_workspace_should_notify_even_before_focus_loss_arrives() {
+    let (mut s, posted) = recording_state();
+    s.visibility_changed(false);
+    apply(&mut s, Event::Notification(notification("!one:x")));
+    burst_over(&mut s);
+    assert_eq!(posted.lock().unwrap().posted.len(), 1);
+}
+
+#[test]
+fn returning_focus_before_visibility_should_leave_the_alert_until_the_room_is_visible() {
+    let (mut s, posted) = recording_state();
+    s.focus_changed(false);
+    s.visibility_changed(false);
+    apply(&mut s, Event::Notification(notification("!one:x")));
+    burst_over(&mut s);
+    s.focus_changed(true);
+    assert!(posted.lock().unwrap().withdrawn.is_empty());
+    s.visibility_changed(true);
+    let recorded = posted.lock().unwrap();
+    assert_eq!(recorded.withdrawn, [recorded.posted[0].id.clone()]);
+}
+
+#[test]
+fn a_hidden_room_window_should_not_silence_its_chat() {
+    let (mut s, posted) = recording_state();
+    s.open_room_window("!two:x");
+    s.enter_window(Some("room-window-0"));
+    s.visibility_changed(false);
+    s.leave_window(Some("room-window-0"));
+    apply(&mut s, Event::Notification(notification("!one:x")));
+    apply(&mut s, Event::Notification(notification("!two:x")));
+    burst_over(&mut s);
+    let recorded = posted.lock().unwrap();
+    assert_eq!(recorded.posted.iter().map(|t| t.target.room_id.as_str()).collect::<Vec<_>>(), ["!two:x"]);
+}
+
+#[test]
+fn unopened_chats_only_should_keep_a_background_chat_quiet() {
+    let (mut s, posted) = recording_state();
+    s.set_desktop_notifications(DesktopNotifications::Unopened);
+    s.focus_changed(false);
+    apply(&mut s, Event::Notification(notification("!one:x")));
+    apply(&mut s, Event::Notification(notification("!two:x")));
+    burst_over(&mut s);
+    let recorded = posted.lock().unwrap();
+    assert_eq!(recorded.posted.iter().map(|t| t.target.room_id.as_str()).collect::<Vec<_>>(), ["!two:x"]);
+}
+
+#[test]
+fn away_only_should_skip_other_chats_until_the_app_loses_focus() {
+    let (mut s, posted) = recording_state();
+    s.set_desktop_notifications(DesktopNotifications::Away);
+    apply(&mut s, Event::Notification(message_in("!two:x", "$1", "first")));
+    s.focus_changed(false);
+    apply(&mut s, Event::Notification(message_in("!two:x", "$2", "second")));
+    burst_over(&mut s);
+    assert_eq!(posted.lock().unwrap().posted[0].body, "second");
+}
+
+#[test]
+fn turning_off_notifications_should_cancel_a_waiting_burst_and_withdraw_its_previous_alert() {
+    let (mut s, posted) = recording_state();
+    apply(&mut s, Event::Notification(notification("!two:x")));
+    burst_over(&mut s);
+    apply(&mut s, Event::Notification(message_in("!two:x", "$2", "second")));
+    s.set_desktop_notifications(DesktopNotifications::Off);
+    burst_over(&mut s);
+    let recorded = posted.lock().unwrap();
+    assert_eq!(recorded.posted.len(), 1);
+    assert_eq!(recorded.withdrawn, [recorded.posted[0].id.clone()]);
+}
+
+#[test]
+fn disabling_previews_should_hide_every_line_of_a_waiting_notification() {
+    let (mut s, posted) = recording_state();
+    apply(&mut s, Event::Notification(notification("!two:x")));
+    apply(&mut s, Event::Notification(message_in("!two:x", "$2", "second")));
+    s.set_notification_previews(false);
+    burst_over(&mut s);
+    let recorded = posted.lock().unwrap();
+    let toast = &recorded.posted[0];
+    assert_eq!((toast.body.as_str(), toast.target.room_id.as_str()), ("New message", "!two:x"));
 }
 
 // ----- system notifications: one per conversation ---------------------------------------------
@@ -1173,6 +1259,17 @@ fn a_reply_the_server_refused_should_say_so_in_a_notification_that_outlasts_the_
     let toast = posted.posted.last().unwrap();
     // On the message it answered: its Reply box offers to try again.
     assert_eq!((toast.body.as_str(), &toast.target), ("Not sent: on my way", &message_target(None)));
+}
+
+#[test]
+fn a_failed_reply_should_keep_its_text_in_the_app_when_notification_previews_are_off() {
+    let (mut s, posted, mut commands) = recording_with_commands();
+    s.set_notification_previews(false);
+    s.toast_action(message_target(None), ToastAction::Reply { text: "on my way".into() });
+    let (request, _) = drain(&mut commands).pop().unwrap();
+    apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
+    assert_eq!(posted.lock().unwrap().posted[0].body, "Reply not sent");
+    assert_eq!(s.notice.as_ref().unwrap().message, "Not sent: on my way");
 }
 
 #[test]

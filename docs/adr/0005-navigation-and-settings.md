@@ -245,7 +245,14 @@ Date: 2026-11-22
   `RoomUndo`) with a notice.
 - **Desktop notifications:**
   - `Event::Notification` only when push rules say so, never for the first sync after start.
-  - Skipped when the window is focused on that room.
+  - The default on this computer is Other chats. Only a visible, focused window reading the
+    room silences it, whichever account shows it. A covered workspace can lose visibility
+    before focus, so read receipts also require both. Unopened chats only keeps every open
+    room quiet even while away. Only when away pauses alerts while any window is in front.
+    Off suppresses message alerts. These choices leave unread counts, calls and server rules
+    alone. Check on arrival and again before posting a burst.
+  - Message previews are on by default. With previews off, titles, pictures and actions remain,
+    but a generic message replaces the body, including the text of a failed reply.
   - One notification per conversation (account and room), not per message, listing the newest
     five unseen there by when they were sent (`Conversations`; one that waited for its key takes
     its place, and one older than all five shown changes nothing), its actions on the newest and
@@ -271,15 +278,20 @@ Date: 2026-11-22
     the sender and room, or the room alone once it lists several messages, each after its sender.
     With several accounts the title also identifies the receiving account.
   - Rune's notifier on macOS and Windows, freedesktop on Linux. A click opens the room,
-    switching account and scope.
+    switching account and scope. On Hyprland a click may have no activation token and a
+    window already marked urgent may get no new attention. For actions that open a window,
+    ask `hyprctl` off the UI thread to focus its workspace and window. Match this process,
+    app ID and exact title, using only a unique hexadecimal address in the dispatcher.
+    Rune handles ambiguous titles and systems without `hyprctl`.
   - On Linux one session-bus connection (zbus), opened by the first notification, shows them
     all and one thread hears every click and close; the rooms of the last 256 shown are kept
     by notification id. A thread and connection per notification, waiting for its click, piled
-    up with the notification history. A show that fails on the way closes the connection (ending
-    its listener) and the next notification opens a new one; one the server answers with an error
-    (Plasma turning down a repeat of its last notification) keeps it, since the replies to what
-    it showed come over it. The listener hears the service's owner at connect alone, skips
-    messages it can't read and ends only with its connection. When another process comes to own
+    up with the notification history. Posts and withdrawals address the service's unique owner.
+    A connection failure or daemon restart during delivery gets up to two retries, after
+    250 ms and a further 750 ms, on a fresh connection with its own listener and ids.
+    A refusal by the daemon (Plasma turning down a repeat of its last notification) keeps
+    the connection for replies to earlier notifications. The listener hears only the service's
+    owner at connect, skips messages it can't read and ends with its connection. When another process comes to own
     the service (a restarted daemon, whose ids name other notifications), the connection and
     the ids it gave are let go before the next post or withdrawal. It forwards the clicked notification's activation
     token when the service sends one. The action's label is a catalog key.
@@ -465,9 +477,9 @@ Date: 2026-11-22
     messages alike (`Settings::devices`, `State::choose_device`); the system's default when
     none is picked or the picked one is gone. The devices list when the section opens
     (`Command::ListCallDevices`). Saved picks reach the engine at launch.
-  - Notifications starts with the ring: aloud (a soft chime on the picked speaker until
-    answered, declined or lapsed) or silent (`Settings::ring_sound`), above each account's
-    defaults.
+  - Notifications starts with this computer's message alerts (`DesktopNotifications`) and
+    message previews. The call ring follows, aloud (a soft chime on the picked speaker until
+    answered, declined or lapsed) or silent (`Settings::ring_sound`), above each account's defaults.
   - The section list scrolls when a short window at a large interface size can't show it all.
 - **Info:** the last settings section, set apart at the bottom of the list, shows the app's version
   and the third-party list: every crate the desktop app ships (normal and build dependencies on
@@ -573,13 +585,13 @@ Date: 2026-11-22
   focused element. Hints beside what a shortcut opens take its label from the keymap. Closing
   one layer with Escape and stepping the preview stay in `on_key`, after the focused element.
 - **Dev runs:** `turbo.json` passes the desktop session through (`globalPassThroughEnv`:
-  display, `XDG_*`, D-Bus, locale, cursor), so the app runs as a native Wayland client rather
-  than being scaled twice under XWayland.
+  display, `XDG_*`, D-Bus, locale, cursor, `HYPRLAND_INSTANCE_SIGNATURE`) so the app runs as a
+  native Wayland client and can ask Hyprland to focus a window on another workspace.
 
 ## Consequences
 
 - Filtering, attention and layout rules are pure desktop state, tested without a window.
-- No client-side notification rules to keep in sync.
+- Push rules stay on the server. Each desktop filters the resulting system notifications locally.
 - Very large spaces make member lists heavy.
 - macOS notifications need a bundled app.
 - Concurrent edits resolve by `changed_at`: the later layout wins whole.

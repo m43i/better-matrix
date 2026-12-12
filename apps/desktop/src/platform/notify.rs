@@ -8,6 +8,9 @@ use rune::AppHandle;
 
 use crate::state::State;
 
+#[cfg(target_os = "linux")]
+mod hyprland;
+
 /// One notification, already worded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Toast {
@@ -163,10 +166,25 @@ impl Notifier for Recording {
 /// activation `token`) unless the action is done from the notification itself.
 fn act(app: &AppHandle<State>, target: ToastTarget, action: ToastAction, token: Option<String>) {
     let raises = action.raises();
-    app.update(move |s, tx| crate::state::navigate_now(s, tx, |s| s.toast_action(target, action)));
-    if raises {
-        app.activate(token.unwrap_or_default());
-    }
+    let window = app.clone();
+    app.update(move |s, tx| {
+        crate::state::navigate_now(s, tx, |s| s.toast_action(target, action));
+        if !raises {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if hyprland::running() {
+            let room = s.requested_room_title();
+            // Rune already has a focus request for a separate room window. Activating the
+            // main window as well can switch back to its workspace after the click.
+            if room.is_none() {
+                window.activate(token.unwrap_or_default());
+            }
+            hyprland::focus(room.unwrap_or(crate::MAIN_TITLE));
+            return;
+        }
+        window.activate(token.unwrap_or_default());
+    });
 }
 
 /// What a toast's target is posted as with Rune's notifier: user info that comes back with a

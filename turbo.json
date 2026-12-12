@@ -16,6 +16,7 @@
     "LC_*",
     "XCURSOR_*",
     "HYPRCURSOR_*",
+    "HYPRLAND_INSTANCE_SIGNATURE",
     "GDK_*",
     "QT_*",
     "RUST_LOG",

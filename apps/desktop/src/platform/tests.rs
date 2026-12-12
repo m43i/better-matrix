@@ -236,3 +236,22 @@ fn keeping_the_themes_own_accent_should_survive_saving_and_loading_settings() {
 fn older_settings_should_follow_the_system_accent() {
     assert!(load_settings(&Prefs::memory()).system_accent);
 }
+
+#[test]
+fn desktop_notifications_and_previews_should_survive_saving_settings() {
+    let mut prefs = Prefs::memory();
+    for desktop_notifications in DesktopNotifications::ALL {
+        let settings = Settings { desktop_notifications, notification_previews: false, ..Settings::fixed_english() };
+        write_settings(&mut prefs, &settings).unwrap();
+        assert_eq!(load_settings(&prefs), settings);
+    }
+}
+
+#[test]
+fn older_settings_should_notify_for_other_chats_with_previews() {
+    let settings = load_settings(&Prefs::memory());
+    assert_eq!(
+        (settings.desktop_notifications, settings.notification_previews),
+        (DesktopNotifications::OtherChats, true)
+    );
+}

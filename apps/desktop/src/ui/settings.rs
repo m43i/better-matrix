@@ -13,8 +13,8 @@ use super::room_menu::{mode_id, modes};
 use super::theme::{Palette, font};
 use crate::i18n::{Language, t, tf};
 use crate::state::{
-    AccountData, ContactStep, Emoticons, GifKey, MessageLayout, NameFormat, Popover, SelectFor, SettingsSection, State,
-    SystemLook, Zoom,
+    AccountData, ContactStep, DesktopNotifications, Emoticons, GifKey, MessageLayout, NameFormat, Popover, SelectFor,
+    SettingsSection, State, SystemLook, Zoom,
 };
 use crate::third_party;
 use matrix_core::{ContactDetail, ContactKind, OfflineDevice, RecoveryStatus, Session, SignInMethod};
@@ -474,11 +474,28 @@ fn notifications(s: &State, p: &Palette) -> El {
         let choice = select(s, SelectFor::Notifications(summary.id.clone()), title, Some(hint), p);
         list.child(col().w_full().gap(10.0).child(heading).child(choice).child(keywords(s, account, p)))
     });
+    let mode = s.settings.desktop_notifications;
+    let messages = col()
+        .w_full()
+        .gap(8.0)
+        .child(select(s, SelectFor::DesktopNotifications, mode.label(), Some(mode.hint()), p))
+        .child(
+            switch_row(t!("settings.notification_previews"), None, s.settings.notification_previews, p)
+                .key("notification-previews")
+                .on_press(|s: &mut State| s.set_notification_previews(!s.settings.notification_previews)),
+        );
     // How an incoming call rings: aloud, or only the notification and the card.
     let (title, hint) =
         ring_choices().into_iter().find(|(on, ..)| *on == s.settings.ring_sound).map_or(("", ""), |(_, t, h)| (t, h));
     let ring = select(s, SelectFor::Ring, title, Some(hint), p);
     cards()
+        .child(setting_card(
+            &icons::LAPTOP,
+            t!("settings.desktop_notifications"),
+            t!("settings.desktop_notifications_hint"),
+            messages,
+            p,
+        ))
         .child(setting_card(&icons::CALL, t!("settings.ring"), t!("settings.ring_hint"), ring, p))
         .child(setting_card(&icons::BELL, t!("settings.notifications"), t!("settings.notifications_hint"), accounts, p))
 }
@@ -702,6 +719,7 @@ fn select_key(of: &SelectFor) -> String {
         SelectFor::Language => "select-language".into(),
         SelectFor::NameFormat => "select-name-format".into(),
         SelectFor::Notifications(account) => format!("select-default-{account}"),
+        SelectFor::DesktopNotifications => "select-desktop-notifications".into(),
         SelectFor::Ring => "select-ring".into(),
         SelectFor::Device(kind) => format!("select-device-{kind:?}"),
         SelectFor::ThemeBase => "select-theme-base".into(),
@@ -770,6 +788,17 @@ pub fn select_options(s: &State, of: &SelectFor, p: &Palette) -> El {
                 })
                 .collect()
         }
+        SelectFor::DesktopNotifications => DesktopNotifications::ALL
+            .into_iter()
+            .map(|mode| {
+                select_option(mode.label(), Some(mode.hint()), s.settings.desktop_notifications == mode, p)
+                    .key(format!("desktop-notifications-{}", mode.id()))
+                    .on_press(move |s: &mut State| {
+                        s.popover = None;
+                        s.set_desktop_notifications(mode);
+                    })
+            })
+            .collect(),
         SelectFor::Ring => ring_choices()
             .into_iter()
             .map(|(on, title, hint)| {

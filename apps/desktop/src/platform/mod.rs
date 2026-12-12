@@ -32,8 +32,8 @@ pub use taskbar::Taskbar;
 
 use crate::i18n::Language;
 use crate::state::{
-    Appearance, Colors, CustomNameFormat, CustomTheme, Emoticons, MessageLayout, NameFormat, PlaybackSpeed,
-    RecentStatusMessages, RecentStickers, SavedTheme, Settings, State, ThemeId, Visits, Zoom,
+    Appearance, Colors, CustomNameFormat, CustomTheme, DesktopNotifications, Emoticons, MessageLayout, NameFormat,
+    PlaybackSpeed, RecentStatusMessages, RecentStickers, SavedTheme, Settings, State, ThemeId, Visits, Zoom,
 };
 
 /// The OS services the app uses, or inert stand-ins when headless.
@@ -740,6 +740,8 @@ const REVERSE_DISPLAY_NAMES: &str = "reverse_display_names";
 const NAME_FORMAT: &str = "name_format";
 /// The custom name format's pattern and replacement, in one value so a save never splits them.
 const CUSTOM_NAMES: &str = "custom_names";
+const DESKTOP_NOTIFICATIONS: &str = "desktop_notifications";
+const NOTIFICATION_PREVIEWS: &str = "notification_previews";
 const RING_SOUND: &str = "ring_sound";
 const PLAYBACK_SPEED: &str = "playback_speed";
 const MICROPHONE: &str = "microphone";
@@ -799,6 +801,8 @@ fn write_settings(prefs: &mut Prefs, settings: &Settings) -> Result<(), rune::pr
     prefs.set(LINK_PREVIEWS, &settings.show_link_previews)?;
     prefs.set(MAPS, &settings.show_maps)?;
     prefs.set(EMOTICONS, &settings.emoticons.id())?;
+    prefs.set(DESKTOP_NOTIFICATIONS, &settings.desktop_notifications.id())?;
+    prefs.set(NOTIFICATION_PREVIEWS, &settings.notification_previews)?;
     prefs.set(RING_SOUND, &settings.ring_sound)?;
     prefs.set(PLAYBACK_SPEED, &settings.playback_speed.percent())?;
     prefs.set(MICROPHONE, &settings.devices.microphone)?;
@@ -859,6 +863,10 @@ pub fn load_settings(prefs: &Prefs) -> Settings {
             speaker: prefs.get::<Option<String>>(SPEAKER).flatten(),
             camera: prefs.get::<Option<String>>(CAMERA).flatten(),
         },
+        desktop_notifications: prefs
+            .get::<String>(DESKTOP_NOTIFICATIONS)
+            .map_or_else(Default::default, |id| DesktopNotifications::from_id(&id)),
+        notification_previews: prefs.get::<bool>(NOTIFICATION_PREVIEWS).unwrap_or(true),
         ring_sound: prefs.get::<bool>(RING_SOUND).unwrap_or(true),
         playback_speed: prefs.get::<u16>(PLAYBACK_SPEED).map_or_else(Default::default, PlaybackSpeed::from_percent),
         show_hidden_events: prefs.get::<bool>(HIDDEN_EVENTS).unwrap_or(false),
