@@ -538,8 +538,9 @@ function toBlocks(nodes: Node[], marks: Marks): Block[] {
 const TABLE_CELLS = 1000;
 
 /**
- * A table's cells: its head row (`<thead>`, or a first row of `<th>` alone) and body rows. One
- * with more cells than a grid shows reads as lines instead, each row's cells apart.
+ * A table's caption above it, then its cells: its head row (`<thead>`, or a first row of `<th>`
+ * alone) and body rows. One with more cells than a grid shows reads as lines instead, each row's
+ * cells apart (without the empty ones that pad it out).
  */
 function tableBlocks(table: Element, marks: Marks): Block[] {
   interface Row {
@@ -548,6 +549,7 @@ function tableBlocks(table: Element, marks: Marks): Block[] {
     header: boolean;
   }
 
+  const caption: Block[] = [];
   const head: Row[] = [];
   const body: Row[] = [];
 
@@ -570,6 +572,7 @@ function tableBlocks(table: Element, marks: Marks): Block[] {
       if (child.type !== 'element') continue;
 
       if (child.name === 'tr') into.push(rowOf(child));
+      else if (child.name === 'caption') caption.push(...toBlocks(child.children, marks));
       else if (child.name === 'thead') readRows(child, head);
       else if (child.name === 'tbody' || child.name === 'tfoot') readRows(child, into);
     }
@@ -588,15 +591,25 @@ function tableBlocks(table: Element, marks: Marks): Block[] {
 
   const width = Math.max(headRow?.length ?? 0, ...rows.map((row) => row.length));
 
-  if (width === 0) return [];
+  if (width === 0) return caption;
 
   if (width * (rows.length + (headRow ? 1 : 0)) > TABLE_CELLS) {
-    return [...(headRow ? [headRow] : []), ...rows].map((row) => ({
-      type: 'paragraph',
-      inlines: row.flatMap((cell, index) =>
-        index === 0 ? cell : [{ type: 'text' as const, text: ' · ', marks: {} }, ...cell],
-      ),
-    }));
+    const lines = [...(headRow ? [headRow] : []), ...rows].map((row): Block => {
+      let end = row.length;
+
+      while (end > 0 && row[end - 1]?.length === 0) end--;
+
+      return {
+        type: 'paragraph',
+        inlines: row
+          .slice(0, end)
+          .flatMap((cell, index) =>
+            index === 0 ? cell : [{ type: 'text' as const, text: ' · ', marks: {} }, ...cell],
+          ),
+      };
+    });
+
+    return [...caption, ...lines];
   }
 
   const padded = (row: Inline[][]) => [
@@ -604,7 +617,10 @@ function tableBlocks(table: Element, marks: Marks): Block[] {
     ...Array.from({ length: width - row.length }, (): Inline[] => []),
   ];
 
-  return [{ type: 'table', head: headRow ? padded(headRow) : null, rows: rows.map(padded) }];
+  return [
+    ...caption,
+    { type: 'table', head: headRow ? padded(headRow) : null, rows: rows.map(padded) },
+  ];
 }
 
 function withMark(marks: Marks, name: string): Marks {

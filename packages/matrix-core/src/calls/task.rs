@@ -206,14 +206,16 @@ pub(crate) fn start(
                 match (room_of(&account, &room_id), start) {
                     (Err(error), _) => Err(error),
                     (Ok(room), Start::New { video }) => match decide(&account, &room).await {
-                        Some(CallVia::Rtc) => session::run(&account, &room, video, devices, controls, call, http).await,
+                        Some(CallVia::Rtc) => {
+                            session::run(&account, &room, video, false, devices, controls, call, http).await
+                        }
                         Some(CallVia::Direct) => {
                             run_direct(&account, &room, video, devices, call_id, None, controls, call).await
                         }
                         None => Err(CallError::Unavailable),
                     },
                     (Ok(room), Start::Rtc { video }) => {
-                        session::run(&account, &room, video, devices, controls, call, http).await
+                        session::run(&account, &room, video, true, devices, controls, call, http).await
                     }
                     (Ok(room), Start::Answer { video, invite }) => {
                         run_direct(

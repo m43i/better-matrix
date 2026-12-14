@@ -416,7 +416,8 @@ Date: 2026-11-16
     to reach the store (`whenRinging`: a cold start's first sync); an answer whose ring never
     comes still goes when the account knows the room (the engine joins a call still under way,
     `lapsed_answer`); one that can't go, or that the engine doesn't take (the microphone refused,
-    no call), takes the call screen down; a hang-up before the engine took the answer declines the ring instead
+    no call), takes the call screen down. A decline whose ring never came likewise still goes
+    when the account knows the room: the engine drops a ring it hears later; a hang-up before the engine took the answer declines the ring instead
     (once it reaches the store), and the call screen keeps its memory of it meanwhile. A
     hang-up after it is `HangUpIn` the ring's room: the engine, not the lagging store, decides
     whether that is still the call under way, so a late End never ends a newer call. A reply
@@ -759,8 +760,8 @@ Date: 2026-11-16
   2000 bytes, 32 nested groups or commands, or 8000 bytes of output, a formula shows as its
   LaTeX; a `<div>` formula gets its own line) and custom emoji as pictures in the line. Tables
   are a grid under their head row, each column as wide as its longest cell up to a limit (then
-  its cells wrap), scrolling sideways past the screen's width; one over 1000 cells (padded out) reads as a line
-  per row instead.
+  its cells wrap), scrolling sideways past the screen's width, under their caption; one over 1000 cells (padded
+  out) reads as a line per row instead, without the empty cells padding it.
 - **Markdown without HTML:** a plain body, and a room's topic in room info, show their Markdown
   formatted, as the desktop does with the engine's `markdown::to_html` (`typedBlocks`,
   `state/markdown.ts`): markdown-it with CommonMark, tables and strikethrough, raw HTML shown as

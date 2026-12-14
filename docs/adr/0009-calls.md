@@ -233,7 +233,9 @@ Date: 2026-11-16
   ring is gone (it lapsed: Element Call rings for 30 s, and a phone may take longer to wake and
   ask for the microphone) joins the room's MatrixRTC session if it still has someone in it and
   the user isn't in it on another device; already in it here, answering does nothing; otherwise
-  it fails as `CallError::NoCall`. Phones ring on the
+  it fails as `CallError::NoCall`. An answer joins only while someone else is in the session:
+  one whose caller left while it connected fails as `NoCall` before sending a membership, rather
+  than start a call of its own and ring the caller back. Phones ring on the
   system's call screen while the app isn't in front, and from a push while it isn't running
   (ADR 0010).
 - **Devices:** `Command::ListCallDevices` lists microphones and speakers (the audio device

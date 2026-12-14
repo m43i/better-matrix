@@ -122,6 +122,10 @@ describe('outgoingText', () => {
     );
   });
 
+  it('should keep counting a numbered list past a line of spaces', () => {
+    expect(sent('1. a\n  \n1. b').html).toContain('<ol start="2"><li>b</li></ol>');
+  });
+
   it('should start a numbered list afresh after words between', () => {
     expect(sent('1. a\n\nthen\n\n1. b').html).toBe(
       '<ol><li>a</li></ol><p></p><p>then</p><p></p><ol><li>b</li></ol>',

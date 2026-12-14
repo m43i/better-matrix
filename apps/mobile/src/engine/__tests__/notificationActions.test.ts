@@ -187,6 +187,24 @@ describe('act', () => {
     expect(ended).toEqual([]);
   });
 
+  it('a decline whose ring never came should still reach the engine once its room is known', async () => {
+    jest.useFakeTimers();
+    const { engine, sent, store, surfaces, commands } = setup();
+    signIn(engine);
+
+    const done = act(
+      store,
+      { type: 'decline', account: ADA, roomId: '!r', callId: null },
+      surfaces,
+    );
+
+    jest.advanceTimersByTime(WAIT_MS);
+    await jest.runAllTimersAsync();
+    expect(commands()).toEqual(['DeclineCall']);
+    finish(engine, sent, null);
+    await done;
+  });
+
   it('hanging up before the answer reached its ring should decline it once it comes', async () => {
     const { engine, store, ended, surfaces, commands } = setup();
     const answering = { type: 'answer' as const, account: ADA, roomId: '!r', video: false };

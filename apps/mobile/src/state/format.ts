@@ -1177,7 +1177,7 @@ function serialize(blocks: Block[], pills: Placeholders): string {
       case 'paragraph':
         out += `<p${dirs[i]}>${serializeRuns(block.runs, pills)}</p>`;
 
-        if (block.runs.some((run) => run.text !== '')) counting = null;
+        if (block.runs.some((run) => run.text.trim() !== '')) counting = null;
         i++;
         break;
     }

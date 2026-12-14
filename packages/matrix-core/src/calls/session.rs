@@ -66,10 +66,12 @@ const STEP_LIMIT: Duration = Duration::from_secs(20);
 /// A device in the call, as keys are sent: its user and device ID.
 type Device = (String, String);
 
+#[expect(clippy::too_many_arguments, reason = "the call's inputs, handed over by its task")]
 pub(super) async fn run(
     account: &Account,
     room: &Room,
     video: bool,
+    answering: bool,
     devices: DeviceChoice,
     mut controls: Controls,
     call: Call<'_>,
@@ -113,6 +115,7 @@ pub(super) async fn run(
         // Media is encrypted end to end where the room is, as Element Call does.
         encrypted: room.encryption_state().is_encrypted(),
         video,
+        answering,
         events,
     };
     let mut session = Session::default();
@@ -224,6 +227,8 @@ struct Context {
     key_provider: KeyProvider,
     encrypted: bool,
     video: bool,
+    /// Whether it answers a ring: it joins only while someone else is in the call.
+    answering: bool,
     events: UnboundedSender<(Transport, RoomEvent)>,
 }
 
@@ -319,6 +324,11 @@ async fn set_up(
         info.camera = session.camera.as_ref().map(|shared| shared.capture.preview);
     }
     let (members, _) = cx.members().await;
+    // Everyone left while it connected: answering doesn't start a call of its own (nor ring the
+    // caller back).
+    if cx.answering && members.is_empty() {
+        return Err(CallError::NoCall);
+    }
     session.joined = true;
     let join = rtc::join(&cx.room, cx.user_id.clone(), &cx.device_id, cx.membership(None));
     session.delay_id = step("joining the room's call", STEP_LIMIT, join).await?;

@@ -362,6 +362,23 @@ describe('tables', () => {
     expect(blocks).toHaveLength(11);
   });
 
+  it("should show a table's caption above it", () => {
+    expect(
+      htmlBlocks('<table><caption>Amounts in EUR</caption><tr><td>12</td></tr></table>'),
+    ).toEqual([
+      { type: 'paragraph', inlines: [text('Amounts in EUR')] },
+      { type: 'table', head: null, rows: [[[text('12')]]] },
+    ]);
+  });
+
+  it('should read a Markdown table too big for a grid without the cells padding it out', () => {
+    const head = `|${' h |'.repeat(120)}\n|${' - |'.repeat(120)}\n`;
+    const blocks = typedBlocks(`${head}${'| y |\n'.repeat(20)}`);
+
+    expect(blocks).toHaveLength(21);
+    expect(blocks[1]).toEqual({ type: 'paragraph', inlines: [text('y')] });
+  });
+
   it('should head a table without a thead by its first row of header cells', () => {
     const [table] = htmlBlocks('<table><tr><th>a</th></tr><tr><td>1</td></tr></table>');
 
