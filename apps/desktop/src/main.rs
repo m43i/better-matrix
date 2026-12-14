@@ -3205,18 +3205,31 @@ mod tests {
         .unwrap_or_else(|| panic!("no room window"))
     }
 
+    fn open_from_sidebar(rt: &mut Runtime<State>, room: &str) {
+        let (x, y) = rt.find(&format!("room-{room}")).unwrap();
+        rt.secondary_down(x, y);
+        rt.secondary_up(x, y);
+        rt.frame(1.0 / 60.0);
+        press(rt, "room-menu-open-window");
+        rt.frame(1.0 / 60.0);
+    }
+
     #[test]
-    fn the_room_menus_open_in_new_window_should_open_the_room_in_a_window_of_its_own() {
+    fn the_sidebar_menu_should_open_the_clicked_chat_and_leave_the_selected_room_in_place() {
         let mut rt = windowed(|s| {
             demo::seed(s);
-            s.toggle_room_menu(LAB, None);
+            s.select_room(LAB);
         });
-        press(&mut rt, "room-menu-open-window");
-        rt.frame(1.0 / 60.0);
+        open_from_sidebar(&mut rt, "!dm-grace:example.org");
+        assert_eq!(rt.state.active_room_id(), Some(LAB));
+        assert!(rt.find("room-menu").is_none());
         assert_eq!(rt.shared_window_keys(), ["room-window-0"]);
         let shown = in_room_window(&mut rt, |window| {
             (
-                window.find("room-name").is_some(),
+                window
+                    .elements()
+                    .iter()
+                    .any(|el| el.key.as_deref() == Some("room-name") && el.text.as_deref() == Some("Grace Hopper")),
                 window.find("composer").is_some(),
                 window.find("account-button").is_some(),
             )
@@ -3225,13 +3238,14 @@ mod tests {
     }
 
     #[test]
-    fn the_room_headers_open_in_new_window_should_move_the_room_there() {
+    fn the_selected_room_should_move_to_a_new_window_from_the_sidebar_only() {
         let mut rt = windowed(|s| {
             demo::seed(s);
             s.select_room(LAB);
         });
-        press(&mut rt, "room-open-window");
-        rt.frame(1.0 / 60.0);
+        assert!(rt.find("room-header").is_some());
+        assert!(rt.find("room-open-window").is_none());
+        open_from_sidebar(&mut rt, LAB);
         assert_eq!((rt.find("room-header").is_some(), rt.state.active_room_id()), (false, None));
         // Its header there offers no window of its own again.
         let shown = in_room_window(&mut rt, |window| {

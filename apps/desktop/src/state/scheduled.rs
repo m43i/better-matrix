@@ -130,13 +130,15 @@ impl State {
     /// due (the server sent it), every [`DUE_RETRY`] while the server still lists one; wakes
     /// when the next one does. Called from `poll`.
     pub(super) fn want_scheduled(&mut self, account: &AccountId, tx: &mut rune::Tx) {
-        let (now, at) = (super::now_ms(), std::time::Instant::now());
+        let (now, at) = (tx.unix_ms().max(0) as u64, std::time::Instant::now());
         let messages = self.scheduled.listed.get(account).map(Vec::as_slice).unwrap_or_default();
         // One that failed is done: only those still waiting come due.
         let waiting = || messages.iter().filter(|message| message.failed.is_none());
         let due = waiting().any(|message| message.send_at_ms <= now);
-        if let Some(next) = waiting().map(|message| message.send_at_ms).filter(|at| *at > now).min() {
-            tx.wake_after(std::time::Duration::from_millis(next - now));
+        if let Some(next) = waiting().map(|message| message.send_at_ms).filter(|at| *at > now).min()
+            && let Ok(deadline) = i64::try_from(next)
+        {
+            tx.wake_at_unix(deadline);
         }
         let retry = due && self.scheduled.due_asked.is_none_or(|asked| at.duration_since(asked) >= DUE_RETRY);
         if due {

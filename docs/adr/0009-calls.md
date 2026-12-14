@@ -9,8 +9,8 @@ Date: 2026-11-16
   in any room through a LiveKit SFU that the homeserver names; Element Call and Element X speak
   it. The older one-to-one VoIP (`m.call.*`, MSC2746) connects two devices directly over WebRTC;
   Element Web and some other clients still use it.
-- Rune has no web view, so Element Call can't be embedded as a widget, and Rune records and plays
-  audio only on some platforms. Calls need their own media engine.
+- Rune's native view host still needs a platform web view ([0012](0012-widgets-and-integrations.md)).
+  Its recorder and file player do not provide WebRTC capture, echo cancellation or transport.
 - LiveKit's Rust SDK wraps Google's libwebrtc: microphone and speakers through WebRTC's audio
   device module (with echo cancellation) on every desktop platform, frame encryption,
   screen capture (the desktop portal and PipeWire on Wayland), and a peer connection factory

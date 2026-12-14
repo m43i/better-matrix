@@ -200,11 +200,9 @@ pub fn post_batch(s: &mut State, files: Vec<Attachment>) {
     let icon: std::sync::Arc<[u8]> = include_bytes!("../../../packaging/icons/better-matrix-256.png").as_slice().into();
     for file in files.into_iter().take(2) {
         if let Some((media, _)) = file.preview() {
-            s.media.loaded(media, icon.clone(), Some((256, 256)));
+            s.media.loaded(media.clone(), icon.clone(), Some((256, 256)));
+            s.media.wait_decoded(&media);
         }
-    }
-    if let Some(image) = s.media.decode(icon) {
-        let _ = image.wait();
     }
     s.media.measure();
 }
@@ -1861,10 +1859,8 @@ fn berlin_map(s: &mut State) {
         if let Some(source) = matrix_core::geo::styled_map("geo:52.516275,13.377704", dark, matrix_core::geo::MAP_ZOOM)
         {
             let bytes: std::sync::Arc<[u8]> = png.into();
-            s.media.loaded(source, bytes.clone(), Some((480, 280)));
-            if let Some(image) = s.media.decode(bytes) {
-                let _ = image.wait();
-            }
+            s.media.loaded(source.clone(), bytes, Some((480, 280)));
+            s.media.wait_decoded(&source);
         }
     }
     s.media.measure();
@@ -1915,10 +1911,9 @@ pub fn location_map(s: &mut State) {
             height: 640,
         };
         let bytes: std::sync::Arc<[u8]> = jpeg.into();
-        s.media.loaded(frame.media(dark), bytes.clone(), Some((frame.width, frame.height)));
-        if let Some(image) = s.media.decode(bytes) {
-            let _ = image.wait();
-        }
+        let media = frame.media(dark);
+        s.media.loaded(media.clone(), bytes, Some((frame.width, frame.height)));
+        s.media.wait_decoded(&media);
     }
     s.media.measure();
     s.open_location_map(AccountId::new(ADA), TimelineKey::room(DEMO_THREAD.0), "$place".into());

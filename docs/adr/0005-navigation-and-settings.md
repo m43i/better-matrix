@@ -180,7 +180,7 @@ Date: 2026-11-22
   or not), Add to or
   Remove from favourites, Move to or Remove from low priority; then the Notifications submenu
   (default last), then Leave room, or Delete chat for a direct chat. Both ask for confirmation.
-- **Room windows (desktop):** Open in new window, in the room menu and as a header button,
+- **Room windows (desktop):** Open in new window, in a chat's sidebar context menu,
   shows the room in a window of its own (Rune's `SharedWindowSpec` over the same `State`): the
   main window's view, keys and poll without the rail, top bar or sidebar, titled with the room's
   name as it changes. The main window's own room moves there with its drafts and open thread,
@@ -332,9 +332,11 @@ Date: 2026-11-22
   - Linux asks the server's capabilities once per connection: actions only where it lists
     `actions`, the body escaped where it lists `body-markup`; every notification carries
     `desktop-entry`, `category` (`im.received`, `call.incoming`) and `urgency` (critical for
-    calls). The sender's or caller's picture is fetched (`Purpose::NotificationPicture`, the
-    avatar thumbnail), the notification held for it at most 1.5 s, and sent cropped round as
-    `image-data`. Rune's notifier has no per-notification image, so macOS and Windows show none.
+    calls). The freedesktop service also handles inline replies where available.
+  - On all three platforms a notification waits at most 1.5 s for the sender's or caller's
+    avatar thumbnail (`Purpose::NotificationPicture`). A worker crops it round and posts it
+    as `image-data` on Linux or a Rune notification avatar on macOS and Windows. Withdrawals
+    use the same queue so they cannot overtake the picture decode.
 - **Wants attention:** one rule (`wants_attention`) for sidebar, rail and account menu.
   - Unread messages or mentions, or only mentions for mentions-only and muted rooms; and any
     room marked unread, whatever its mode.

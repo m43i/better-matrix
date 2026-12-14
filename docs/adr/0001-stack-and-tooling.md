@@ -24,6 +24,11 @@ Date: 2026-11-14
     `packages/`.
   - Turborepo discovers it (`experimentalCargoWorkspaces`) as `better-matrix-cargo` and maps
     `build`, `dev`, `test`, `check`, `lint`, `format` to Cargo.
+  - For local desktop development and workspace checks, Clippy and tests on Linux and macOS,
+    `scripts/dev-cargo.ts` uses cargo-reapi's local cache when installed. Each worktree keeps
+    its own Cargo target directory. The store shares library compilations and coordinates
+    concurrent misses with one host resource budget. Cargo still runs build scripts, links
+    binaries and runs tests. CI uses plain Cargo and packaging keeps its existing build commands.
 - **JavaScript/TypeScript quality:** root `.oxlintrc.json` enables Oxlint's correctness rules,
   React checks, and every generic anti-slop rule from `tools/oxlint/anti-slop` (including native
   `oxc/no-accumulating-spread`). Oxlint and `@oxlint/plugins` are pinned to the same version.
@@ -180,6 +185,8 @@ Date: 2026-11-14
     the labels are in `.github/labels.yml`). The packaging lives in `packaging/`, runnable
     locally.
 - **Desktop self-updates** (macOS arm64 and Windows x86_64 release builds):
+  - Rune's GitHub updater expects a `latest.json` manifest for automatic installation. We use
+    GitHub's archive IDs and digests directly and leave Linux updates to the package manager.
   - A shell worker checks GitHub's latest stable release at startup and hourly by the wall
     clock (it looks at the clock at least every five minutes, so a laptop that slept checks soon
     after waking; the monotonic clock stops during sleep on some systems). Offline checks

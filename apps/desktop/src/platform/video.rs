@@ -1,9 +1,9 @@
 //! Video for the attachment preview: a saved file played with its sound, drawn into an element.
 //!
 //! On macOS and Windows, Rune's own player (AVFoundation, Media Foundation) decodes and draws.
-//! Rune has none for Linux, so there GStreamer decodes (`playbin`, with whatever codecs the
-//! system has), into RGBA frames handed to a [`rune::Pixels`] from its streaming thread, and
-//! plays the sound on the picked speaker. Headless, a [`Player::Detached`] stand-in keeps what
+//! On Linux we drive GStreamer directly for speaker selection and rotation by orientation tag.
+//! Its streaming thread hands RGBA frames to [`rune::Pixels`].
+//! Headless, a [`Player::Detached`] stand-in keeps what
 //! was asked of it and plays nothing, so tests and renders never touch a decoder.
 
 use std::path::PathBuf;
@@ -44,7 +44,7 @@ pub const OPENS_ON_A_WORKER: bool = cfg!(all(unix, not(target_os = "macos")));
 /// How close to its end, in seconds, a video counts as at its end: play there starts it over.
 const END: f64 = 0.05;
 
-/// The platform's own player: GStreamer where Rune has none.
+/// The attachment player for this platform.
 #[cfg(all(unix, not(target_os = "macos")))]
 type Native = gst_player::GstPlayer;
 #[cfg(not(all(unix, not(target_os = "macos"))))]

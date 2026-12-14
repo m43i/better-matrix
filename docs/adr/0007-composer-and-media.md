@@ -126,16 +126,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     number going on a paragraph's line (`2. Dezember`) and a last paragraph opening with `|` as
     words, which rune-kit would otherwise draw as a list or a table still arriving,
     `markdown::html_as_typed`), else its HTML read back as
-    Markdown (`matrix_core::html::to_markdown`: mentions as matrix.to links drawn as chips (their
-    words padded with a narrow no-break space each side, `CHIP_PAD`, which takes room in the line
-    where the chip's painted padding wouldn't, so chips side by side stay apart; rune-kit pads
-    inline code that way but not links. A word joiner on its outer side marks the padding as the
-    chip's and keeps a block's trailing trim from taking it. A copied selection leaves it out
-    (`message_text::copied`, the timeline's and each message's `El::selection_copy`); the HTML
-    copied beside it, Rune's of the words as drawn, keeps it inside the chip's link), custom
-    emoji as their short code drawn as the picture, tables as pipe tables, code blocks as fences in
-    their language, the reply fallback dropped, ☑/☐ list items as tasks, an empty item keeping its
-    place). HTML Markdown can't hold keeps the classic layout below: spoilers, formulas,
+    Markdown (`matrix_core::html::to_markdown`). Rune Kit's `Markdown::link_pill` draws matrix.to
+    mentions and hashtags as chips. Its padding keeps adjacent chips apart without adding
+    characters to plain text or HTML selections. Custom emoji use their short code to draw the
+    picture. Tables become pipe tables, code blocks use fences in their language and ☑/☐ list
+    items become tasks. Empty items keep their place and the reply fallback is dropped.
+    HTML Markdown can't hold keeps the classic layout below: spoilers, formulas,
     underline, a line break in inline code or a heading, a custom emoji without an ASCII short
     code (or two pictures under one, or words spelling its short code), a table too large to
     fill out or wider than the renderer's 128 columns, and anything whose Markdown, read back, shows
@@ -415,7 +411,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   of every recent place in that conversation (each sender's newest: a live share while it runs,
   a place shared within a day), and the opened card's own place in its sender's stead, however
   old, unless it is a live share that ended while they have a newer place (a renewed share's).
-  The map centres on that person at street level, and on whoever has the newest place once
+  On desktop, cards and map rows use Rune wall-clock wakes at expiry so a share that ends
+  during sleep is updated on resume. The map centres on that person at street level, and on whoever has the newest place once
   theirs leaves; choosing someone on the map moves the focus without keeping their place past
   its time. A list over the map
   names who is there; choosing someone (a row or a pin) turns the map to them. The desktop drags
@@ -453,7 +450,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   (`BaseClient::share_room_key`), then `encrypt_room_event_raw`, under the store's cross-process
   lock and one at a time per account; a failed share discards the room key, as the SDK does. A bar above the room's composer counts the room's scheduled messages and lists them with
   send now and cancel (`Command::UpdateScheduled`); each account's list is asked for once a run,
-  as the list opens and when one of its messages comes due, then every 30 s while the server
+  as the list opens and when one of its messages comes due (a Rune wall-clock wake on
+  desktop, including after sleep), then every 30 s while the server
   still lists it (sent ones aren't listed), and comes back after every change. Each account's
   lists are read and reported one at a time (`Account::listing_scheduled`), so an older answer
   never covers a newer. A server that holds delayed events but can't list them (the bulk list is
@@ -573,10 +571,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     composers, synced in `poll`: photos are read, decoded and cut to a 128-pixel square one at a
     time on a worker of their own, which wakes the window after each, so only that square is
     kept, never the whole photo, a batch never decodes at once, and no file is read on the UI
-    thread. The square comes from `matrix_core::upload_thumbnail`: turned upright by its EXIF
-    orientation, decoding bounded as the engine's thumbnails are (8192 pixels a side, 256 MiB).
-    The middle square is scaled from the decoded picture in place and turned upright after, so
-    the picture is never copied whole. Only regular files up to 64 MiB are read, looked at before
+    thread. Rune's `probe_raster` and `raster_rgba_cover` take the middle square, honour EXIF
+    orientation and preserve transparency. The desktop limits decoding to 8192 pixels a side
+    and 256 MiB and never enlarges a small picture. Only regular files up to 64 MiB are read, looked at before
     they are opened (a pipe would block the worker); a job whose upload went before its turn is
     skipped, and one finished for an upload removed and attached again since is dropped (jobs
     have IDs). An SVG is read by the worker too and rasterized at the thumbnail's size by Rune. A thumbnail goes once its upload is sent, removed or set aside with
@@ -707,8 +704,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     encrypted original is scaled again on each fetch: the SDK caches the original.
   - It counts at an estimate until Rune decodes it (one frame's RGBA at every mip level, from
     the sender's dimensions), then `MediaCache::measure` (from `poll`) counts what Rune says it
-    holds (`Image::decoded_bytes`): every mip level of every frame it keeps, and for a streamed
-    animation the file too. No frames are counted from the file by the app.
+    holds (`Image::decoded_bytes`). This includes the mip levels built so far for every frame
+    and the file for a streamed animation. Rune builds smaller levels on demand for small
+    images. The cache updates the count when those images are used again (`MediaCache::touch`).
   - An animation whose decoded frames would pass 16 MiB streams (`ImageLimits::
     with_stream_animations_over`): Rune keeps its first frame and the file and decodes the
     others as they show, at most two at a time, so one animated picture can't fill the budget.
@@ -812,9 +810,10 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     hear it. The AppImage bundles GStreamer whole
     (linuxdeploy's GStreamer plugin): its core with the build machine's plugins, and nothing else.
   - Video saves the original to the scratch folder once a run (`SaveMedia`, the scratch file
-    map clips use), then plays from there, at once (`platform::video::Player`). Rune's player
-    covers macOS (AVFoundation) and Windows (Media Foundation), on the system's default
-    speaker; Rune has none for Linux at any version, so there GStreamer's `playbin` decodes
+    map clips use), then plays from there, at once (`platform::video::Player`). The desktop uses Rune's
+    player on macOS (AVFoundation) and Windows (Media Foundation), on the system's default
+    speaker. Rune's Linux player also uses GStreamer but lacks speaker selection and leaves
+    rotated phone footage sideways. On Linux the app drives GStreamer's `playbin` directly
     with whatever codecs the system has (hardware decoding where its plugins offer it) into
     RGBA frames handed to `rune::Pixels` from its streaming thread, with sound on the picked
     speaker (the GStreamer device whose name matches the settings', else the default). A bus
@@ -850,7 +849,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     dragging to its edges. The thumbnail and original share one view for each visit to a file.
     Moving to another item resets it.
   - PDFs render on a worker with hayro, a pure-Rust rasteriser, so no platform needs a system
-    library. Pages arrive one by one as `rune::Pixels` at 2× point size, up to 60.
+    library. Rune’s PDF preview is specific to macOS. Pages arrive one by one as `rune::Pixels` at 2× point size, up to 60.
   - A PDF render stops at 40 million pixels (160 MiB), draws pages above 8 million pixels
     smaller, and stops when the preview closes.
 - **Attachment actions:** `AttachmentAction` flows through `State::act_on_attachment`. Copy
@@ -913,6 +912,6 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
 - Only what the user looks at is downloaded, and a server hiccup heals without a restart.
 - Two media with the same bytes share one decode in Rune but count twice here; an animation
   whose frame count can't be read counts as one frame.
-- Memos are WAV rather than Opus: no pure-Rust Opus encoder exists. Video downloads rather
-  than plays.
+- Desktop memos use WAV. Rune's Opus recording needs a runtime codec and a WebM container.
+  Video playback starts once the original has downloaded.
 - hayro can't render password-protected PDFs; the preview says so and Download still works.

@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex};
 use rune::AppHandle;
 use rune::prefs::Prefs;
 
+pub(crate) use attachments::square_thumbnail;
 #[cfg(test)]
 pub use notify::Recorded;
 pub use notify::{Toast, ToastAction, ToastKind, ToastTarget};

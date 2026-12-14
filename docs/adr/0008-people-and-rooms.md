@@ -98,8 +98,8 @@ Date: 2026-11-22
     off. Recent messages are kept per account in this device's prefs (`RecentStatusMessages`)
     and forgotten at sign-out. The rail's account button badges the message's leading emoji on
     its bottom left corner, clear of the status and unread dots, and shows the whole message and
-    its deadline on hover; at the local deadline both go (`live_status_message`; the app wakes
-    for it), before the engine clears the message on the server. The calendar opens a clear-after picker with presets (in one hour, today: the next local
+    its deadline on hover; at the local deadline both go (`live_status_message`; the rail requests a
+    view rebuild with Rune’s `Cx::wake_at_unix`), before the engine clears the message on the server. The calendar opens a clear-after picker with presets (in one hour, today: the next local
     midnight, this week: the midnight ending Sunday) and an optional date for a custom
     local time. Escape stops writing. The message shows at once,
     over what the engine reports, until the request saving the latest

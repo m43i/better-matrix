@@ -168,6 +168,24 @@ bun run install:linux  # install a release build for this user (Linux)
 The first build downloads a prebuilt libwebrtc for calls. To see the engine's logs, set `RUST_LOG`
 (`RUST_LOG=matrix_core=debug,livekit=info cargo run -p better-matrix-desktop`).
 
+For faster Rust builds across worktrees on Linux or macOS, optionally install
+[cargo-reapi](https://github.com/TamedTornado/cargo-reapi) and check the local cache.
+
+```sh
+cargo install cargo-reapi --version 0.3.0 --locked
+cache_dir="${CARGO_REAPI_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/better-matrix/cargo-reapi}"
+cargo reapi doctor --cache-dir "$cache_dir"
+bun run check
+cargo reapi cache stats --cache-dir "$cache_dir"
+```
+
+With the tool installed, `bun run dev:desktop`, `check`, `lint` and `test` share library
+compiles on this host. Each worktree keeps its own `target/` and action log at
+`target/cargo-reapi/actions.jsonl`. A warm Cargo build may have nothing new to cache.
+Use `CARGO_REAPI_BACKEND=local` for plain Cargo or `CARGO_REAPI_CACHE_DIR` to choose another
+local store. Use `cargo reapi cache gc --help` to manage disk use. CI, release builds and
+direct Cargo commands keep their normal behavior.
+
 Architecture decisions are in [docs/adr](docs/adr/README.md), terms in
 [docs/glossary.md](docs/glossary.md), and working conventions in [AGENTS.md](AGENTS.md).
 

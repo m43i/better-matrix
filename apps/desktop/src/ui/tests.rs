@@ -6130,6 +6130,25 @@ fn a_status_message_past_its_deadline_should_leave_the_rail_before_the_server_cl
 }
 
 #[test]
+fn the_rail_should_drop_a_status_badge_when_sleep_crosses_its_deadline() {
+    let mut rt = runtime(|_| {});
+    let now = std::time::SystemTime::now();
+    rt.set_wall_time(now);
+    let clear_at_ms = now.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64 + 60_000;
+    rt.update(move |s, tx| {
+        let account = AccountId::new(demo::ADA);
+        s.set_status_message(&account, "🍕 Lunch");
+        let expiry = matrix_core::status::StatusMessageExpiry { message: "🍕 Lunch".into(), clear_at_ms };
+        s.apply(Event::StatusMessageExpiry { account, expiry: Some(expiry) }, tx);
+    });
+    rt.frame(0.0);
+    assert!(rt.find(super::rail::STATUS_EMOJI).is_some());
+    rt.advance_wall_time(std::time::Duration::from_secs(61));
+    rt.frame(0.0);
+    assert!(rt.find(super::rail::STATUS_EMOJI).is_none());
+}
+
+#[test]
 fn a_status_message_without_an_emoji_should_leave_the_rail_unbadged() {
     let rt = runtime(|s| s.set_status_message(&AccountId::new(demo::ADA), "Back at 3"));
     assert!(rt.find(super::rail::STATUS_EMOJI).is_none());
@@ -6375,6 +6394,7 @@ fn copied_messages_should_keep_their_formatting_as_html() {
     let mut rt = formatted_message(MENTION_BODY, MENTION_HTML);
     let (_, html) = copied(&mut rt, "rich-$short-0");
     let html = html.expect("HTML beside the text");
+    assert!(!html.contains(['\u{202f}', '\u{2060}']), "{html}");
     assert!(html.contains("<strong>now</strong>"), "{html}");
     assert!(html.contains("href=\"https://matrix.to/#/@ada:example.org\""), "{html}");
 }

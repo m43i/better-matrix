@@ -88,6 +88,20 @@ impl Shell {
     }
 }
 
+/// A composer thumbnail or notification picture. Keep smaller images at their own size.
+/// Run on a worker and treat a codec panic like any other failed decode.
+pub(crate) fn square_thumbnail(bytes: &[u8], max_side: u32) -> Option<image::RgbaImage> {
+    std::panic::catch_unwind(|| {
+        let limits = rune::ImageLimits::new();
+        let [width, height] = rune::probe_raster(bytes, limits).ok()?.encoded_size;
+        let side = max_side.min(width).min(height);
+        let rgba = rune::raster_rgba_cover(bytes, side, limits).ok()?;
+        image::RgbaImage::from_raw(side, side, rgba)
+    })
+    .ok()
+    .flatten()
+}
+
 /// What copying an image offers: the file as sent under its own type first, for apps that
 /// paste it (on Linux, whose clipboard types are MIME types: a GIF stays animated, a JPEG keeps
 /// its own compression), then PNG for every app (macOS and Windows read only that, as PNG and

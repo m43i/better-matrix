@@ -59,9 +59,7 @@ impl std::fmt::Debug for MediaCache {
     }
 }
 
-/// The bytes Rune holds for a decoded still image of `width` by `height`: RGBA at full size and
-/// at every halving down to one pixel (its mip chain). The estimate an image counts at until
-/// Rune has decoded it.
+/// Until the image decodes, budget for one RGBA frame and its full mip chain.
 pub fn decoded_bytes(width: u32, height: u32) -> usize {
     let (mut w, mut h, mut total) = (width.max(1) as usize, height.max(1) as usize, 0);
     loop {
@@ -95,6 +93,16 @@ pub fn preview_size(size: matrix_core::MediaSize, dimensions: Option<(u32, u32)>
     match size {
         matrix_core::MediaSize::Original => fetched_size(matrix_core::MediaSize::PREVIEW, dimensions),
         thumbnail => fetched_size(thumbnail, dimensions),
+    }
+}
+
+/// Headless scenes and tests only. Without a GPU, Rune's `Image::wait` can return once
+/// the pixels are decoded, just before the worker publishes the ready flag and wakes the view.
+pub(super) fn wait_for_image(image: &Image) {
+    let _ = image.wait();
+    let start = Instant::now();
+    while !image.is_ready() && start.elapsed() < std::time::Duration::from_secs(5) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }
 
@@ -160,8 +168,8 @@ impl MediaCache {
         self.evict();
     }
 
-    /// Counts the images decoded since the last call at what Rune holds for them (every mip
-    /// level of every frame it keeps), and drops the ones that could not be decoded. Cheap when
+    /// Counts newly decoded images at what Rune holds for them (the mip levels built so
+    /// far for each frame), and drops the ones that could not be decoded. Cheap when
     /// nothing is waiting; call after every wake.
     pub fn measure(&mut self) -> bool {
         if self.unmeasured.is_empty() {
@@ -242,11 +250,10 @@ impl MediaCache {
         self.decoder.as_ref().map(|decoder| decoder.load(encoded))
     }
 
-    /// Waits for Rune to decode `media`'s image, as loaded.
-    #[cfg(test)]
+    /// Waits for this exact cache entry in a headless scene or test.
     pub fn wait_decoded(&self, media: &MediaRef) {
         if let Some(Entry::Ready { image, .. }) = self.entries.get(media) {
-            let _ = image.wait();
+            wait_for_image(image);
         }
     }
 
@@ -271,14 +278,24 @@ impl MediaCache {
 
     /// Marks images as just used: eviction takes the least recently used first.
     pub fn touch<'a>(&mut self, media: impl Iterator<Item = &'a MediaRef>) {
+        let before = self.bytes;
         for media in media {
             let now = self.uses + 1;
-            let Some(Entry::Ready { used, .. }) = self.entries.get_mut(media) else { continue };
+            let Some(Entry::Ready { image, bytes, measured, used }) = self.entries.get_mut(media) else { continue };
+            // Rune builds smaller mip levels on demand when a small image is drawn downscaled.
+            if *measured {
+                let held = image.decoded_bytes();
+                self.bytes = self.bytes - *bytes + held;
+                *bytes = held;
+            }
             if let Some(media) = self.used.remove(used) {
                 self.used.insert(now, media);
             }
             *used = now;
             self.uses = now;
+        }
+        if self.bytes > before {
+            self.evict();
         }
     }
 
@@ -312,7 +329,7 @@ const THUMBNAIL_READ: u64 = 64 << 20;
 
 /// The composers' upload thumbnails: one small picture per image upload waiting to be sent,
 /// let go once the upload is sent, removed or set aside with its draft. Photos are read,
-/// decoded and cut to a 128-pixel square (`matrix_core::upload_thumbnail`: upright, bounded)
+/// decoded and cut to a 128-pixel square (`crate::platform::square_thumbnail`: upright, bounded)
 /// one at a time on a worker of their own, so only that square is kept, never the whole photo,
 /// and a batch of photos doesn't decode all at once. A job whose upload went before its turn is
 /// skipped. An SVG is read there too, and rasterized at the thumbnail's size by Rune's worker.
@@ -390,7 +407,7 @@ fn make(upload: &Upload) -> Option<Made> {
     if upload.mime().essence_str() == "image/svg+xml" {
         return Some(Made::Svg(bytes.into_owned()));
     }
-    matrix_core::upload_thumbnail(&bytes, (THUMBNAIL_SIZE * 2.0) as u32).map(Made::Square)
+    crate::platform::square_thumbnail(&bytes, (THUMBNAIL_SIZE * 2.0) as u32).map(Made::Square)
 }
 
 impl UploadThumbnails {
@@ -497,7 +514,7 @@ impl UploadThumbnails {
         }
         for thumbnail in &self.shown {
             if let Look::Rasterizing(image) = &thumbnail.look {
-                let _ = image.wait();
+                wait_for_image(image);
             }
         }
         self.settle();
@@ -626,7 +643,7 @@ mod tests {
         // Still waiting for Rune's answer, the sync that hears the refusal says so; a quick
         // refusal was heard by the first sync already.
         if let Look::Rasterizing(image) = &thumbnails.shown[0].look {
-            let _ = image.wait();
+            wait_for_image(image);
             assert!(thumbnails.sync(&media, [&broken].into_iter()), "Rune refusing it is a change to draw");
         }
         assert!(thumbnails.get(&broken).is_none());
@@ -747,9 +764,7 @@ mod tests {
     fn decoded(cache: &mut MediaCache, id: &str, bytes: std::sync::Arc<[u8]>) -> usize {
         let media = MediaRef::opaque(id);
         cache.loaded(media.clone(), bytes, Some((1, 1)));
-        if let Some(Entry::Ready { image, .. }) = cache.entries.get(&media) {
-            let _ = image.wait();
-        }
+        cache.wait_decoded(&media);
         cache.measure();
         match cache.entries.get(&media) {
             Some(Entry::Ready { bytes, measured: true, .. }) => *bytes,
@@ -760,7 +775,20 @@ mod tests {
     #[test]
     fn an_animation_should_count_every_frame_rune_holds() {
         let mut cache = cache();
-        assert_eq!(decoded(&mut cache, "a", gif(8, 3)), decoded_bytes(8, 8) * 3);
+        assert_eq!(decoded(&mut cache, "a", gif(8, 3)), 8 * 8 * 4 * 3);
+    }
+
+    #[test]
+    fn reusing_a_downscaled_image_should_count_the_new_mip_levels() {
+        let mut cache = cache();
+        let media = MediaRef::opaque("a");
+        let initial = decoded(&mut cache, "a", gif(8, 1));
+        let image = cache.image(&media).unwrap();
+        image.with_mip(1, |_, _, _| ()).unwrap();
+        let held = image.decoded_bytes();
+        assert!(held > initial);
+        cache.touch([&media].into_iter());
+        assert_eq!(cache.bytes, held);
     }
 
     #[test]

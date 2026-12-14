@@ -181,18 +181,16 @@ pub fn typed_place(text: &str) -> Option<Place> {
 
 impl State {
     pub fn watch_location_expiry(&mut self, until: u64, tx: &mut Tx) {
-        self.location_expiries.insert(until);
-        tx.wake_after(std::time::Duration::from_millis(until.saturating_sub(super::now_ms())));
+        if let Ok(deadline) = i64::try_from(until) {
+            self.location_expiries.insert(until);
+            tx.wake_at_unix(deadline);
+        }
         tx.live_only();
     }
 
-    pub(super) fn expire_locations(&mut self, now: u64, tx: &mut Tx) -> bool {
+    pub(super) fn expire_locations(&mut self, now: u64) -> bool {
         let mut changed = false;
-        while let Some(&until) = self.location_expiries.first() {
-            if until > now {
-                tx.wake_after(std::time::Duration::from_millis(until - now));
-                break;
-            }
+        while self.location_expiries.first().is_some_and(|until| *until <= now) {
             self.location_expiries.pop_first();
             changed = true;
         }

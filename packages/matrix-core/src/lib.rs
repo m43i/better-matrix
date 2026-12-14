@@ -55,12 +55,11 @@ mod saved;
 mod scheduled;
 mod session;
 mod source;
+#[cfg(feature = "command-line")]
+pub mod terminal;
 #[cfg(test)]
 mod test_server;
 mod thumbnail;
-pub use thumbnail::upload_thumbnail;
-#[cfg(feature = "command-line")]
-pub mod terminal;
 mod timeline;
 mod timeline_bootstrap;
 mod tls;

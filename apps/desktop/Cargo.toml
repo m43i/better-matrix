@@ -133,8 +133,7 @@ futures-lite = "2"
 cpal = { version = "0.18", features = ["pulseaudio"] }
 # The widget window reports asynchronous top-level load failures from WebKitGTK.
 webkit2gtk = "3"
-# Video in the attachment preview: Rune's player covers macOS and Windows only, so GStreamer
-# decodes here, with whatever codecs the system has, into frames Rune draws.
+# Drive GStreamer directly for speaker selection and rotation in Linux video previews.
 gstreamer = "0.25"
 gstreamer-app = "0.25"
 gstreamer-video = "0.25"

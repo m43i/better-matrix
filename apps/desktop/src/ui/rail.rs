@@ -27,7 +27,7 @@ pub const STATUS_EMOJI: &str = "rail-status-emoji";
 /// The key the update panel anchors to.
 const UPDATE_BUTTON: &str = "rail-update";
 
-pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette) -> El {
+pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette, cx: &rune::Cx<State>) -> El {
     let update = s.update.release();
     let bottom = TILE + ACTION_GAP + EDGE + if update.is_some() { TILE + ACTION_GAP } else { 0.0 };
     let mut scopes = col().w_full().gap(GAP).items_center();
@@ -120,11 +120,15 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette) -> El {
             .focusable(true)
             .on_press(|s: &mut State| s.toggle_popover(Popover::AccountSwitcher))
             .child(status_dot(account.status, 14.0, p.rail_bg, p).absolute(TILE - 10.0, TILE - 10.0));
-        if let Some(message) = account.live_status_message(crate::state::now_ms()) {
+        if let Some(message) = account.live_status_message(cx.unix_ms().max(0) as u64) {
             // The emoji the message starts with sits on the bottom left corner, clear of the
             // status dot (bottom right) and the unread dot (top right); the whole message, and
             // when it clears, are on hover.
-            me = me.help(status_help(message, account.status_message_clear_at()));
+            let clear_at = account.status_message_clear_at();
+            if let Some(at) = clear_at.and_then(|ms| i64::try_from(ms).ok()) {
+                cx.wake_at_unix(at);
+            }
+            me = me.help(status_help(message, clear_at));
             if let Some(emoji) = leading_emoji(message) {
                 me = me.child(
                     el().key(STATUS_EMOJI)
@@ -190,7 +194,7 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette) -> El {
 /// The account button's hover text while a status message is set: the message, then when it
 /// clears if it has a deadline still to come.
 fn status_help(message: &str, clear_at: Option<u64>) -> String {
-    match clear_at.filter(|at| *at > crate::state::now_ms()) {
+    match clear_at {
         Some(at) => format!("{message} · {}", tf!("status_message.expires_at", time = when(at))),
         None => message.to_owned(),
     }

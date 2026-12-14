@@ -1249,8 +1249,6 @@ pub struct State {
     /// The emoji the status message being written starts with: shown on the field's emoji
     /// button, apart from its words.
     pub status_emoji: Option<String>,
-    /// The last status message deadline the view was drawn again for, once past.
-    status_deadline_passed: Option<u64>,
     pub status_expiry: status_message::ExpiryDraft,
     /// The poll being written, while [`Modal::Poll`] shows.
     pub poll_form: PollForm,
@@ -1423,7 +1421,6 @@ impl State {
             status_draft: None,
             status_edit: TextEdit::default(),
             status_emoji: None,
-            status_deadline_passed: None,
             status_expiry: status_message::ExpiryDraft::default(),
             poll_form: PollForm::default(),
             typst_form: TypstForm::default(),
@@ -3067,8 +3064,7 @@ impl State {
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
         let mut changed = self.expire_notice(tx);
         self.post_overdue_toasts(std::time::Instant::now(), tx);
-        changed |= self.expire_locations(now_ms(), tx);
-        changed |= self.status_deadline(tx);
+        changed |= self.expire_locations(tx.unix_ms().max(0) as u64);
         changed |= self.lift_status_emoji();
         #[cfg(target_os = "windows")]
         {

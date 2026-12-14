@@ -6,6 +6,8 @@
   },
   "ui": "stream",
   "globalPassThroughEnv": [
+    "CI",
+    "GITHUB_ACTIONS",
     "WAYLAND_DISPLAY",
     "DISPLAY",
     "XAUTHORITY",
@@ -27,9 +29,28 @@
     "CARGO_*"
   ],
   "tasks": {
-    "better-matrix-cargo#lint": {
+    "better-matrix-desktop#dev": {
       "command": [
-        "cargo",
+        "bun",
+        "../../scripts/dev-cargo.ts",
+        "run",
+        "--package=better-matrix-desktop",
+        "--locked"
+      ]
+    },
+    "better-matrix-cargo#check": {
+      "inputs": ["$TURBO_DEFAULT$", "scripts/dev-cargo.ts"],
+      "command": ["bun", "scripts/dev-cargo.ts", "check", "--workspace", "--locked"]
+    },
+    "better-matrix-cargo#test": {
+      "inputs": ["$TURBO_DEFAULT$", "scripts/dev-cargo.ts"],
+      "command": ["bun", "scripts/dev-cargo.ts", "test", "--workspace", "--locked"]
+    },
+    "better-matrix-cargo#lint": {
+      "inputs": ["$TURBO_DEFAULT$", "scripts/dev-cargo.ts"],
+      "command": [
+        "bun",
+        "scripts/dev-cargo.ts",
         "clippy",
         "--workspace",
         "--all-targets",

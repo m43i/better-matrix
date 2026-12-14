@@ -11,8 +11,9 @@ Date: 2026-11-25
   client, within permissions (capabilities) the user grants. Integration managers (Element's
   `scalar.vector.im`, Dimension) are pages that add bots, bridges and widgets, talking to the
   client with Element's "scalar" messages.
-- Rune has no web view and exposes no native window handle; on Wayland a native web view can't
-  be parented into a non-GTK window. Drawing a browser engine offscreen into Rune would mean
+- Rune's `NativeView` hosts a platform view supplied by the app. Its Wayland subsurface needs
+  the host's display connection. WebKitGTK opens its own, so it still needs a separate window.
+  Drawing a browser engine offscreen into Rune would mean
   embedding Chromium (CEF): 150–250 MB per build, a helper and sandbox per platform, and
   Chromium's update cadence. Phones have system web views (`react-native-webview`).
 - matrix-sdk ships a widget driver (`experimental-widgets`): it speaks MSC2762 over plain JSON

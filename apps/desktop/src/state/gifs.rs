@@ -100,11 +100,13 @@ impl Player {
     }
 }
 
-/// A GIF's width and height from its header (the logical screen's, little-endian after the
-/// six-byte signature), when both are there and not zero.
+/// A GIF's logical screen size, within the decoder's limits.
 fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    let side = |at: usize| Some(u32::from(u16::from_le_bytes([*bytes.get(at)?, *bytes.get(at + 1)?])));
-    Some((side(6)?, side(8)?)).filter(|(w, h)| *w > 0 && *h > 0)
+    let (info, rune::RasterFormat::Gif) = rune::probe_raster_with_format(bytes, ImageLimits::new()).ok()? else {
+        return None;
+    };
+    let [width, height] = info.encoded_size;
+    Some((width, height))
 }
 
 pub struct GifCache {
@@ -451,6 +453,11 @@ mod tests {
     }
 
     #[test]
+    fn a_gif_too_wide_to_decode_should_give_no_size() {
+        assert_eq!(header_size(b"GIF89a\x01\x20\xc8\x00"), None);
+    }
+
+    #[test]
     fn a_gif_off_screen_should_be_the_one_to_make_room() {
         let mut gifs = GifCache::default();
         let urls: Vec<String> = (0..=MAX_PLAYERS).map(|i| format!("https://x/{i}.gif")).collect();
@@ -727,7 +734,7 @@ mod tests {
         assert!(gifs.has_failed("https://x/a.gif") && !gifs.wants("https://x/a.gif", Instant::now()));
     }
 
-    /// A player of a still `side`-pixel square, decoded: Rune holds its mip chain.
+    /// A player of a still `side`-pixel square, decoded at full size.
     fn holding(gifs: &mut GifCache, url: &str, side: u32) {
         let image = gifs.decoder.rgba(side, side, vec![255; (side * side * 4) as usize]);
         image.wait().expect("a square decodes");
@@ -764,18 +771,6 @@ mod tests {
         player
     }
 
-    /// The bytes Rune holds for a still `side`-pixel square: every mip level down to one pixel.
-    fn mips(side: usize) -> usize {
-        let (mut side, mut total) = (side, 0);
-        loop {
-            total += side * side * 4;
-            if side == 1 {
-                return total;
-            }
-            side /= 2;
-        }
-    }
-
     #[test]
     fn a_gif_in_a_message_should_play_while_on_screen() {
         let mut gifs = GifCache::default();
@@ -807,7 +802,8 @@ mod tests {
         }
         gifs.show(shown(&["a".into()]));
         gifs.show(shown(&["c".into()]));
-        gifs.trim(mips(4) * 5 / 2);
+        let frame = gifs.player("a").unwrap().held();
+        gifs.trim(frame * 5 / 2);
         let kept = ["a", "b", "c"].map(|url| gifs.player(url).is_some());
         assert_eq!((kept, gifs.wants("b", Instant::now())), ([true, false, true], true));
     }
@@ -826,7 +822,7 @@ mod tests {
     fn a_gif_should_count_the_frames_rune_holds() {
         let mut gifs = GifCache::default();
         let player = decoded(&mut gifs, "a", gif(8, 2));
-        assert_eq!((player.image.is_animated(), player.held()), (true, 2 * mips(8)));
+        assert_eq!((player.image.is_animated(), player.held()), (true, 2 * 8 * 8 * 4));
     }
 
     #[test]
@@ -836,7 +832,7 @@ mod tests {
         let bytes = gif(8, 3);
         let file = bytes.len();
         let player = decoded(&mut gifs, "a", bytes);
-        assert_eq!((player.image.is_animated(), player.held()), (true, mips(8) + file));
+        assert_eq!((player.image.is_animated(), player.held()), (true, 8 * 8 * 4 + file));
     }
 
     #[test]
@@ -846,6 +842,10 @@ mod tests {
         let bytes = gif(1024, 10);
         let player = decoded(&mut gifs, "a", bytes);
         assert!(player.image.is_animated(), "it still plays");
-        assert!(player.held() < 4 * mips(1024), "it holds a few frames, not all ten: {}", player.held());
+        assert!(
+            player.held() < 4 * crate::state::media::decoded_bytes(1024, 1024),
+            "it holds a few frames, not all ten: {}",
+            player.held()
+        );
     }
 }

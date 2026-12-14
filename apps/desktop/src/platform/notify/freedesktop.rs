@@ -19,45 +19,12 @@ use std::sync::{Arc, Mutex};
 use futures_lite::future::block_on;
 use futures_lite::{Stream, StreamExt};
 
-use super::{Notifier, Toast, ToastAction, ToastKind, ToastTarget, clicked, ids};
+use super::{PICTURE_SIZE, Picture, Request, Toast, ToastAction, ToastKind, ToastTarget, clicked, ids, round_picture};
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 /// The action KDE Plasma and swaync turn into a reply box.
 const INLINE_REPLY: &str = "inline-reply";
-/// How large a picture shows, in pixels on a side: plenty for any server's icon.
-const PICTURE_SIZE: u32 = 96;
-
-/// Hands posts and withdrawals to the notifications thread.
-pub(super) struct Freedesktop {
-    pub(super) requests: std::sync::mpsc::Sender<Request>,
-}
-
-pub(super) enum Request {
-    Post(Box<Toast>),
-    Withdraw(String),
-    /// Shows the toast in place of the one with its id ([`Notifier::replace`]).
-    Replace(Box<Toast>),
-}
-
-impl Notifier for Freedesktop {
-    fn post(&self, toast: &Toast) {
-        let _ = self.requests.send(Request::Post(Box::new(toast.clone())));
-    }
-
-    fn withdraw(&self, id: &str) {
-        let _ = self.requests.send(Request::Withdraw(id.to_owned()));
-    }
-
-    fn replace(&self, toast: &Toast) {
-        let _ = self.requests.send(Request::Replace(Box::new(toast.clone())));
-    }
-
-    fn shows_pictures(&self) -> bool {
-        true
-    }
-}
-
 /// What the notification server can do, as far as the app cares.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Capabilities {
@@ -159,37 +126,6 @@ impl Labels {
             decline: t!("call.decline"),
         }
     }
-}
-
-/// A picture as the `image-data` hint carries it: RGBA rows, 8 bits a channel.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Picture {
-    side: u32,
-    rgba: Vec<u8>,
-}
-
-/// `bytes` (PNG or JPEG) as a round picture `size` pixels on a side at most: its middle square,
-/// scaled down, with the corners transparent. `None` when it can't be read.
-pub(super) fn round_picture(bytes: &[u8], size: u32) -> Option<Picture> {
-    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let side = image.width().min(image.height());
-    if side == 0 {
-        return None;
-    }
-    let (x, y) = ((image.width() - side) / 2, (image.height() - side) / 2);
-    let square = image::imageops::crop_imm(&image, x, y, side, side).to_image();
-    let mut square = match side > size {
-        true => image::imageops::resize(&square, size, size, image::imageops::FilterType::Triangle),
-        false => square,
-    };
-    let radius = square.width() as f32 / 2.0;
-    for (x, y, pixel) in square.enumerate_pixels_mut() {
-        let (dx, dy) = (x as f32 + 0.5 - radius, y as f32 + 0.5 - radius);
-        // A pixel straddling the edge keeps the part of it inside, so the edge is smooth.
-        let inside = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
-        pixel[3] = (f32::from(pixel[3]) * inside).round() as u8;
-    }
-    Some(Picture { side: square.width(), rgba: square.into_raw() })
 }
 
 /// Shows each toast posted and withdraws those asked, until the notifier goes; `act` does what
@@ -755,22 +691,6 @@ mod tests {
     fn swaync_should_keep_reply_buttons_since_its_reply_box_is_off_by_default() {
         let listed = ["actions", "body", "inline-reply"].map(String::from);
         assert!(!Capabilities::of(&listed, "SwayNotificationCenter").inline_reply);
-    }
-
-    #[test]
-    fn a_picture_should_be_cropped_square_and_round() {
-        let mut png = Vec::new();
-        let wide = image::RgbaImage::from_pixel(300, 200, image::Rgba([200, 10, 10, 255]));
-        let written = wide.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png);
-        let picture = written.ok().and_then(|()| round_picture(&png, PICTURE_SIZE)).expect("a picture");
-        let alpha = |x: u32, y: u32| picture.rgba[((y * picture.side + x) * 4 + 3) as usize];
-        let middle = PICTURE_SIZE / 2;
-        assert_eq!((picture.side, alpha(0, 0), alpha(middle, middle)), (PICTURE_SIZE, 0, 255));
-    }
-
-    #[test]
-    fn bytes_that_are_no_picture_should_give_none() {
-        assert_eq!(round_picture(b"not a picture", PICTURE_SIZE), None);
     }
 
     /// The service's signal `member` with `body`, as the listener hears it.

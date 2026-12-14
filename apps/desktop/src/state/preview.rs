@@ -412,7 +412,8 @@ mod tests {
     fn an_image_that_cannot_decode_should_stop_loading_and_report_its_error() {
         let decoder = rune::ImageCache::new(std::sync::Arc::new(|| {}));
         let image = decoder.load(b"not an image".as_slice());
-        assert!(image.wait().is_err());
+        super::super::media::wait_for_image(&image);
+        assert!(image.error().is_some());
         let mut content = PreviewContent::Image { thumbnail: None, status: ImageStatus::Decoding(image) };
         assert!(content.poll());
         assert!(matches!(content, PreviewContent::Image { status: ImageStatus::Failed(_), .. }));

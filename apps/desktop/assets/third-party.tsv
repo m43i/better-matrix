@@ -2,11 +2,7 @@ ab_glyph	0.2.32	Apache-2.0
 ab_glyph_rasterizer	0.1.10	Apache-2.0
 accesskit	0.25.2	MIT OR Apache-2.0
 accesskit_android	0.9.1	MIT OR Apache-2.0
-accesskit_atspi_common	0.21.1	MIT OR Apache-2.0
 accesskit_consumer	0.39.2	MIT OR Apache-2.0
-accesskit_macos	0.27.2	MIT OR Apache-2.0
-accesskit_unix	0.24.1	MIT OR Apache-2.0
-accesskit_windows	0.35.2	MIT OR Apache-2.0
 accessory	2.1.1	MIT OR Apache-2.0
 adler2	2.0.1	0BSD OR MIT OR Apache-2.0
 aead	0.6.1	MIT OR Apache-2.0
@@ -802,6 +798,10 @@ ruma-identifiers-validation	0.14.0	MIT
 ruma-macros	0.20.2	MIT
 ruma-signatures	0.22.1	MIT
 rune	0.0.1	MIT
+rune-accesskit-atspi-common	0.21.1	MIT OR Apache-2.0
+rune-accesskit-macos	0.27.2	MIT OR Apache-2.0
+rune-accesskit-unix	0.24.1	MIT OR Apache-2.0
+rune-accesskit-windows	0.35.2	MIT OR Apache-2.0
 rune-core	0.0.1	MIT
 rune-edit	0.0.1	MIT
 rune-gpu	0.0.1	MIT
@@ -811,11 +811,14 @@ rune-i18n	0.1.0	MIT
 rune-image	0.0.1	MIT
 rune-justify	0.1.0	MIT
 rune-kit	0.0.1	MIT
+rune-kit-core	0.0.1	MIT
 rune-media	0.0.1	MIT
 rune-motion	0.1.0	MIT
 rune-notify	0.0.1	MIT
 rune-paint	0.0.1	MIT
+rune-present	0.0.1	MIT
 rune-preview	0.0.1	MIT
+rune-render	0.0.1	MIT
 rune-spell	0.0.1	MIT
 rune-staging	0.0.1	MIT
 rune-taffy	0.0.1	MIT

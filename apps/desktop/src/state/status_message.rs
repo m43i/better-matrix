@@ -246,21 +246,6 @@ impl State {
         join(self.status_emoji.as_deref(), &self.status_edit.text)
     }
 
-    /// Wakes the app at the local deadline of the status message of the account on screen, so
-    /// the rail stops showing it then, rather than when the server confirms it cleared; true
-    /// the first time the app is polled past it.
-    pub(super) fn status_deadline(&mut self, tx: &mut Tx) -> bool {
-        let Some(at) = self.active_account().and_then(super::AccountData::status_message_clear_at) else {
-            return false;
-        };
-        let now = super::now_ms();
-        if at > now {
-            tx.wake_after(std::time::Duration::from_millis(at - now));
-            return false;
-        }
-        self.status_deadline_passed.replace(at) != Some(at)
-    }
-
     /// Stops writing, keeping the message set.
     pub fn cancel_status_message(&mut self) {
         self.status_draft = None;

@@ -215,28 +215,109 @@ fn target_of<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<ToastTarget> {
     Some(ToastTarget { account: get("account")?.to_owned(), room_id: get("room")?.to_owned(), kind })
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
+/// How large a picture shows, in pixels on a side: plenty for any server's icon.
+const PICTURE_SIZE: u32 = 96;
+
+/// Hands posts and withdrawals to the notifications thread.
+struct Notifications {
+    requests: std::sync::mpsc::Sender<Request>,
+}
+
+enum Request {
+    Post(Box<Toast>),
+    Withdraw(String),
+    /// Shows the toast in place of the one with its id ([`Notifier::replace`]).
+    Replace(Box<Toast>),
+}
+
+impl Notifier for Notifications {
+    fn post(&self, toast: &Toast) {
+        let _ = self.requests.send(Request::Post(Box::new(toast.clone())));
+    }
+
+    fn withdraw(&self, id: &str) {
+        let _ = self.requests.send(Request::Withdraw(id.to_owned()));
+    }
+
+    fn replace(&self, toast: &Toast) {
+        let _ = self.requests.send(Request::Replace(Box::new(toast.clone())));
+    }
+
+    fn shows_pictures(&self) -> bool {
+        true
+    }
+}
+
+/// A notification picture: RGBA rows, 8 bits a channel.
+#[derive(Debug, PartialEq, Eq)]
+struct Picture {
+    side: u32,
+    rgba: Vec<u8>,
+}
+
+/// `bytes` (PNG or JPEG) as a round picture `size` pixels on a side at most: its middle square,
+/// scaled down, with the corners transparent. `None` when it can't be read.
+fn round_picture(bytes: &[u8], size: u32) -> Option<Picture> {
+    let mut square = super::square_thumbnail(bytes, size)?;
+    let radius = square.width() as f32 / 2.0;
+    for (x, y, pixel) in square.enumerate_pixels_mut() {
+        let (dx, dy) = (x as f32 + 0.5 - radius, y as f32 + 0.5 - radius);
+        // A pixel straddling the edge keeps the part of it inside, so the edge is smooth.
+        let inside = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+        pixel[3] = (f32::from(pixel[3]) * inside).round() as u8;
+    }
+    Some(Picture { side: square.width(), rgba: square.into_raw() })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+mod freedesktop;
+
+/// Keep picture decoding and system calls off the UI thread. Withdrawals go through the same
+/// queue so they cannot overtake a post while its picture is being decoded.
+#[cfg(any(unix, target_os = "windows"))]
 pub fn system(app: AppHandle<State>) -> Box<dyn Notifier> {
-    let _ = rune_notify::register(&rune_notify::Identity::new(crate::APP_ID, "Better Matrix"));
-    rune_notify::on_click(move |click| {
-        let action = clicked(click.action(), |id| click.input(id));
-        if let (Some(target), Some(action)) = (target_of(|key| click.get(key)), action) {
-            act(&app, target, action, click.activation_token().map(str::to_owned));
+    let (requests, queue) = std::sync::mpsc::channel();
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let serve = {
+        let _ = rune_notify::register(&rune_notify::Identity::new(crate::APP_ID, "Better Matrix"));
+        rune_notify::on_click(move |click| {
+            let action = clicked(click.action(), |id| click.input(id));
+            if let (Some(target), Some(action)) = (target_of(|key| click.get(key)), action) {
+                act(&app, target, action, click.activation_token().map(str::to_owned));
+            }
+        });
+        move || serve_rune(queue)
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let serve = move || freedesktop::serve(queue, move |target, action, token| act(&app, target, action, token));
+    match std::thread::Builder::new().name("notifications".into()).spawn(serve) {
+        Ok(_) => Box::new(Notifications { requests }),
+        Err(error) => {
+            eprintln!("better-matrix: could not start notifications: {error}");
+            Box::new(Silent)
         }
-    });
-    Box::new(RuneNotify)
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-struct RuneNotify;
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-impl Notifier for RuneNotify {
-    /// A message gets reply boxes (in its thread, and one for a new thread when it isn't in
-    /// one); a call, answer and decline. Rune's notifier takes no picture of its own.
-    fn post(&self, toast: &Toast) {
+fn serve_rune(queue: std::sync::mpsc::Receiver<Request>) {
+    for request in queue {
+        let toast = match request {
+            Request::Withdraw(id) => {
+                rune_notify::remove(&[&id]);
+                continue;
+            }
+            Request::Replace(toast) => {
+                rune_notify::remove(&[&toast.id]);
+                toast
+            }
+            Request::Post(toast) => toast,
+        };
         use crate::i18n::t;
         let mut n = rune_notify::Notification::new(&toast.id, &toast.title).body(&toast.body);
+        if let Some(picture) = toast.picture.as_deref().and_then(|bytes| round_picture(bytes, PICTURE_SIZE)) {
+            n = n.avatar(rune_notify::NotificationImage::rgba(picture.side, picture.side, picture.rgba));
+        }
         for (key, value) in info_of(&toast.target) {
             n = n.info(key, value);
         }
@@ -258,22 +339,6 @@ impl Notifier for RuneNotify {
         }
         rune_notify::post(&n);
     }
-
-    fn withdraw(&self, id: &str) {
-        rune_notify::remove(&[id]);
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-mod freedesktop;
-
-#[cfg(all(unix, not(target_os = "macos")))]
-pub fn system(app: AppHandle<State>) -> Box<dyn Notifier> {
-    let (requests, queue) = std::sync::mpsc::channel();
-    // Showing and hearing clicks both talk D-Bus; keep them off the UI thread.
-    let act = move |target, action, token| act(&app, target, action, token);
-    let _ = std::thread::Builder::new().name("notifications".into()).spawn(move || freedesktop::serve(queue, act));
-    Box::new(freedesktop::Freedesktop { requests })
 }
 
 #[cfg(not(any(unix, target_os = "windows")))]
@@ -283,7 +348,23 @@ pub fn system(_: AppHandle<State>) -> Box<dyn Notifier> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ToastAction, ToastKind, ToastTarget, clicked, info_of, target_of};
+    use super::{PICTURE_SIZE, ToastAction, ToastKind, ToastTarget, clicked, info_of, round_picture, target_of};
+
+    #[test]
+    fn a_picture_should_be_cropped_square_and_round() {
+        let mut png = Vec::new();
+        let wide = image::RgbaImage::from_pixel(300, 200, image::Rgba([200, 10, 10, 255]));
+        let written = wide.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png);
+        let picture = written.ok().and_then(|()| round_picture(&png, PICTURE_SIZE)).expect("a picture");
+        let alpha = |x: u32, y: u32| picture.rgba[((y * picture.side + x) * 4 + 3) as usize];
+        let middle = PICTURE_SIZE / 2;
+        assert_eq!((picture.side, alpha(0, 0), alpha(middle, middle)), (PICTURE_SIZE, 0, 255));
+    }
+
+    #[test]
+    fn bytes_that_are_no_picture_should_give_none() {
+        assert_eq!(round_picture(b"not a picture", PICTURE_SIZE), None);
+    }
 
     #[test]
     fn a_click_on_the_notification_itself_should_open_it() {

@@ -123,7 +123,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     };
     let mut body = row().w_full().grow(1.0).min_h(0.0);
     if !s.accounts.is_empty() && !room_window {
-        body = body.child(rail::rail(s, account, &p));
+        body = body.child(rail::rail(s, account, &p, cx));
     }
     let mut base = col().w_full().h_full().fill(p.bg);
 

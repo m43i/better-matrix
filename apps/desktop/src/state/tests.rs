@@ -3027,16 +3027,13 @@ fn a_decoded_attachment_preview_should_refresh_without_another_user_action() {
     );
     let (request, _) = commands.try_next().unwrap();
     let bytes: Arc<[u8]> = include_bytes!("../../../../packaging/icons/better-matrix-256.png").as_slice().into();
-    apply(
-        &mut s,
-        Event::MediaLoaded {
-            request,
-            media: MediaRef::opaque("cat.png"),
-            size: MediaSize::Original,
-            bytes: bytes.clone(),
-        },
-    );
-    s.media.decode(bytes).unwrap().wait().unwrap();
+    apply(&mut s, Event::MediaLoaded { request, media: MediaRef::opaque("cat.png"), size: MediaSize::Original, bytes });
+    let PreviewContent::Image { status: ImageStatus::Decoding(image), .. } = &s.preview.as_ref().unwrap().content
+    else {
+        panic!("the original should be decoding");
+    };
+    media::wait_for_image(image);
+    assert!(image.error().is_none());
     assert!(s.poll(&mut Tx::default()), "finishing the original decode must rebuild the viewer");
     assert!(!s.poll(&mut Tx::default()), "a ready preview should stop rebuilding");
 }
@@ -8797,21 +8794,27 @@ fn a_scheduled_message_refused_after_leaving_should_be_kept_as_a_draft() {
 }
 
 #[test]
-fn a_scheduled_message_coming_due_should_list_them_again() {
+fn a_scheduled_message_coming_due_during_sleep_should_list_them_again_once() {
     let (mut s, mut commands) = state();
     let id = writing(&mut s, &mut commands);
-    s.poll(&mut Tx::default());
+    let mut rt = rune::Runtime::new(s, |_, _| rune::el(), (100.0, 100.0), rune::Env::new(true, 1.0));
+    rt.poll = Some(|s, _, tx| s.poll(tx));
+    rt.set_wall_time(std::time::UNIX_EPOCH);
+    rt.frame(0.0);
+    drain(&mut commands);
     let message = matrix_core::ScheduledMessage {
         delay_id: "d1".into(),
         room_id: "!one:x".into(),
-        send_at_ms: 1,
+        send_at_ms: 60_000,
         body: None,
         failed: None,
     };
-    apply(&mut s, Event::ScheduledMessages { account: id, messages: vec![message] });
-    drain(&mut commands);
-    s.poll(&mut Tx::default());
-    s.poll(&mut Tx::default());
+    rt.update(move |s, tx| s.apply(Event::ScheduledMessages { account: id, messages: vec![message] }, tx));
+    rt.frame(0.0);
+    assert!(!all_commands(&mut commands).iter().any(|cmd| matches!(cmd, Command::ListScheduled { .. })));
+    rt.advance_wall_time(std::time::Duration::from_secs(61));
+    rt.frame(0.0);
+    rt.frame(0.0);
     let listed = all_commands(&mut commands)
         .into_iter()
         .filter(|command| matches!(command, Command::ListScheduled { .. }))
@@ -10136,9 +10139,9 @@ fn an_idle_location_card_should_redraw_once_at_expiry() {
     let mut tx = Tx::default();
     let until = now_ms() + 1000;
     s.watch_location_expiry(until, &mut tx);
-    assert!(!s.expire_locations(until - 1, &mut tx));
-    assert!(s.expire_locations(until, &mut tx));
-    assert!(!s.expire_locations(until + 1, &mut tx));
+    assert!(!s.expire_locations(until - 1));
+    assert!(s.expire_locations(until));
+    assert!(!s.expire_locations(until + 1));
 }
 
 #[test]
