@@ -2731,16 +2731,20 @@ impl State {
                     call.send(crate::calls::Control::Signal(signal.clone()));
                 }
                 // A ring is over once its session emptied, or once the user joined it from
-                // another device.
-                if matches!(self.rings.get(&(account.clone(), room_id.clone())), Some((_, Ring::Rtc { .. }))) {
+                // another device; so is one still waiting for the call service lookup.
+                let key = (account.clone(), room_id.clone());
+                let rings = matches!(self.rings.get(&key), Some((_, Ring::Rtc { .. })));
+                if rings || self.deferred.contains_key(&key) {
                     let found = self.accounts.get(account).map(|r| &r.account);
                     let over =
                         found.and_then(|found| room_of(found, room_id).map(|room| (room, &found.sticky))).is_some_and(
                             |(room, sticky)| !call_under_way(&room, sticky) || joined_elsewhere(&room, sticky),
                         );
                     if over {
-                        let (account, room_id) = (account.clone(), room_id.clone());
-                        self.end_ring(&account, &room_id);
+                        self.deferred.remove(&key);
+                        if rings {
+                            self.end_ring(&key.0, &key.1);
+                        }
                     }
                 }
             }
@@ -7521,6 +7525,37 @@ mod tests {
         let decline = Command::DeclineCall { account: account.id().clone(), room_id: ROOM.into() };
         state.dispatch(Envelope { request: RequestId(1), command: decline });
         assert_eq!(finished(&events, RequestId(1)), Ok(()));
+        account.rtc_answered(Some("https://livekit.example.org".into()));
+        let again = tokio::time::timeout(Duration::from_secs(5), heard.recv()).await.expect("heard again");
+        state.signal(again.expect("a signal"));
+        assert!(state.rings.is_empty());
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn a_ring_answered_elsewhere_while_its_call_service_was_looked_up_should_not_ring() {
+        let server = crate::test_server::Server::new(crate::test_server::thread_response);
+        let (mut state, account, _events, mut heard) = calling(&server, true).await;
+        state.signal(ada_rings(&account));
+        // The user's laptop joins the call, then leaves it, before the lookup answers.
+        let me = account.id().to_string();
+        let now = now_ms();
+        let laptop = serde_json::json!({
+            "type": "org.matrix.msc4143.rtc.member", "sender": me, "event_id": "$laptop",
+            "origin_server_ts": now, "msc4354_sticky": { "duration_ms": 3_600_000 },
+            "content": {
+                "slot_id": "m.call#ROOM",
+                "application": { "type": "m.call" },
+                "transports": { "published": [
+                    { "type": "livekit", "livekit_service_url": "https://jwt.example.org", "livekit_alias": "!room" }
+                ] },
+                "member": { "id": "laptop", "device_id": "LAPTOP", "user_id": me, "membership": "join" },
+                "msc4354_sticky_key": "laptop",
+            }
+        });
+        assert!(account.sticky.heard(ROOM, &laptop, true, now).is_some(), "the laptop is in the call");
+        state.signal(crate::calls::Signal::Members { account: account.id().clone(), room_id: ROOM.into() });
+        account.sticky.left(ROOM, &me);
         account.rtc_answered(Some("https://livekit.example.org".into()));
         let again = tokio::time::timeout(Duration::from_secs(5), heard.recv()).await.expect("heard again");
         state.signal(again.expect("a signal"));

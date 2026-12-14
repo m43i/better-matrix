@@ -973,12 +973,14 @@ function findClose(source: string, from: number, delimiter: string): number {
 // ----- Matrix HTML, as Rune's `serialize_html` writes it --------------------------------------
 
 /**
- * Plain words as Matrix HTML: escaped, so no reader reads Markdown in them, their lines and runs
- * of spaces (an indented line) kept.
+ * Plain words as Matrix HTML: escaped, so no reader reads Markdown in them, their lines, runs of
+ * spaces and indentation kept (a tab as four spaces).
  */
 export function literalHtml(text: string): string {
   return escapeHtml(text)
+    .replace(/\t/g, '    ')
     .replace(/ (?= )/g, '&nbsp;')
+    .replace(/(^|\n) /g, '$1&nbsp;')
     .replace(/\n/g, '<br>');
 }
 

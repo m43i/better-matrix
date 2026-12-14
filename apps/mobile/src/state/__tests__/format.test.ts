@@ -112,6 +112,15 @@ describe('outgoingText', () => {
     ]);
   });
 
+  it("should keep a literal line's single space and tab of indentation", () => {
+    expect(htmlBlocks(literalHtml('a\n b\n\tc'))).toEqual([
+      {
+        type: 'paragraph',
+        inlines: [{ type: 'text', text: 'a\n\u00a0b\n\u00a0\u00a0\u00a0 c', marks: {} }],
+      },
+    ]);
+  });
+
   it('should send plain words without HTML', () => {
     expect(sent('5 * 3 = 15').html).toBeNull();
   });
