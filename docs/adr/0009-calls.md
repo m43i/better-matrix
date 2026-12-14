@@ -225,7 +225,8 @@ Date: 2026-11-16
   from when it came, not from the lookup. A MatrixRTC ring
   sounds only on an account that has a call service to join with, while the room's session
   still has someone in it; one heard before the call service lookup answered is heard again
-  once it names a service, if it still rings then; it stops when the session empties or the user joins it from another
+  once it names a service, if it still rings then (at most `RING_CAP` from when it came, and not
+  once the user declined or answered meanwhile: `State::deferred` numbers it); it stops when the session empties or the user joins it from another
   device (one of their memberships besides this device's own). A one-to-one invite naming no invitee
   rings only in a direct chat. A one-to-one invite's
   candidates that arrive while it rings are kept and used when answering. Answering once the

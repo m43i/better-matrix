@@ -203,7 +203,8 @@ Date: 2026-11-16
   (`data-mx-maths`, its LaTeX the fallback). On send, `state/format.ts` turns the text into the
   body and the Matrix HTML the desktop's rich field sends (as Rune's `to_html` writes it), HTML
   only when formatted; a numbered list starts at its first item's number (`<ol start>`), so
-  items set apart by blank lines keep counting; `editDraft` writes a message's HTML back as
+  items set apart by blank lines keep counting, and a list numbered `1.` throughout counts on
+  past blank lines as Markdown reads it; `editDraft` writes a message's HTML back as
   markers and pills for an edit. Markers are read a line at a time, except a spoiler: a `||` pair over several lines is
   closed and opened again on each line it covers, after the line's prefix, blank lines
   included, never into a code block, and only when a later line closes it; the body gives the
@@ -413,8 +414,9 @@ Date: 2026-11-16
     the module's `onAction` while JavaScript listens, else queued for `takePendingActions` (an
     Answer that launched the app), never both. An answer or decline waits up to 30 s for its ring
     to reach the store (`whenRinging`: a cold start's first sync); an answer whose ring never
-    comes, or that the engine doesn't take (the microphone refused, the ring gone), takes the
-    call screen down; a hang-up before the engine took the answer declines the ring instead
+    comes still goes when the account knows the room (the engine joins a call still under way,
+    `lapsed_answer`); one that can't go, or that the engine doesn't take (the microphone refused,
+    no call), takes the call screen down; a hang-up before the engine took the answer declines the ring instead
     (once it reaches the store), and the call screen keeps its memory of it meanwhile. A
     hang-up after it is `HangUpIn` the ring's room: the engine, not the lagging store, decides
     whether that is still the call under way, so a late End never ends a newer call. A reply
@@ -757,11 +759,14 @@ Date: 2026-11-16
   2000 bytes, 32 nested groups or commands, or 8000 bytes of output, a formula shows as its
   LaTeX; a `<div>` formula gets its own line) and custom emoji as pictures in the line. Tables
   are a grid under their head row, each column as wide as its longest cell up to a limit (then
-  its cells wrap), scrolling sideways past the screen's width.
+  its cells wrap), scrolling sideways past the screen's width; one over 1000 cells (padded out) reads as a line
+  per row instead.
 - **Markdown without HTML:** a plain body, and a room's topic in room info, show their Markdown
   formatted, as the desktop does with the engine's `markdown::to_html` (`typedBlocks`,
   `state/markdown.ts`): markdown-it with CommonMark, tables and strikethrough, raw HTML shown as
-  typed, line breaks kept, task boxes as ☐ and ☑. Text using no Markdown beyond paragraphs stays
+  typed, line breaks kept, task boxes as ☐ and ☑, images as links. A bare web address is read
+  whole (markdown-it's inline linkify) so its `_` and `*` stay as typed, as the engine's
+  `addresses_as_typed` keeps them. Text using no Markdown beyond paragraphs and addresses stays
   plain.
 - **Message kinds:** emotes read "* Name action" (`prepare` puts the name before the first
   paragraph); places are `LocationCard`s; a message the push rules say mentions the user

@@ -156,6 +156,9 @@ describe('pushActionOf', () => {
 });
 
 describe('act', () => {
+  const answering = { type: 'answer' as const, account: ADA, roomId: '!r', video: false };
+  const allowed = { microphone: true, camera: true };
+
   afterEach(() => {
     jest.useRealTimers();
   });
@@ -168,6 +171,20 @@ describe('act', () => {
     await done;
     expect(ended).toEqual([`${ADA}|!r`]);
     expect(commands()).toEqual([]);
+  });
+
+  it("an answer whose ring never came should still join the room's call once its room is known", async () => {
+    jest.useFakeTimers();
+    const { engine, sent, store, ended, surfaces, commands } = setup();
+    signIn(engine);
+    const access = { prepare: () => undefined, known: () => allowed, ask: async () => allowed };
+    const done = act(store, answering, surfaces, access);
+    jest.advanceTimersByTime(WAIT_MS);
+    await jest.runAllTimersAsync();
+    expect(commands()).toEqual(['AnswerCall']);
+    finish(engine, sent, null);
+    await done;
+    expect(ended).toEqual([]);
   });
 
   it('hanging up before the answer reached its ring should decline it once it comes', async () => {

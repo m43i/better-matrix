@@ -1098,6 +1098,9 @@ function serialize(blocks: Block[], pills: Placeholders): string {
   const dirs = directions(blocks);
   let out = '';
   let i = 0;
+  // The number the next item of a numbered list goes on with past blank lines, as Markdown counts
+  // `1. a`, a blank line, `1. b`: one list, numbered 1 and 2.
+  let counting: number | null = null;
 
   while (i < blocks.length) {
     const block = blocks[i]!;
@@ -1120,6 +1123,7 @@ function serialize(blocks: Block[], pills: Placeholders): string {
         }
 
         out += `<pre${dir}><code>${lines.join('\n')}</code></pre>`;
+        counting = null;
         break;
       }
 
@@ -1144,15 +1148,19 @@ function serialize(blocks: Block[], pills: Placeholders): string {
 
             // A numbered list starts at its first item's number, as Markdown reads one: items
             // apart (`1. a`, a blank line, `2. b`) keep counting rather than each reading 1.
-            const start =
+            const start: number =
               next === 'ol' && open.length + 1 === depth && item.number !== undefined
-                ? item.number
+                ? depth === 1 && item.number === 1 && counting !== null
+                  ? counting
+                  : item.number
                 : 1;
 
+            if (open.length === 0) counting = next === 'ol' ? start : null;
             out += `<${next}${start === 1 ? '' : ` start="${start}"`}${dirs[i]}>`;
             open.push(next);
           }
 
+          if (depth === 1 && counting !== null) counting++;
           out += `<li${dirs[i]}>${serializeRuns(blocks[i]!.runs, pills)}</li>`;
           i++;
         }
@@ -1163,10 +1171,13 @@ function serialize(blocks: Block[], pills: Placeholders): string {
 
       case 'quote':
         out += `<blockquote${dirs[i]}>${serializeRuns(block.runs, pills)}</blockquote>`;
+        counting = null;
         i++;
         break;
       case 'paragraph':
         out += `<p${dirs[i]}>${serializeRuns(block.runs, pills)}</p>`;
+
+        if (block.runs.some((run) => run.text !== '')) counting = null;
         i++;
         break;
     }

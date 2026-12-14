@@ -116,6 +116,18 @@ describe('outgoingText', () => {
     );
   });
 
+  it('should keep counting a list numbered 1 throughout whose items stand apart', () => {
+    expect(sent('1. a\n\n1. b\n\n1. c').html).toBe(
+      '<ol><li>a</li></ol><p></p><ol start="2"><li>b</li></ol><p></p><ol start="3"><li>c</li></ol>',
+    );
+  });
+
+  it('should start a numbered list afresh after words between', () => {
+    expect(sent('1. a\n\nthen\n\n1. b').html).toBe(
+      '<ol><li>a</li></ol><p></p><p>then</p><p></p><ol><li>b</li></ol>',
+    );
+  });
+
   it('should nest an indented item in the list above', () => {
     expect(sent('- one\n  - inner\n- two').html).toBe(
       '<ul><li>one</li><ul><li>inner</li></ul><li>two</li></ul>',

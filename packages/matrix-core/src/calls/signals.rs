@@ -34,6 +34,9 @@ pub(crate) enum Signal {
     RingLapsed { account: AccountId, room_id: String, ring: u64 },
     /// A ring's caller was looked up: the engine's own, with the ring's number.
     RingReady(Box<(super::IncomingCall, u64)>),
+    /// A ring heard before the call service lookup answered, once it answered (or the ring ran
+    /// out): the engine's own, numbered so that declining or answering meanwhile drops it.
+    Deferred { ring: u64, signal: Box<Signal> },
     /// The user is no longer in a room (left elsewhere, kicked, banned): its call ends.
     Left { account: AccountId, room_id: String },
 }

@@ -237,7 +237,9 @@ export async function act(
       };
 
       const rang = await waiting.done;
-      const tried = rang && !hungUp;
+      // A ring that lapsed before the engine heard it (a cold start's lookups outlast it) never
+      // reaches the store, but the room's call may still be under way: the answer joins it then.
+      const tried = !hungUp && (rang || knowsRoom(store.getState(), action.account, action.roomId));
 
       const answered =
         tried &&

@@ -354,6 +354,14 @@ describe('tables', () => {
     ]);
   });
 
+  it('should read a table too big for a grid as lines of its cells', () => {
+    const wide = `<tr>${'<td>x</td>'.repeat(200)}</tr>`;
+    const blocks = htmlBlocks(`<table>${wide}${'<tr><td>y</td></tr>'.repeat(10)}</table>`);
+
+    expect(blocks.every((block) => block.type === 'paragraph')).toBe(true);
+    expect(blocks).toHaveLength(11);
+  });
+
   it('should head a table without a thead by its first row of header cells', () => {
     const [table] = htmlBlocks('<table><tr><th>a</th></tr><tr><td>1</td></tr></table>');
 

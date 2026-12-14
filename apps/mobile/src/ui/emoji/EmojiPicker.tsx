@@ -186,7 +186,7 @@ export function EmojiPicker({
   };
 
   return (
-    <View style={[styles.picker, { backgroundColor: palette.bg }]}>
+    <View style={[styles.picker, { backgroundColor: palette.sheet }]}>
       <View
         style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.divider }]}
       >

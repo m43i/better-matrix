@@ -2399,6 +2399,9 @@ struct State {
     /// The number of the next ring.
     #[cfg(feature = "native-media")]
     next_ring: u64,
+    /// Rings waiting for their account's call service lookup, by room: each ring's number.
+    #[cfg(feature = "native-media")]
+    deferred: HashMap<(AccountId, String), u64>,
     /// When the last status was chosen (`Command::SetStatus`), in ms since the epoch: each is
     /// stamped later than the one before, even within one millisecond.
     status_stamp: u64,
@@ -2449,6 +2452,8 @@ impl State {
             rings: HashMap::new(),
             #[cfg(feature = "native-media")]
             next_ring: 0,
+            #[cfg(feature = "native-media")]
+            deferred: HashMap::new(),
             status_stamp: 0,
             message_number: 0,
             #[cfg(feature = "native-media")]
@@ -2758,11 +2763,15 @@ impl State {
                 // answer naming no service drops it.
                 if !found.rtc_looked_up() {
                     let (found, signals) = (found.clone(), self.signals.clone());
+                    let until = crate::calls::ring_deadline(until, now_ms());
                     let wait = std::time::Duration::from_millis(until.saturating_sub(now_ms()));
+                    let ring = self.next_ring;
+                    self.next_ring += 1;
+                    self.deferred.insert((account.clone(), room_id.clone()), ring);
                     tokio::spawn(async move {
-                        if found.rtc_service_within(wait).await.is_some() {
-                            let _ = signals.send(Signal::Ring { account, room_id, caller, video, until });
-                        }
+                        found.rtc_service_within(wait).await;
+                        let signal = Box::new(Signal::Ring { account, room_id, caller, video, until });
+                        let _ = signals.send(Signal::Deferred { ring, signal });
                     });
                     return;
                 }
@@ -2774,6 +2783,15 @@ impl State {
             Signal::Left { account, room_id } => {
                 self.leave_calls_in(&account, &room_id);
                 drop(self.end_locations(|owner, room| owner == &account && room == room_id));
+            }
+            Signal::Deferred { ring, signal } => {
+                if let Signal::Ring { ref account, ref room_id, .. } = *signal {
+                    let key = (account.clone(), room_id.clone());
+                    if self.deferred.get(&key) == Some(&ring) {
+                        self.deferred.remove(&key);
+                        self.signal(*signal);
+                    }
+                }
             }
             Signal::RingLapsed { account, room_id, ring } => {
                 if self.ringing(&account, &room_id, ring) {
@@ -2979,6 +2997,7 @@ impl State {
             }
             #[cfg(feature = "native-media")]
             Command::AnswerCall { account, room_id, video } => {
+                self.deferred.remove(&(account.clone(), room_id.clone()));
                 let ring = self.end_ring(&account, &room_id).filter(|ring| ring.until() > now_ms());
                 let result = match (self.account(&account), ring) {
                     (Ok(found), Some(Ring::Rtc { .. })) => {
@@ -3006,6 +3025,7 @@ impl State {
             }
             #[cfg(feature = "native-media")]
             Command::DeclineCall { account, room_id } => {
+                self.deferred.remove(&(account.clone(), room_id.clone()));
                 if let (Some(Ring::Direct { invite, .. }), Ok(found)) =
                     (self.end_ring(&account, &room_id), self.account(&account))
                 {
@@ -7490,6 +7510,42 @@ mod tests {
         let again = tokio::time::timeout(Duration::from_secs(5), heard.recv()).await.expect("heard again");
         state.signal(again.expect("a signal"));
         assert!(state.rings.contains_key(&(account.id().clone(), ROOM.to_owned())));
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn a_ring_declined_while_its_call_service_was_looked_up_should_not_ring() {
+        let server = crate::test_server::Server::new(crate::test_server::thread_response);
+        let (mut state, account, events, mut heard) = calling(&server, true).await;
+        state.signal(ada_rings(&account));
+        let decline = Command::DeclineCall { account: account.id().clone(), room_id: ROOM.into() };
+        state.dispatch(Envelope { request: RequestId(1), command: decline });
+        assert_eq!(finished(&events, RequestId(1)), Ok(()));
+        account.rtc_answered(Some("https://livekit.example.org".into()));
+        let again = tokio::time::timeout(Duration::from_secs(5), heard.recv()).await.expect("heard again");
+        state.signal(again.expect("a signal"));
+        assert!(state.rings.is_empty());
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn a_ring_waiting_for_its_call_service_should_ring_no_longer_than_any_ring() {
+        let server = crate::test_server::Server::new(crate::test_server::thread_response);
+        let (mut state, account, _events, mut heard) = calling(&server, true).await;
+        let ten_minutes = now_ms() + 10 * 60 * 1000;
+        let ring = crate::calls::Signal::Ring {
+            account: account.id().clone(),
+            room_id: ROOM.into(),
+            caller: "@ada:example.org".into(),
+            video: false,
+            until: ten_minutes,
+        };
+        state.signal(ring);
+        account.rtc_answered(Some("https://livekit.example.org".into()));
+        let again = tokio::time::timeout(Duration::from_secs(5), heard.recv()).await.expect("heard again");
+        state.signal(again.expect("a signal"));
+        let (_, ring) = state.rings.get(&(account.id().clone(), ROOM.to_owned())).expect("rings");
+        assert!(ring.until() <= now_ms() + crate::calls::RING_CAP);
     }
 
     #[cfg(feature = "native-media")]

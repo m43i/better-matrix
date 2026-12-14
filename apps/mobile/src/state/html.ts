@@ -523,9 +523,7 @@ function toBlocks(nodes: Node[], marks: Marks): Block[] {
     } else if (node.name === 'hr') {
       blocks.push({ type: 'rule' });
     } else if (node.name === 'table') {
-      const table = tableBlock(node, marks);
-
-      if (table) blocks.push(table);
+      blocks.push(...tableBlocks(node, marks));
     } else {
       blocks.push(...toBlocks(node.children, marks));
     }
@@ -536,8 +534,14 @@ function toBlocks(nodes: Node[], marks: Marks): Block[] {
   return blocks;
 }
 
-/** A table's cells: its head row (`<thead>`, or a first row of `<th>` alone) and body rows. */
-function tableBlock(table: Element, marks: Marks): Block | null {
+/** The most cells a table shows as a grid: a ragged one padded out could be millions of views. */
+const TABLE_CELLS = 1000;
+
+/**
+ * A table's cells: its head row (`<thead>`, or a first row of `<th>` alone) and body rows. One
+ * with more cells than a grid shows reads as lines instead, each row's cells apart.
+ */
+function tableBlocks(table: Element, marks: Marks): Block[] {
   interface Row {
     cells: Inline[][];
     /** Whether every cell is a `<th>`. */
@@ -584,14 +588,23 @@ function tableBlock(table: Element, marks: Marks): Block | null {
 
   const width = Math.max(headRow?.length ?? 0, ...rows.map((row) => row.length));
 
-  if (width === 0) return null;
+  if (width === 0) return [];
+
+  if (width * (rows.length + (headRow ? 1 : 0)) > TABLE_CELLS) {
+    return [...(headRow ? [headRow] : []), ...rows].map((row) => ({
+      type: 'paragraph',
+      inlines: row.flatMap((cell, index) =>
+        index === 0 ? cell : [{ type: 'text' as const, text: ' · ', marks: {} }, ...cell],
+      ),
+    }));
+  }
 
   const padded = (row: Inline[][]) => [
     ...row,
     ...Array.from({ length: width - row.length }, (): Inline[] => []),
   ];
 
-  return { type: 'table', head: headRow ? padded(headRow) : null, rows: rows.map(padded) };
+  return [{ type: 'table', head: headRow ? padded(headRow) : null, rows: rows.map(padded) }];
 }
 
 function withMark(marks: Marks, name: string): Marks {
