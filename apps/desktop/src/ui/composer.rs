@@ -33,6 +33,7 @@ pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palett
     let pill_palette = *p;
     let input = text_input(&c.edit, font::BODY)
         .key(composer_field(target))
+        .label(placeholder.to_owned())
         .placeholder(placeholder.to_owned(), p.text_muted)
         .color(p.text)
         .w_full()

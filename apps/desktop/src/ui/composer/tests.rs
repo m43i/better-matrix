@@ -30,6 +30,15 @@ fn field(rt: &Runtime<State>, target: ComposerTarget) -> rune::ElementInfo {
 }
 
 #[test]
+fn the_composer_should_keep_its_accessible_name_while_typing() {
+    for (target, label) in [(ComposerTarget::Room, "Message #general"), (ComposerTarget::Thread, "Reply in thread…")]
+    {
+        let rt = draft(target, "Work in progress");
+        assert_eq!(field(&rt, target).label.as_deref(), Some(label));
+    }
+}
+
+#[test]
 fn the_composers_typst_button_should_open_the_source_editor() {
     for target in [ComposerTarget::Room, ComposerTarget::Thread] {
         let mut rt = draft(target, "Keep this draft");

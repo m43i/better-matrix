@@ -19,16 +19,16 @@ use matrix_core::{AccountId, Status};
 
 /// The menu, at most as tall as the `window` leaves room for: in a short window it scrolls, so
 /// Settings and Sign out stay reachable.
-pub fn account_menu(s: &State, window: [f32; 2], p: &Palette) -> El {
+pub fn account_menu(s: &State, window: [f32; 2], p: &Palette, now: u64) -> El {
     let mut panel = popover_panel(p).key("account-menu");
     if let Some(account) = s.active_account() {
         // Writing a status message, the menu is only that: it stays short and on screen.
         if s.status_draft.as_ref() == Some(&account.summary.id) {
-            let editor = panel.w(360.0).child(status_message(s, account, p));
+            let editor = panel.w(360.0).child(status_message(s, account, p, now));
             let editor = editor.max_h((window[1] - 16.0).max(100.0)).scroll(rune::ScrollSpec { stick_bottom: false });
             return super::components::popover(editor, ACCOUNT_BUTTON, Side::Right, Align::End, 10.0);
         }
-        panel = panel.child(status_message(s, account, p)).child(divider(p));
+        panel = panel.child(status_message(s, account, p, now)).child(divider(p));
         panel = status_rows(panel, &account.summary.id, account.status, p).child(divider(p));
     }
     panel = panel.child(text(t!("accounts.heading")).font(font::SECTION).color(p.text_muted).px(12.0).py(6.0));
@@ -96,7 +96,7 @@ pub fn account_menu(s: &State, window: [f32; 2], p: &Palette) -> El {
 
 /// The status message of the account on screen: the one set (pressed, it is written again; ×
 /// clears it), or, while writing, a field with an emoji button, Save, and messages to pick.
-fn status_message(s: &State, account: &AccountData, p: &Palette) -> El {
+fn status_message(s: &State, account: &AccountData, p: &Palette, now: u64) -> El {
     let id = account.summary.id.clone();
     let writing = s.status_draft.as_ref() == Some(&id);
     let field = || row().h(36.0).px(6.0).gap(8.0).center_y().radius(8.0).fill(p.bg).border(1.0, p.divider);
@@ -137,7 +137,7 @@ fn status_message(s: &State, account: &AccountData, p: &Palette) -> El {
                     .children(clear)
                     .on_press(State::edit_status_message),
             )
-            .children(account.status_message_clear_at().filter(|at| *at > crate::state::now_ms()).map(|at| {
+            .children(account.status_message_clear_at().filter(|at| *at > now).map(|at| {
                 text(tf!("status_message.expires_at", time = when(at)))
                     .font(font::META)
                     .color(p.text_muted)
@@ -175,7 +175,7 @@ fn status_message(s: &State, account: &AccountData, p: &Palette) -> El {
     .on_press(|s: &mut State| s.toggle_popover(Popover::Emoji(EmojiFor::StatusMessage)));
     let expiry = &s.status_expiry;
     let picking = expiry.picker != StatusExpiryPicker::Closed;
-    let choice = expiry.choice.current(crate::state::now_ms());
+    let choice = expiry.choice.current(now);
     let current = match choice {
         StatusExpiry::At(at) => when(at),
         other => other.label().to_owned(),

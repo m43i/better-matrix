@@ -35,7 +35,8 @@
         "../../scripts/dev-cargo.ts",
         "run",
         "--package=better-matrix-desktop",
-        "--locked"
+        "--locked",
+        "--"
       ]
     },
     "better-matrix-cargo#check": {
@@ -44,7 +45,7 @@
     },
     "better-matrix-cargo#test": {
       "inputs": ["$TURBO_DEFAULT$", "scripts/dev-cargo.ts"],
-      "command": ["bun", "scripts/dev-cargo.ts", "test", "--workspace", "--locked"]
+      "command": ["bun", "scripts/dev-cargo.ts", "test", "--workspace", "--locked", "--"]
     },
     "better-matrix-cargo#lint": {
       "inputs": ["$TURBO_DEFAULT$", "scripts/dev-cargo.ts"],

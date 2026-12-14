@@ -848,8 +848,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     Rune Kit's image zoom math keeps the picture between fit and eight times fit and bounds
     dragging to its edges. The thumbnail and original share one view for each visit to a file.
     Moving to another item resets it.
-  - PDFs render on a worker with hayro, a pure-Rust rasteriser, so no platform needs a system
-    library. Rune’s PDF preview is specific to macOS. Pages arrive one by one as `rune::Pixels` at 2× point size, up to 60.
+  - Rune's PDF preview is specific to macOS. To support every desktop without a system
+    library, a worker renders PDFs with hayro, a pure-Rust rasteriser. Up to 60 pages arrive
+    one by one as `rune::Pixels` at 2× point size.
   - A PDF render stops at 40 million pixels (160 MiB), draws pages above 8 million pixels
     smaller, and stops when the preview closes.
 - **Attachment actions:** `AttachmentAction` flows through `State::act_on_attachment`. Copy
