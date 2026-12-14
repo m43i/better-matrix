@@ -26,7 +26,7 @@
     "ubrn:ios": "bun --cwd packages/matrix-native ubrn:ios",
     "lint:js": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix --deny-warnings .",
-    "dev:desktop": "turbo run dev --filter=better-matrix-desktop",
+    "dev:desktop": "turbo run dev --filter=better-matrix-desktop --",
     "prebuild": "bun --cwd apps/mobile prebuild",
     "dev:ios": "bun run ubrn:ios && bun --cwd apps/mobile ios",
     "dev:android": "bun run ubrn:android && bun --cwd apps/mobile android"
