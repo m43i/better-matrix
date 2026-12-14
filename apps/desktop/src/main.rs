@@ -82,6 +82,11 @@ fn spec() -> AppSpec<State> {
             }),
             ("demo-messages", demo::message_features),
             ("demo-markdown", demo::markdown),
+            // In a theme whose accent isn't the field's own blue, so a pasted link shows its colour.
+            ("demo-markdown-apart", |s| {
+                demo::markdown_apart(s);
+                s.settings.dark_theme = state::ThemeId::Preset(state::Preset::Claude);
+            }),
             ("demo-mentions", |s| demo::typing(s, "Thanks @gr")),
             ("demo-commands", |s| demo::typing(s, "/")),
             ("demo-emoji-suggestions", |s| demo::typing(s, "Great :pa")),

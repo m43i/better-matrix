@@ -73,7 +73,8 @@ fn convert(html: &str, hold: bool) -> Option<String> {
         } else if closing {
             writer.close(&name);
         } else {
-            writer.open(&name, tag)?;
+            let lone = name == "ol" && one_item(rest);
+            writer.open(&name, tag, lone)?;
         }
     }
     writer.finish()
@@ -94,11 +95,63 @@ enum Container {
 struct List {
     ordered: bool,
     next: u64,
+    /// Its number when it's numbered, from 1, with one item: one of a run [`Apart`] counts on.
+    lone: Option<u64>,
     /// Whether an item was written: the first keeps the blank line before the list.
     started: bool,
     /// Whether its markers are the other spelling (`*`, `1)`), as a list right after one of its
     /// kind needs, or Markdown reads the two as one.
     other: bool,
+}
+
+/// A run of one-item numbered lists set apart by words (`1. a`, its description, `1. b`), as
+/// clients that write every item as its own `<ol>` send them: they count on, as the sender meant,
+/// where read as written every item would show 1.
+struct Apart {
+    /// How many containers the run's lists are in.
+    depth: usize,
+    /// The last list's number.
+    count: u64,
+    /// Whether words came after it: a list right after another starts afresh.
+    words: bool,
+}
+
+/// Whether the list whose opening tag came just before `rest` has one item of its own.
+fn one_item(rest: &str) -> bool {
+    let (mut depth, mut items) = (0usize, 0usize);
+    let mut rest = rest;
+    while let Some(start) = rest.find('<') {
+        let Some(end) = rest[start..].find('>').map(|end| start + end) else { break };
+        let tag = &rest[start..=end];
+        rest = &rest[end + 1..];
+        match tag_name(tag) {
+            Some((name, false)) if name == "ul" || name == "ol" => depth += 1,
+            Some((name, true)) if name == "ul" || name == "ol" => match depth.checked_sub(1) {
+                Some(outer) => depth = outer,
+                None => break,
+            },
+            Some((name, false)) if name == "li" && depth == 0 => {
+                items += 1;
+                if items > 1 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    items == 1
+}
+
+/// Whether a list's `start` is 1 as the mobile app reads it (`parseInt`): its leading number, and
+/// 1 when it has none (`-2` and `18446744073709551615` aren't).
+fn from_one(start: &str) -> bool {
+    let start = start.trim();
+    let (negative, digits) = match start.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, start.strip_prefix('+').unwrap_or(start)),
+    };
+    let digits = &digits[..digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len())];
+    digits.is_empty() || (!negative && digits.trim_start_matches('0') == "1")
 }
 
 /// The highest number a Markdown list item can have (nine digits).
@@ -189,6 +242,8 @@ struct Writer {
     /// The level and kind of the list closed last, and whether its markers were the other
     /// spelling ([`List::other`]).
     closed: Option<(usize, bool, bool)>,
+    /// The run of one-item numbered lists going on, if one is.
+    apart: Option<Apart>,
     /// Each custom emoji's short code and picture: one short code names one picture.
     emoji: Vec<(String, String)>,
     /// Why the HTML can't be written: something Markdown can't carry.
@@ -318,7 +373,24 @@ impl Writer {
         }
     }
 
-    fn open(&mut self, name: &str, tag: &str) -> Option<()> {
+    /// Notes a block ended in the containers open now: words go on a run of lists set apart
+    /// there; anything else ends it, and any run inside.
+    fn ended(&mut self, words: bool) {
+        let depth = self.containers.len();
+        match &mut self.apart {
+            Some(apart) if apart.depth == depth && words => apart.words = true,
+            Some(apart) if apart.depth >= depth => self.apart = None,
+            _ => {}
+        }
+    }
+
+    /// Whether the next line written opens a list item: its marker is still to be written.
+    fn opens_item(&self) -> bool {
+        self.containers.iter().any(|container| matches!(container, Container::Item { marker: Some(_), .. }))
+    }
+
+    /// Opens element `name`; `lone` when it's a list of one item.
+    fn open(&mut self, name: &str, tag: &str, lone: bool) -> Option<()> {
         if attribute(tag, "data-mx-spoiler").is_some() || attribute(tag, "data-mx-maths").is_some() || name == "u" {
             return None;
         }
@@ -359,17 +431,38 @@ impl Writer {
             }
             "blockquote" => {
                 self.flush();
+                self.ended(false);
+                // Opening an item, it keeps the blank line its list needs after a paragraph.
+                if !self.opens_item() {
+                    self.parted = false;
+                }
                 self.containers.push(Container::Quote);
-                self.parted = false;
             }
             "ul" | "ol" => {
                 self.flush();
-                let next = attribute(tag, "start").and_then(|start| start.trim().parse().ok()).unwrap_or(1u64);
+                let start = attribute(tag, "start");
+                let next = start.as_deref().and_then(|start| start.trim().parse().ok()).unwrap_or(1u64);
                 let ordered = name == "ol";
                 let other = self
                     .closed
                     .is_some_and(|(level, kind, other)| level == self.lists.len() && kind == ordered && !other);
-                self.lists.push(List { ordered, next: next.min(LIST_MAX), started: false, other });
+                let lone = (lone && start.as_deref().is_none_or(from_one)).then(|| {
+                    let depth = self.containers.len();
+                    match &self.apart {
+                        Some(apart) if apart.depth == depth && apart.words => (apart.count + 1).min(LIST_MAX),
+                        _ => 1,
+                    }
+                });
+                if lone.is_none() {
+                    self.ended(false);
+                }
+                let next = lone.unwrap_or(next);
+                // Markdown can't go on from a paragraph's line into a list numbered from past 1:
+                // a blank line parts them, unless the list opens an item's first line.
+                if ordered && next != 1 && !self.opens_item() {
+                    self.parted = true;
+                }
+                self.lists.push(List { ordered, next: next.min(LIST_MAX), lone, started: false, other });
             }
             "li" => {
                 self.flush();
@@ -439,6 +532,7 @@ impl Writer {
                 // Not `---`, which right under words would underline them as a heading, nor `***`,
                 // which after a `*` list marker would be one rule.
                 self.write_block(vec!["___".to_owned()]);
+                self.ended(false);
             }
             "table" => {
                 self.flush();
@@ -483,14 +577,22 @@ impl Writer {
                 if let Some(at) = self.containers.iter().rposition(|c| matches!(c, Container::Quote)) {
                     self.containers.truncate(at);
                 }
+                self.ended(false);
                 self.parted = true;
             }
             "ul" | "ol" => {
                 self.flush();
                 if let Some(list) = self.lists.pop() {
                     self.closed = Some((self.lists.len(), list.ordered, list.other));
+                    match list.lone {
+                        Some(count) => {
+                            self.apart = Some(Apart { depth: self.containers.len(), count, words: false });
+                        }
+                        None => self.ended(false),
+                    }
                 }
-                self.parted = !matches!(self.containers.last(), Some(Container::Item { .. }));
+                // Words after it, in an item too, need a blank line: else they go on its last item.
+                self.parted = true;
             }
             "li" => {
                 self.flush();
@@ -506,6 +608,8 @@ impl Writer {
                 if let Some(at) = self.containers.iter().rposition(|c| matches!(c, Container::Item { .. })) {
                     self.containers.truncate(at);
                 }
+                // A run inside the item ends with it.
+                self.ended(false);
             }
             "pre" => {
                 if let Some((language, code)) = self.pre.take() {
@@ -560,6 +664,7 @@ impl Writer {
                     if !lines.is_empty() {
                         self.write_block(lines);
                     }
+                    self.ended(false);
                 }
             }
             _ => {}
@@ -575,6 +680,7 @@ impl Writer {
         lines.extend(code.split('\n').map(|line| line.trim_end_matches('\r').to_owned()));
         lines.push(fence);
         self.write_block(lines);
+        self.ended(false);
     }
 
     /// Ends the block being written, as lines in its containers.
@@ -587,22 +693,28 @@ impl Writer {
         if text.is_empty() {
             return;
         }
-        let lines: Vec<String> = if lead.is_empty() {
+        let words = lead.is_empty();
+        let lines: Vec<String> = if words {
             text.split('\n').map(|line| escape_line_start(line.trim())).collect()
         } else {
             // A heading is one line.
             vec![format!("{lead}{}", text.split('\n').map(str::trim).collect::<Vec<_>>().join(" "))]
         };
         self.write_block(lines);
+        self.ended(words);
     }
 
     /// Writes a block's lines in the open containers, parted from the block before it.
     fn write_block(&mut self, lines: Vec<String>) {
+        // A list after it is parted from the one before: it needs no other spelling.
+        self.closed = None;
         if self.parted && !self.out.is_empty() {
             let mut blank = String::new();
             for container in &self.containers {
                 match container {
                     Container::Quote => blank.push_str("> "),
+                    // An item whose marker these lines write isn't open on the blank line.
+                    Container::Item { marker: Some(_), .. } => break,
                     Container::Item { indent, .. } => blank.push_str(&" ".repeat(*indent)),
                 }
             }
@@ -864,6 +976,85 @@ mod tests {
     fn two_lists_in_a_row_should_stay_two_lists() {
         assert_eq!(md("<ul><li>a</li></ul><ul><li>b</li></ul>"), "- a\n\n* b");
         assert_eq!(md("<ol><li>a</li></ol><ol><li>b</li></ol><ol><li>c</li></ol>"), "1. a\n\n1) b\n\n1. c");
+    }
+
+    #[test]
+    fn one_item_numbered_lists_set_apart_by_words_should_count_on() {
+        let html = "<ol><li>a</li></ol><p>about a</p><ol><li>b</li></ol><p>about b</p><ol><li>c</li></ol>";
+        assert_eq!(md(html), "1. a\n\nabout a\n\n2. b\n\nabout b\n\n3. c");
+    }
+
+    #[test]
+    fn a_numbered_list_of_several_items_should_keep_its_own_numbers() {
+        assert_eq!(md("<ol><li>a</li><li>b</li></ol><p>then</p><ol><li>c</li></ol>"), "1. a\n2. b\n\nthen\n\n1. c");
+    }
+
+    #[test]
+    fn a_one_item_list_after_a_heading_should_start_afresh() {
+        assert_eq!(md("<ol><li>a</li></ol><h2>Next</h2><ol><li>b</li></ol>"), "1. a\n\n## Next\n\n1. b");
+    }
+
+    #[test]
+    fn one_item_lists_set_apart_in_a_quote_should_count_on_there() {
+        let html = "<blockquote><ol><li>a</li></ol><p>x</p><ol><li>b</li></ol></blockquote>";
+        assert_eq!(md(html), "> 1. a\n>\n> x\n>\n> 2. b");
+    }
+
+    #[test]
+    fn a_list_inside_a_one_item_list_should_not_break_its_count() {
+        let html = "<ol><li>a<ol><li>inner</li></ol></li></ol><p>x</p><ol><li>b</li></ol>";
+        assert_eq!(md(html), "1. a\n   1. inner\n\nx\n\n2. b");
+    }
+
+    /// The numbers `html`'s lists start from, as its Markdown reads back.
+    fn starts(html: &str) -> Vec<String> {
+        let back = crate::markdown::to_html(&md(html)).unwrap_or_default();
+        back.match_indices("<ol").map(|(at, _)| back[at..].split('>').next().unwrap_or_default().to_owned()).collect()
+    }
+
+    #[test]
+    fn a_run_inside_a_list_item_should_end_with_the_item() {
+        assert_eq!(starts("<ul><li><ol><li>a</li></ol></li><li>x<ol><li>b</li></ol></li></ul>"), ["<ol", "<ol"]);
+    }
+
+    #[test]
+    fn an_item_opening_with_a_quote_should_still_count_on() {
+        let html = "<ol><li>a</li></ol><p>x</p><ol><li><blockquote>b</blockquote></li></ol>";
+        assert_eq!(starts(html), ["<ol", "<ol start=\"2\""]);
+    }
+
+    #[test]
+    fn a_list_counting_on_inside_an_item_should_stay_a_list() {
+        let html = "<ul><li><ol><li><h3>a</h3></li></ol><p>x</p><ol><li>b</li></ol></li></ul>";
+        assert_eq!(starts(html), ["<ol", "<ol start=\"2\""]);
+    }
+
+    #[test]
+    fn a_list_numbered_from_past_one_after_words_in_an_item_should_stay_a_list() {
+        assert_eq!(starts("<ul><li>x<ol start=\"3\"><li>c</li></ol></li></ul>"), ["<ol start=\"3\""]);
+    }
+
+    #[test]
+    fn words_after_a_list_in_an_item_should_stay_apart_from_its_last_item() {
+        let html = "<ul><li><ol><li>a</li></ol><p>x</p><ol><li>b</li></ol></li></ul>";
+        assert_eq!(starts(html), ["<ol", "<ol start=\"2\""]);
+    }
+
+    #[test]
+    fn an_item_opening_with_quotes_in_quotes_should_still_count_on() {
+        let html = "<ol><li>a</li></ol><p>x</p><ol><li><blockquote><blockquote>b</blockquote></blockquote></li></ol>";
+        assert_eq!(starts(html), ["<ol", "<ol start=\"2\""]);
+    }
+
+    #[test]
+    fn one_item_numbered_past_what_markdown_numbers_should_keep_its_number() {
+        assert_eq!(md("<ol start=\"18446744073709551615\"><li>a</li></ol>"), "999999999. a");
+    }
+
+    #[test]
+    fn a_list_numbered_from_below_one_should_end_a_run() {
+        let html = "<ol><li>a</li></ol><p>x</p><ol start=\"-2\"><li>b</li></ol><p>y</p><ol><li>c</li></ol>";
+        assert_eq!(starts(html), ["<ol", "<ol", "<ol"]);
     }
 
     #[test]

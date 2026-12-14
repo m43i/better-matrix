@@ -42,7 +42,8 @@ pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palett
         .on_submit(move |s: &mut State, tx| s.send_message(target, tx))
         // A pasted image or file joins the draft as an attachment; text pastes as usual.
         .on_input_paste(move |s: &mut State, content, _| s.paste_into_composer(target, content))
-        .pill_style(move |id| pill_look(id, &pill_palette));
+        .pill_style(move |id| pill_look(id, &pill_palette))
+        .rich_style(rich_look(p));
     let preview = markdown_preview(&c.edit, p);
     let input = input.spans(preview.spans).strikes(preview.strikes).line_fills(preview.lines).on_input_key(
         move |s: &mut State, key, tx| {
@@ -392,6 +393,19 @@ fn markdown_preview(edit: &rune::TextEdit, p: &Palette) -> Preview {
     // Markers last: their colour wins over the styles they frame.
     preview.spans.extend(markers);
     preview
+}
+
+/// How the field draws its own formatting (a pasted or toolbar link, code, a quote, a list's
+/// markers) in the palette, as Markdown typed in it previews.
+fn rich_look(p: &Palette) -> rune::RichStyle {
+    rune::RichStyle {
+        code_fg: None,
+        code_bg: p.hover,
+        code_block_bg: p.hover,
+        link: p.accent,
+        quote_bar: p.divider,
+        marker: Some(p.text_muted),
+    }
 }
 
 /// A Markdown heading's size in the field, a step up from the body per level.

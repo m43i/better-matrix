@@ -1812,6 +1812,43 @@ pub fn markdown(s: &mut State) {
     s.composer.edit.focused = true;
 }
 
+/// A message from a client that sends each numbered item as a list of its own with words
+/// between, counting on as its sender meant, and a link pasted into the composer, in the theme.
+pub fn markdown_apart(s: &mut State) {
+    seed(s);
+    s.select_room(DEMO_THREAD.0);
+    let names = [
+        ("Harilko \u{2014} Basque", "A ball of thread: follow one and see how everything connects."),
+        ("Kifundo \u{2014} Swahili", "A joint, where separate things meet and work together."),
+        ("Merunut \u{2014} Indonesian", "To follow a trail back to where it began."),
+    ];
+    let body = names.iter().map(|(name, about)| format!("1. {name}\n\n{about}")).collect::<Vec<_>>().join("\n\n");
+    let formatted: String =
+        names.iter().map(|(name, about)| format!("<ol><li>{name}</li></ol><p>{about}</p>")).collect();
+    let message = Message {
+        event_id: "$apart".into(),
+        sender_id: ALAN.into(),
+        sender_name: "Alan Turing".into(),
+        timestamp_ms: DEMO_DAY_MS + (14 * 60 + 20) * 60_000,
+        content: html(&body, &formatted),
+        ..Message::default()
+    };
+    apply(
+        s,
+        Event::TimelineChanged {
+            account: AccountId::new(ADA),
+            key: TimelineKey::room(DEMO_THREAD.0),
+            diffs: vec![TimelineDiff::Reset(vec![TimelineEntry {
+                id: message.event_id.clone(),
+                kind: EntryKind::Message(Box::new(message)),
+            }])],
+        },
+    );
+    s.composer.edit.insert("The names are on ");
+    s.composer.paste_link("https://example.org/names");
+    s.composer.edit.focused = true;
+}
+
 /// The room with `typed` in its composer, the caret at its end.
 pub fn typing(s: &mut State, typed: &str) {
     seed(s);

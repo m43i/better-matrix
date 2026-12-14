@@ -108,7 +108,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - **The composer previews Markdown in place** (`ui::composer::markdown_preview`): the syntax stays
     visible and editable, dimmed, while what it formats shows formatted: bold, italic, strike,
     inline code on a tint, links in the accent, headings larger, quotes with a bar, fenced and
-    indented code in the monospace face on a tint. Tables stay as typed (no preview). Fences of
+    indented code in the monospace face on a tint. The field's own formatting (a pasted or
+    toolbar link, inline code, a quote, list markers) draws in the same palette
+    (`ui::composer::rich_look`), never Rune's default colours. Tables stay as typed (no preview). Fences of
     backticks or tildes hold Enter alike, found as Markdown reads them (`markdown::fences`): in a
     quote or list item, typed or the toolbar's, and after typed HTML too, never in the toolbar's
     inline code. The preview reads the text as it's sent (`markdown::styles`,
@@ -137,7 +139,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     fill out or wider than the renderer's 128 columns, and anything whose Markdown, read back, shows
     other words, other spacing between them or other inline formatting than the HTML
     (`<b>Note:</b>text`, which Markdown's emphasis can't hug). Lists in a row alternate their
-    markers (`-`/`*`, `.`/`)`) so Markdown keeps them apart. A body without HTML draws as Markdown
+    markers (`-`/`*`, `.`/`)`) so Markdown keeps them apart; words between lists already part
+    them. One-item numbered lists from 1 set apart by words (`1. a`, its description, `1. b`, as
+    clients that write each item as its own `<ol>` send them) count on, as on mobile; a list of
+    several items, or one after anything but words, keeps its own numbers. The classic layout
+    can't: Rune's numbered lines have no start number, so there a list always counts from 1.
+    A body without HTML draws as Markdown
     only when it uses Markdown, its addresses as typed; plain words with a link keep the classic
     layout. A table's alignment is in Markdown alone (Matrix HTML holds none), so a body that
     makes the HTML it came with (`html::same`), as this client sends, shows as its own Markdown.

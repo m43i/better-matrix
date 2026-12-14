@@ -416,3 +416,21 @@ fn plain_words_should_preview_unstyled() {
 fn indented_code_should_preview_on_a_band() {
     assert!(!preview_of("    let x = 1;").lines.is_empty());
 }
+
+#[test]
+fn a_pasted_link_should_draw_in_the_themes_accent() {
+    let mut rt = draft(ComposerTarget::Room, "https://example.org");
+    let frame = rt.frame_snapshot(1.0 / 60.0);
+    let link = frame
+        .snapshot
+        .commands
+        .iter()
+        .find_map(|command| match command {
+            rune::PaintCommand::Text(run) if run.key.as_deref() == Some(composer_field(ComposerTarget::Room)) => {
+                run.link_url.is_some().then_some(run.color)
+            }
+            _ => None,
+        })
+        .expect("the link drawn in the field");
+    assert_eq!(link, ui::theme::palette(true).accent);
+}
