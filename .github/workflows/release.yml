@@ -4,11 +4,12 @@
 # By hand, it sets the version in Cargo.toml and Cargo.lock on main through an automatically
 # created and merged version-only PR (Actions must be allowed to create PRs in repo settings);
 # the tag is only made when the release is published, so a run that fails leaves no tag behind
-# and can simply be started again. Then: tests (unless the commit already passed CI on main, a
-# version-only change counting as the same commit), builds for macOS (arm64), Windows (x86_64:
-# an installer, and the ZIP the self-update downloads) and Linux (x86_64, aarch64: .deb, .rpm,
-# .pkg.tar.xz with a PKGBUILD, AppImage, standalone CLI archive), and publishes them with notes
-# from the merged pull requests' labels (.github/release.yml).
+# and can simply be started again. Then, side by side: tests (unless the commit already passed
+# CI on main, a version-only change counting as the same commit), builds for macOS (arm64),
+# Windows (x86_64: an installer, and the ZIP the self-update downloads) and Linux (x86_64,
+# aarch64: .deb, .rpm, .pkg.tar.xz with a PKGBUILD, AppImage), and the standalone CLI archives
+# for Linux. Only when the tests and every build pass does it publish them, with notes from the
+# merged pull requests' labels (.github/release.yml).
 #
 # Signing (ADR 0001) uses whatever the repository has set up, and builds as before without it:
 # - macOS: the secrets MACOS_CERTIFICATE (base64 .p12 with a Developer ID Application certificate)
@@ -121,13 +122,11 @@ jobs:
     with:
       ref: ${{ needs.verify.outputs.sha }}
 
+  # Builds don't wait for the tests: publishing waits for both.
   build:
     name: Build ${{ matrix.name }}
-    needs: [verify, test]
-    # Tested here, or skipped because this commit already passed CI on main; nothing else.
-    if: >-
-      ${{ !cancelled() && needs.verify.result == 'success' && (needs.test.result == 'success'
-      || (needs.test.result == 'skipped' && needs.verify.outputs.tested == 'true')) }}
+    needs: verify
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     strategy:
       fail-fast: true
       matrix:
@@ -155,8 +154,15 @@ jobs:
       - if: runner.os == 'Linux'
         uses: ./.github/actions/linux-deps
       - run: rustup show active-toolchain || rustup toolchain install
-      # No Rust cache: one saved from a tag's run can't be restored by any other, and these
-      # release builds share nothing with CI's test builds.
+      # The dependencies of macOS and Windows, the longest builds, from the last release. Saved
+      # by releases started by hand, which run on main, so every later release (a pushed tag's
+      # too) can restore them. Each release changes Cargo.lock's version, so each saves anew and
+      # restores the previous one; the workspace's own crates always build fresh.
+      - if: runner.os != 'Linux'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build
         if: runner.os != 'Windows'
         run: cargo build -p better-matrix-desktop --release --locked
@@ -208,18 +214,6 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends nfpm zstd xz-utils patchelf \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-pulseaudio
           packaging/linux/package.sh "${{ matrix.arch }}" "${{ needs.verify.outputs.version }}"
-      - name: Package CLI (Linux)
-        if: runner.os == 'Linux'
-        env:
-          BM_ARCH: ${{ matrix.arch }}
-        run: |
-          cargo build -p better-matrix-cli --release --locked
-          target/release/bm --version
-          target/release/bm messages send --help
-          mkdir -p dist/cli
-          install -m 755 target/release/bm dist/cli/bm
-          install -m 644 LICENSE dist/cli/LICENSE
-          tar -C dist/cli -czf "dist/out/better-matrix-cli-linux-${BM_ARCH}.tar.gz" bm LICENSE
       - name: Package (macOS)
         if: runner.os == 'macOS'
         env:
@@ -275,10 +269,55 @@ jobs:
           # Every file is compressed already.
           compression-level: 0
 
+  # The CLI builds on runners of its own: it uses the engine without the desktop's media
+  # features (ADR 0013), so it shares almost no compiled dependencies with the desktop build.
+  cli:
+    name: Build CLI linux-${{ matrix.arch }}
+    needs: verify
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-22.04 }
+          - { arch: aarch64, os: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+      # The same compiler and linker as the desktop build (lld on ARM, .cargo/config.toml).
+      - uses: ./.github/actions/linux-deps
+      - run: rustup show active-toolchain || rustup toolchain install
+      - name: Build
+        run: cargo build -p better-matrix-cli --release --locked
+      - name: Package
+        env:
+          BM_ARCH: ${{ matrix.arch }}
+        run: |
+          target/release/bm --version
+          target/release/bm messages send --help
+          mkdir -p dist/cli dist/out
+          install -m 755 target/release/bm dist/cli/bm
+          install -m 644 LICENSE dist/cli/LICENSE
+          tar -C dist/cli -czf "dist/out/better-matrix-cli-linux-${BM_ARCH}.tar.gz" bm LICENSE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-cli-linux-${{ matrix.arch }}
+          path: dist/out/*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
   publish:
     name: Publish
-    needs: [verify, build]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.build.result == 'success' }}
+    needs: [verify, test, build, cli]
+    # Tested here, or skipped because this commit already passed CI on main; and every build.
+    if: >-
+      ${{ !cancelled() && needs.verify.result == 'success' && needs.build.result == 'success'
+      && needs.cli.result == 'success' && (needs.test.result == 'success'
+      || (needs.test.result == 'skipped' && needs.verify.outputs.tested == 'true')) }}
     runs-on: ubuntu-26.04
     permissions:
       contents: write

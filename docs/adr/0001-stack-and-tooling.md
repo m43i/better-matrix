@@ -72,7 +72,7 @@ Date: 2026-11-14
     its SQLite object, so MapLibre and matrix-rust-sdk use the same bundled SQLite.
   - Linux releases include separate x86_64 and aarch64 `bm` archives. Build the CLI in a
     separate Cargo invocation so it uses the engine without the desktop media features
-    ([0013](0013-command-line.md)).
+    ([0013](0013-command-line.md)); releases build it in jobs of its own, beside the desktop's.
   - Windows builds embed the installer artwork (`packaging/icons/better-matrix.ico`) in
     `better-matrix.exe` as icon resource 1; `rune::set_app_icon_resource` gives every window
     that icon for its caption, the taskbar and Alt+Tab, at the size it shows.
@@ -87,11 +87,20 @@ Date: 2026-11-14
     select Node 24; the Node 26 CI installs doesn't change that action runtime. Repository
     scripts run with the Bun version in `package.json`; Oxlint's TypeScript plugins and Jest
     (the mobile app's and matrix-native's tests, under `jest-expo`) run on Node 26 in CI.
-  - CI (`ci.yml`) lints and tests in one Linux job on every pull request and every commit to
-    `main`, the mobile app's TypeScript (typecheck and Jest, [0010](0010-mobile.md)) included;
-    releases build the desktop app and the Linux CLI, until the phones ship. A newer push cancels a pull request's older run. Only `main` writes the Rust cache;
-    pull requests read it. Linux builds use clang 21 from LLVM's packages (libwebrtc's libc++
-    needs it), passed to Cargo through Turbo (`CC`, `CXX`, `CARGO_*` in `turbo.json`). The shared
+  - CI (`ci.yml`) lints and tests on Linux on every pull request and every commit to `main`,
+    the mobile app's TypeScript (typecheck and Jest, [0010](0010-mobile.md)) included; releases
+    build the desktop app and the Linux CLI, until the phones ship. Three jobs run side by side,
+    each through its root script: TypeScript and scripts (`lint:js`, `format:check:js`,
+    `typecheck`, `test:js`), Rust lint (`format:check:rust`, `third-party:check`, `lint:rust`,
+    the CLI's standalone tests) and Rust tests (`test:rust`); together they are `bun run lint`
+    and `bun run test`. A pull request whose files the Cargo workspace never reads (the mobile
+    app, matrix-native apart from its generated types, the push gateway, docs, agent and lint
+    configuration) skips both Rust jobs; one that leaves `.github/`, `packaging/` and the update
+    helpers alone skips their macOS and Windows checks. `main` and a release's tests run
+    everything. A newer push cancels a pull request's older run. Only `main` writes the Rust
+    caches, one per Rust job; pull requests read them. Linux builds use clang 21 (libwebrtc's
+    libc++ needs it): the distribution's where it has one (Ubuntu 26.04), else LLVM's packages
+    (Ubuntu 22.04), passed to Cargo through Turbo (`CC`, `CXX`, `CARGO_*` in `turbo.json`). The shared
     Linux dependency action explicitly requests GStreamer's `libunwind-dev`, letting apt replace
     the conflicting `libunwind-14-dev` and unused libc++ headers on Ubuntu 22.04 runners;
     libwebrtc uses its bundled libc++. Apt keeps dependency diagnostics in the log.
@@ -109,16 +118,20 @@ Date: 2026-11-14
     commit. Token-created PR workflows need manual approval and token-created merges do not
     trigger CI, so the release verifies the commit with its own test job as needed. If
     `main` advanced and changed the prepared tree, earlier CI no longer counts. Preparation
-    tests use a local remote that rejects direct pushes to `main`, run in CI before Cargo.
+    tests use a local remote that rejects direct pushes to `main`, run in CI's TypeScript job.
     The tag is made only when the release is published, so a failed run leaves none behind. It tests the commit
     unless it already passed CI on `main` (a version-only change counts as the same commit),
-    then builds macOS arm64 (a `.dmg`) and Windows x86_64 (an installer and a `.zip`), both
+    and meanwhile builds macOS arm64 (a `.dmg`) and Windows x86_64 (an installer and a `.zip`), both
     signed as below,
     and Linux x86_64 and aarch64 on Ubuntu 22.04 (glibc 2.35, which the packages require): `.deb`, `.rpm` and an
     Arch `.pkg.tar.xz` from one nfpm description, an AppImage (linuxdeploy) and a tarball the
     release's `PKGBUILD` installs. Asset names carry no version, so `releases/latest/download/…`
-    links stay stable. Release builds keep no Rust cache: a tag's cache can't be restored by any
-    other run.
+    links stay stable. Publishing waits for the tests and every build; builds don't wait for the
+    tests, which only run when needed and rarely fail, so a release takes as long as its slowest
+    build. The macOS and Windows builds, the slowest, restore the previous release's compiled
+    dependencies (`rust-cache`, one key per platform). Releases started by hand run on `main` and
+    save them; a pushed tag's release only restores, since a tag's cache can't be restored by any
+    other run. With one codegen unit, the workspace's own crates still dominate those builds.
   - The Windows installer is Inno Setup (`packaging/windows/better-matrix.iss`, preinstalled on
     the Windows runners): an `.exe` rather than an MSI, because a per-user MSI is awkward and the
     self-update needs a folder the user can write. It installs for the current user without

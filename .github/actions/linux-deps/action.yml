@@ -8,11 +8,19 @@ runs:
   steps:
     - shell: bash
       run: |
-        # LLVM's own packages: the distribution's clang is older than libwebrtc's libc++ needs.
-        codename=$(lsb_release -cs)
-        wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
-        echo "deb http://apt.llvm.org/$codename/ llvm-toolchain-$codename-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list >/dev/null
+        # Rebuilding man-db's index after the install takes a while and nothing reads it.
+        sudo rm -f /var/lib/man-db/auto-update
         sudo apt-get update -qq
+        # Ubuntu 26.04 ships clang 21; on older releases (22.04 for the Linux release builds) the
+        # distribution's clang is older than libwebrtc's libc++ needs, so it comes from LLVM's own
+        # packages, whose server is slower than the runners' mirror.
+        if ! { apt-cache show clang-21 && apt-cache show lld-21; } >/dev/null 2>&1; then
+          codename=$(lsb_release -cs)
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb http://apt.llvm.org/$codename/ llvm-toolchain-$codename-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list >/dev/null
+          sudo apt-get update -qq -o Dir::Etc::sourcelist=sources.list.d/llvm-21.list \
+            -o Dir::Etc::sourceparts=- -o APT::Get::List-Cleanup=0
+        fi
         # WebKitGTK (with GTK 3, libsoup 3 and JavaScriptCore) for the widget window (wry).
         # Request GStreamer's libunwind-dev explicitly so apt replaces the conflicting
         # libunwind-14-dev (and unused libc++ headers) preinstalled on Ubuntu 22.04 runners.

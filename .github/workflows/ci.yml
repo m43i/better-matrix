@@ -1,7 +1,10 @@
 # Lint and test: on every pull request, on every commit to main, and (called) before a release
-# when its commit hasn't passed here already. One Linux job: the code is the same on every
-# platform, and the release builds catch platform breakage. It covers the mobile app's
-# TypeScript (typecheck and Jest) too. The release workflow packages the desktop app and Linux CLI.
+# when its commit hasn't passed here already. Linux jobs in parallel: the code is the same on
+# every platform, and the release builds catch platform breakage. TypeScript (the mobile app's
+# typecheck and Jest), Rust lint and Rust tests run side by side; a pull request that changes
+# nothing the Cargo workspace reads skips the Rust jobs, and one that leaves the packaging and
+# update helpers alone skips their macOS and Windows checks. The release workflow packages the
+# desktop app and Linux CLI.
 name: CI
 
 on:
@@ -32,8 +35,55 @@ env:
   CARGO_PROFILE_TEST_DEBUG: 0
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.paths.outputs.rust }}
+      helpers: ${{ steps.paths.outputs.helpers }}
+    steps:
+      # A pull request's merge commit: its first parent is the base, so the diff is the PR.
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github
+      - id: paths
+        name: Which checks the change needs
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # Off a pull request (main, a release's tests) or when the diff can't be read: all of it.
+          if [ "$EVENT" != pull_request ] || ! files=$(git diff --name-only HEAD^1 HEAD); then
+            { echo rust=true; echo helpers=true; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rust=false
+          helpers=false
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            # Files the Cargo workspace never reads; anything else runs the Rust jobs. The bridge's
+            # generated types are checked by a matrix-ffi test.
+            case "$file" in
+              packages/matrix-native/src/generated/types/*) rust=true ;;
+              apps/mobile/* | packages/matrix-native/* | packages/push-gateway/* | docs/* | .agents/* | \
+                .claude/* | tools/oxlint/* | patches/*) ;;
+              README.md | AGENTS.md | CLAUDE.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | bun.lock | \
+                bunfig.toml | .oxlintrc.json | .oxfmtrc.json | skills-lock.json | .gitignore) ;;
+              *) rust=true ;;
+            esac
+            case "$file" in
+              .github/* | packaging/* | apps/desktop/src/platform/updates/*) helpers=true ;;
+            esac
+          done <<<"$files"
+          echo "Rust: $rust, update helpers: $helpers"
+          { echo "rust=$rust"; echo "helpers=$helpers"; } >> "$GITHUB_OUTPUT"
+
   update-helpers:
     name: Update helpers (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.helpers == 'true'
     strategy:
       matrix:
         os: [macos-26, windows-2025]
@@ -196,26 +246,16 @@ jobs:
           codesign -d --entitlements - "$app" 2>/dev/null | grep -q com.apple.security.device.audio-input
           codesign -dvv dist/out/better-matrix-macos-arm64.dmg 2>&1 | grep -q 'Authority=Better Matrix CI'
 
-  test:
-    name: Lint and test
+  typescript:
+    name: TypeScript and scripts
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
       - name: Test release preparation
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
-      - uses: ./.github/actions/linux-deps
-      # The toolchain rust-toolchain.toml pins, with clippy and rustfmt.
-      - run: rustup show active-toolchain || rustup toolchain install
-      # Pull requests read main's cache; only main writes it, so caches don't pile up per branch.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: ci
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Test the standalone CLI feature set
-        run: cargo test -p better-matrix-cli --locked
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -224,5 +264,59 @@ jobs:
         with:
           node-version: 26
       - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run test
+      - run: bun run lint:js
+      - run: bun run format:check:js
+      - run: bun run typecheck
+      - run: bun run test:js
+
+  # Clippy and the CLI's own build share none of their artifacts with the test build, so they
+  # run beside it, each job with a Rust cache of its own.
+  rust-lint:
+    name: Rust lint
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/linux-deps
+      # The toolchain rust-toolchain.toml pins, with clippy and rustfmt.
+      - run: rustup show active-toolchain || rustup toolchain install
+      # Pull requests read main's cache; only main writes it, so caches don't pile up per branch.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-lint
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run format:check:rust
+      - run: bun run third-party:check
+      - run: bun run lint:rust
+      - name: Test the standalone CLI feature set
+        run: cargo test -p better-matrix-cli --locked
+
+  rust-test:
+    name: Rust tests
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/linux-deps
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run test:rust
