@@ -10,7 +10,7 @@
 import type { AccountId, Command, Outgoing } from '@better-matrix/matrix-native/types';
 
 import type { Key } from '../i18n';
-import { holdsSpoiler, type OutgoingText, outgoingText } from './format';
+import { holdsSpoiler, literalHtml, type OutgoingText, outgoingText } from './format';
 import { type Permalink, parseTyped } from './permalinks';
 import {
   type DraftPill,
@@ -202,16 +202,21 @@ export function slashOf(
   switch (name) {
     case 'me':
       return rest ? textSlash('Emote', outgoingText(rest, pills)) : usage();
-    case 'plain':
-      return rest
-        ? {
-            type: 'message',
-            message: {
-              type: 'Text',
-              data: { body: plainBody(rest, pills), html: null, mentions: mentionsOf(rest, pills) },
-            },
-          }
-        : usage();
+    case 'plain': {
+      if (!rest) return usage();
+
+      // Its HTML is the words escaped, so no client reads Markdown in them (as the desktop's).
+      const body = plainBody(rest, pills);
+
+      return {
+        type: 'message',
+        message: {
+          type: 'Text',
+          data: { body, html: literalHtml(body), mentions: mentionsOf(rest, pills) },
+        },
+      };
+    }
+
     case 'spoiler':
       return rest
         ? { type: 'message', message: { type: 'Text', data: spoilerText(rest, pills) } }

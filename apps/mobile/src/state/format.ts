@@ -10,6 +10,7 @@
 import type { Mentions } from '@better-matrix/matrix-native/types';
 
 import { mentionOf } from './html';
+import { markdownHtml } from './markdown';
 import {
   applySplices,
   type DraftPill,
@@ -531,7 +532,12 @@ export function outgoingText(draft: string, given: readonly DraftPill[] = []): O
 
   const mentions = sentMentions(blocks, found);
 
-  if (!formatted || body === '') return { body, html: null, mentions };
+  if (body === '') return { body, html: null, mentions };
+
+  // Readers show a plain body's Markdown formatted (as `typedBlocks` does): words that would
+  // read as Markdown (`\*not italic\*` as typed) go with their HTML, escaped, so they show as typed.
+  if (!formatted)
+    return { body, html: markdownHtml(body) === null ? null : literalHtml(body), mentions };
 
   return { body, html: serialize(trimBlocks(blocks), found), mentions };
 }
@@ -961,6 +967,11 @@ function findClose(source: string, from: number, delimiter: string): number {
 }
 
 // ----- Matrix HTML, as Rune's `serialize_html` writes it --------------------------------------
+
+/** Plain words as Matrix HTML: escaped, so no reader reads Markdown in them. */
+export function literalHtml(text: string): string {
+  return escapeHtml(text).replace(/\n/g, '<br>');
+}
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (c) =>

@@ -25,7 +25,7 @@ parser.renderer.rules.image = (tokens, index, options, env, renderer) => {
 };
 
 /** Characters some Markdown needs: text without any is plain, and isn't parsed at all. */
-const MAYBE_MARKDOWN = /[*_`~#>|[<\\&=+-]|^ {0,3}\d{1,9}[.)](?:\s|$)/m;
+const MAYBE_MARKDOWN = /[*_`~#>|[<\\&=+-]|^ {0,3}\d{1,9}[.)](?:\s|$)|^(?: {4}|\t)/m;
 
 /** Block tokens of plain paragraphs. */
 const PLAIN_BLOCKS = new Set(['paragraph_open', 'paragraph_close', 'inline']);

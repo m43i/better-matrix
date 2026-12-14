@@ -324,9 +324,9 @@ async fn set_up(
         info.camera = session.camera.as_ref().map(|shared| shared.capture.preview);
     }
     let (members, _) = cx.members().await;
-    // Everyone left while it connected: answering doesn't start a call of its own (nor ring the
-    // caller back).
-    if cx.answering && members.is_empty() {
+    // Everyone else left while it connected (the user's other devices aren't who called):
+    // answering doesn't start a call of its own, nor ring the caller back.
+    if cx.answering && !others_in(&members, cx.user_id.as_str()) {
         return Err(CallError::NoCall);
     }
     session.joined = true;
@@ -340,6 +340,11 @@ async fn set_up(
     }
     tracing::info!(members = members.len(), "call: joined");
     Ok(Setup { key, members })
+}
+
+/// Whether anyone besides `user_id` (on any of their devices) is among `members`.
+fn others_in(members: &[Member], user_id: &str) -> bool {
+    members.iter().any(|member| member.user_id != user_id)
 }
 
 /// One step of joining, logged and bounded: a step that stalls fails the call and names itself,
@@ -1098,6 +1103,27 @@ async fn send_key(room: &Room, key: &OwnKey, devices: &HashSet<Device>) -> HashS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn member(user_id: &str, device_id: &str) -> Member {
+        Member {
+            user_id: user_id.into(),
+            device_id: device_id.into(),
+            member_id: format!("{user_id}:{device_id}"),
+            since: 0,
+            transport: None,
+            multi_sfu: false,
+        }
+    }
+
+    #[test]
+    fn a_call_holding_only_the_users_other_device_should_have_no_one_to_answer() {
+        assert!(!others_in(&[member("@me:x", "LAPTOP")], "@me:x"));
+    }
+
+    #[test]
+    fn a_call_holding_the_caller_should_have_someone_to_answer() {
+        assert!(others_in(&[member("@me:x", "LAPTOP"), member("@ada:x", "ADA")], "@me:x"));
+    }
 
     #[tokio::test]
     async fn a_step_that_stalls_should_fail_naming_itself() {

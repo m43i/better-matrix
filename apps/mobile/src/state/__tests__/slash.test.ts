@@ -49,13 +49,13 @@ describe('slashOf', () => {
 
   it('should send /plain without formatting', () => {
     expect(slash('/plain **not bold**')).toMatchObject({
-      message: { type: 'Text', data: { body: '**not bold**', html: null } },
+      message: { type: 'Text', data: { body: '**not bold**', html: '**not bold**' } },
     });
   });
 
   it('should send a spoiler’s words in /plain as [Spoiler]', () => {
     expect(slash('/plain he dies', [pillAt(spoilerPill('dies'), 10)])).toMatchObject({
-      message: { data: { body: 'he [Spoiler]', html: null } },
+      message: { data: { body: 'he [Spoiler]', html: 'he [Spoiler]' } },
     });
   });
 

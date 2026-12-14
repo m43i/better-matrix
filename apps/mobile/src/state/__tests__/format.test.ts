@@ -8,6 +8,7 @@ import {
   type OutgoingText,
   outgoingText as outgoingTextOrNull,
 } from '../format';
+import { htmlBlocks } from '../html';
 import {
   type DraftPill,
   emotePill,
@@ -88,7 +89,17 @@ describe('outgoingText', () => {
   });
 
   it('should take escaped markers literally', () => {
-    expect(sent('\\*not italic\\*')).toEqual({ body: '*not italic*', html: null });
+    expect(sent('\\*not italic\\*')).toEqual({ body: '*not italic*', html: '*not italic*' });
+  });
+
+  it('should show escaped markers as typed to readers', () => {
+    expect(htmlBlocks(sent('\\*not italic\\*').html ?? '')).toEqual([
+      { type: 'paragraph', inlines: [{ type: 'text', text: '*not italic*', marks: {} }] },
+    ]);
+  });
+
+  it('should send plain words without HTML', () => {
+    expect(sent('5 * 3 = 15').html).toBeNull();
   });
 
   it('should escape html in the text', () => {
