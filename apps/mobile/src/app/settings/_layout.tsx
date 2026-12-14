@@ -5,6 +5,7 @@ import { router, Stack } from 'expo-router';
 
 import { t } from '../../i18n';
 import { IconButton } from '../../ui/components';
+import { headerOptions } from '../../ui/shell/header';
 import { headerTint, usePalette } from '../../ui/theme';
 
 export default function SettingsLayout() {
@@ -13,11 +14,7 @@ export default function SettingsLayout() {
   return (
     <Stack
       screenOptions={({ navigation, route }) => ({
-        headerTintColor: headerTint(palette),
-        headerTitleStyle: { color: palette.text },
-        headerStyle: { backgroundColor: palette.bg },
-        contentStyle: { backgroundColor: palette.bg },
-        headerBackButtonDisplayMode: 'minimal',
+        ...headerOptions(palette),
         headerLeft:
           navigation.getState()?.routes[0]?.key === route.key
             ? () => (

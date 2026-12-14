@@ -26,6 +26,7 @@ import { CallControls } from '../ui/call/CallControls';
 import { CallTiles, Paging, useCallPlan } from '../ui/call/CallTiles';
 import { showsVideo, stageStatus } from '../ui/call/stage';
 import { useCallAudio } from '../ui/call/useCallAudio';
+import { useHeaderInset } from '../ui/shell/header';
 import { useToolbarIcon } from '../ui/shell/toolbarIcon';
 import { usePalette } from '../ui/theme';
 
@@ -77,11 +78,13 @@ function FramedStage({ info, view }: { info: CallInfo; view: CallView }) {
   const heard = useCallAudio();
   const { planned, size, onLayout, preview } = useCallPlan(info, view, heard.speaker, false);
   const status = stageStatus(info);
+  // The header floats on glass over the stage (iOS 26): the stage starts below it.
+  const top = useHeaderInset();
 
   return (
     <SafeAreaView
       edges={['left', 'right', 'bottom']}
-      style={[styles.screen, { backgroundColor: palette.bg }]}
+      style={[styles.screen, { backgroundColor: palette.bg, paddingTop: top }]}
       testID="call-stage"
     >
       <Glow />
@@ -139,6 +142,8 @@ function useScreenReader(): boolean {
 function PhoneVideoStage({ info, view }: { info: CallInfo; view: CallView }) {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
+  // The header floats on glass over the stage (iOS 26): tiles and the self-view keep below it.
+  const top = useHeaderInset();
   const heard = useCallAudio();
   const reader = useScreenReader();
   const [chrome, setChrome] = useState(true);
@@ -146,8 +151,8 @@ function PhoneVideoStage({ info, view }: { info: CallInfo; view: CallView }) {
   const shown = chrome || reader;
 
   const reserve = useMemo<Reserve>(
-    () => ({ top: 0, bottom: shown ? controlsHeight : insets.bottom, paging: shown }),
-    [shown, controlsHeight, insets.bottom],
+    () => ({ top, bottom: shown ? controlsHeight : insets.bottom, paging: shown }),
+    [top, shown, controlsHeight, insets.bottom],
   );
 
   const { planned, size, onLayout, preview } = useCallPlan(
@@ -179,7 +184,7 @@ function PhoneVideoStage({ info, view }: { info: CallInfo; view: CallView }) {
         phone
       />
       {status ? (
-        <View pointerEvents="none" style={styles.floatingStatus}>
+        <View pointerEvents="none" style={[styles.floatingStatus, { top: 12 + top }]}>
           <Text
             testID="call-status"
             style={[
@@ -298,7 +303,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   status: { textAlign: 'center', paddingHorizontal: 16, paddingTop: 4 },
   stage: { flex: 1, paddingHorizontal: 12, paddingTop: 12 },
-  floatingStatus: { position: 'absolute', top: 12, left: 16, right: 16, alignItems: 'center' },
+  floatingStatus: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   pill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16, overflow: 'hidden' },
   floatingControls: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

@@ -28,7 +28,7 @@ export default function PackImageScreen() {
 
   if (!pack || !image)
     return (
-      <View style={[styles.sheet, { backgroundColor: palette.bg }]}>
+      <View style={[styles.sheet, { backgroundColor: palette.sheet }]}>
         <EmptyState icon="sticker" title={t('mobile.stickers.image_missing')} />
       </View>
     );
@@ -92,7 +92,7 @@ function ImageForm({
   return (
     <ScrollView
       testID="pack-image"
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
       keyboardShouldPersistTaps="handled"
     >

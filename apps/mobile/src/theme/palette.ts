@@ -11,6 +11,11 @@ export interface Palette {
   sidebarSelectedText: string;
   sidebarDivider: string;
   bg: string;
+  /**
+   * Behind a sheet's content: the background, or clear where the system draws the sheet's own
+   * (iOS 26's glass, `PaletteProvider`).
+   */
+  sheet: string;
   surface: string;
   text: string;
   textMuted: string;
@@ -52,6 +57,7 @@ export const dark: Palette = {
   sidebarSelectedText: '#bfdbfe',
   sidebarDivider: '#404040',
   bg: '#171717',
+  sheet: '#171717',
   surface: '#262626',
   text: '#e5e5e5',
   textMuted: '#a3a3a3',
@@ -75,6 +81,7 @@ export const light: Palette = {
   sidebarSelectedText: '#1e3a8a',
   sidebarDivider: '#e5e7eb',
   bg: '#ffffff',
+  sheet: '#ffffff',
   surface: '#f9fafb',
   text: '#333333',
   textMuted: '#6b7280',

@@ -87,7 +87,14 @@ Date: 2026-11-16
   as it answers whether the account can call at all (`Event::CallsOffered`), so a person's
   profile and member menu offer a call (through a new direct chat) only then. Otherwise no call: the room header hides the call buttons (`RoomSummary::call`) and its
   video button offers the room's meetings instead (ADR 0012). A one-to-one invite still rings
-  on an account without TURN: the caller's relay is enough.
+  on an account without TURN: the caller's relay is enough. The LiveKit lookup has three
+  states (not answered yet, no service, a service; `Account::rtc_looked_up`): phones start
+  the engine to ring or answer (a push, the system's call screen), so a ring, an answer or a
+  call can come before it answers. Not answered yet is never "no service": choosing a new
+  call's standard waits for it up to 5 s (`task::LOOKUP_WAIT`), so a call placed at launch
+  doesn't go one-to-one (which Element X doesn't speak) only for that, and joining a MatrixRTC
+  session waits for it as long as a step of joining may take (20 s, racing a hang-up), then
+  fails as `CallError::Unavailable`.
 - **MatrixRTC session** (`calls::rtc`, `calls::session`), interoperable with Element Call in
   its default "compatibility" mode (checked against matrix-js-sdk's `matrixrtc` and Element
   Call's sources):
@@ -217,10 +224,15 @@ Date: 2026-11-16
   shows (after the caller's name is looked up) only if that ring still rings; its lapse is timed
   from when it came, not from the lookup. A MatrixRTC ring
   sounds only on an account that has a call service to join with, while the room's session
-  still has someone in it; it stops when the session empties or the user joins it from another
+  still has someone in it; one heard before the call service lookup answered is heard again
+  once it names a service, if it still rings then; it stops when the session empties or the user joins it from another
   device (one of their memberships besides this device's own). A one-to-one invite naming no invitee
   rings only in a direct chat. A one-to-one invite's
-  candidates that arrive while it rings are kept and used when answering. Phones ring on the
+  candidates that arrive while it rings are kept and used when answering. Answering once the
+  ring is gone (it lapsed: Element Call rings for 30 s, and a phone may take longer to wake and
+  ask for the microphone) joins the room's MatrixRTC session if it still has someone in it and
+  the user isn't in it on another device; already in it here, answering does nothing; otherwise
+  it fails as `CallError::NoCall`. Phones ring on the
   system's call screen while the app isn't in front, and from a push while it isn't running
   (ADR 0010).
 - **Devices:** `Command::ListCallDevices` lists microphones and speakers (the audio device

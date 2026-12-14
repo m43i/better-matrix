@@ -1,4 +1,4 @@
-import { type Block, blocksText, htmlBlocks, plainBlocks } from '../html';
+import { type Block, blocksText, htmlBlocks, plainBlocks, typedBlocks } from '../html';
 
 const paragraph = (blocks: Block[]) => {
   const first = blocks[0];
@@ -330,5 +330,83 @@ describe('htmlBlocks with Matrix’s inline objects', () => {
     expect(htmlBlocks('<pre><code>a <b>b</b>\nc</code></pre>')).toEqual([
       { type: 'code', text: 'a b\nc' },
     ]);
+  });
+});
+
+const text = (words: string) => ({ type: 'text', text: words, marks: {} });
+
+describe('tables', () => {
+  it('should read a table as its head and rows of cells', () => {
+    expect(
+      htmlBlocks(
+        '<table><thead><tr><th>OS</th><th>Time</th></tr></thead>' +
+          '<tbody><tr><td>Linux</td><td>180 ms</td></tr><tr><td>Mac</td></tr></tbody></table>',
+      ),
+    ).toEqual([
+      {
+        type: 'table',
+        head: [[text('OS')], [text('Time')]],
+        rows: [
+          [[text('Linux')], [text('180 ms')]],
+          [[text('Mac')], []],
+        ],
+      },
+    ]);
+  });
+
+  it('should head a table without a thead by its first row of header cells', () => {
+    const [table] = htmlBlocks('<table><tr><th>a</th></tr><tr><td>1</td></tr></table>');
+
+    expect(table).toEqual({ type: 'table', head: [[text('a')]], rows: [[[text('1')]]] });
+  });
+
+  it('should copy a table as tab separated lines', () => {
+    expect(
+      blocksText(
+        htmlBlocks('<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>'),
+      ),
+    ).toBe('a\tb\n1\t2');
+  });
+});
+
+describe('typedBlocks', () => {
+  it('should show plain words as they are', () => {
+    expect(typedBlocks('5 * 3 = 15, see https://matrix.org')).toEqual(
+      plainBlocks('5 * 3 = 15, see https://matrix.org'),
+    );
+  });
+
+  it('should format Markdown sent without HTML', () => {
+    expect(typedBlocks('**hi** there')).toEqual([
+      {
+        type: 'paragraph',
+        inlines: [{ type: 'text', text: 'hi', marks: { bold: true } }, text(' there')],
+      },
+    ]);
+  });
+
+  it('should number a list written with 1. on every item', () => {
+    const [list] = typedBlocks('1. a\n1. b\n1. c');
+
+    expect(list).toMatchObject({ type: 'list', ordered: true, start: 1 });
+    expect(list?.type === 'list' && list.items.length).toBe(3);
+  });
+
+  it('should read a Markdown table', () => {
+    expect(typedBlocks('| a | b |\n| - | - |\n| 1 | 2 |')).toEqual([
+      { type: 'table', head: [[text('a')], [text('b')]], rows: [[[text('1')], [text('2')]]] },
+    ]);
+  });
+
+  it('should show typed HTML as text', () => {
+    expect(blocksText(typedBlocks('**x** <b>y</b>'))).toBe('x <b>y</b>');
+  });
+
+  it('should keep the lines of a paragraph', () => {
+    expect(blocksText(typedBlocks('_a_\nb'))).toBe('a\nb');
+  });
+
+  it("should show a task list's boxes", () => {
+    expect(blocksText(typedBlocks('- [ ] todo\n- [x] done'))).toBe('☐ todo\n☑ done');
   });
 });

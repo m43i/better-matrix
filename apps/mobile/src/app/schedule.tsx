@@ -63,7 +63,7 @@ export default function ScheduleScreen() {
   return (
     <ScrollView
       testID="schedule"
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.content}
     >
       <Text style={[font.header, styles.title, { color: palette.text }]}>

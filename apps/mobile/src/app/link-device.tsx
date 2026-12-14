@@ -47,6 +47,7 @@ export default function LinkDeviceScreen() {
       />
       <ScrollView
         style={{ backgroundColor: palette.bg }}
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.page}
         keyboardShouldPersistTaps="handled"
         testID="link-device"

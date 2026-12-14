@@ -110,6 +110,12 @@ describe('outgoingText', () => {
     expect(sent('1. one\n2. two').html).toBe('<ol><li>one</li><li>two</li></ol>');
   });
 
+  it('should keep counting a numbered list whose items stand apart', () => {
+    expect(sent('1. one\n\n2. two').html).toBe(
+      '<ol><li>one</li></ol><p></p><ol start="2"><li>two</li></ol>',
+    );
+  });
+
   it('should nest an indented item in the list above', () => {
     expect(sent('- one\n  - inner\n- two').html).toBe(
       '<ul><li>one</li><ul><li>inner</li></ul><li>two</li></ul>',
@@ -276,6 +282,10 @@ describe('activeBlocks', () => {
 });
 
 describe('draftOf', () => {
+  it('should read a numbered list from where it starts', () => {
+    expect(draftOf('', '<ol start="3"><li>c</li><li>d</li></ol>')).toBe('3. c\n4. d');
+  });
+
   it('should give the body of a message without html', () => {
     expect(draftOf('plain', null)).toBe('plain');
   });

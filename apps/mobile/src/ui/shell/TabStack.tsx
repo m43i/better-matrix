@@ -3,21 +3,11 @@
 
 import { Stack } from 'expo-router';
 
-import { headerTint, usePalette } from '../theme';
+import { usePalette } from '../theme';
+import { headerOptions } from './header';
 
 export function TabStack() {
   const palette = usePalette();
 
-  return (
-    <Stack
-      screenOptions={{
-        headerTintColor: headerTint(palette),
-        headerTitleStyle: { color: palette.text },
-        headerStyle: { backgroundColor: palette.bg },
-        contentStyle: { backgroundColor: palette.bg },
-        headerShadowVisible: false,
-        headerBackButtonDisplayMode: 'minimal',
-      }}
-    />
-  );
+  return <Stack screenOptions={{ ...headerOptions(palette), headerShadowVisible: false }} />;
 }

@@ -8,6 +8,8 @@ import type { AccountId, CallInfo } from '@better-matrix/matrix-native/types';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useStore } from '../../state/react';
+import type { State } from '../../state/types';
+import { useHeaderInset } from '../shell/header';
 import { usePalette } from '../theme';
 import { CallControls } from './CallControls';
 import { CallTiles, Paging, useCallPlan } from './CallTiles';
@@ -19,17 +21,20 @@ import { useOpenStage } from './useOpenStage';
 const VOICE = 120;
 
 export function CompactCall({ account, roomId }: { account: AccountId; roomId: string }) {
-  const info = useStore((s) => {
-    const current = s.call.current;
-
-    return current && current.account === account && current.room_id === roomId && s.call.view.chat
-      ? current
-      : null;
-  });
+  const info = useStore((s) => compactCallOf(s, account, roomId));
 
   if (!info) return null;
 
   return <Compact info={info} />;
+}
+
+/** The call shown compact above the room's chat, if it is this room's and its chat is open. */
+export function compactCallOf(s: State, account: AccountId, roomId: string): CallInfo | null {
+  const current = s.call.current;
+
+  return current && current.account === account && current.room_id === roomId && s.call.view.chat
+    ? current
+    : null;
 }
 
 function Compact({ info }: { info: CallInfo }) {
@@ -42,11 +47,16 @@ function Compact({ info }: { info: CallInfo }) {
   // A 16:9 surface across the phone, kept short enough to leave the chat its room.
   const height = video ? Math.min(Math.max(((width - 24) * 9) / 16, 150), 220) : VOICE;
   const expand = useOpenStage();
+  // Under a header on glass, the stage starts below it; the chat under the stage needs no room.
+  const top = useHeaderInset();
 
   return (
     <View
       testID="call-compact"
-      style={[styles.compact, { backgroundColor: palette.surface, borderColor: palette.divider }]}
+      style={[
+        styles.compact,
+        { backgroundColor: palette.surface, borderColor: palette.divider, paddingTop: 10 + top },
+      ]}
     >
       <View style={{ height }}>
         <CallTiles

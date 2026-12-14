@@ -75,7 +75,6 @@ pub(super) async fn run(
     call: Call<'_>,
     http: Option<matrix_sdk::reqwest::Client>,
 ) -> Result<CallEnd, CallError> {
-    let own = Transport::Service(account.rtc_service().ok_or(CallError::Unavailable)?);
     let mut info = CallInfo {
         call: call.generation,
         account: account.id().clone(),
@@ -89,6 +88,14 @@ pub(super) async fn run(
         participants: Vec::new(),
     };
     call.report(&info);
+    // An app just woken to answer may not have heard back from the call service lookup yet: the
+    // call waits for it (as long as a step of joining may take) rather than fail at once.
+    let service = tokio::select! {
+        biased;
+        () = controls.hung_up() => return Ok(CallEnd::HungUp),
+        service = account.rtc_service_within(STEP_LIMIT) => service,
+    };
+    let own = Transport::Service(service.ok_or(CallError::Unavailable)?);
     let (events, live_events) = mpsc::unbounded_channel();
     let cx = Context {
         room: room.clone(),

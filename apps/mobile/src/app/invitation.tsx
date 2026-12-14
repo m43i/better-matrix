@@ -88,7 +88,7 @@ export default function InvitationScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: palette.bg }} contentContainerStyle={styles.content}>
+    <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
       <View style={styles.head}>
         <Avatar
           account={account}

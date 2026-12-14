@@ -106,8 +106,9 @@ pub struct Account {
     /// would otherwise go unsaved, and the server rejects the old refresh token at the next
     /// launch. [`Account::session_changes`] hands it to whoever saves them.
     session_changes: Arc<Mutex<Option<broadcast::Receiver<SessionChange>>>>,
-    /// The LiveKit service the homeserver names for calls, once looked up.
-    rtc: Arc<Mutex<Option<String>>>,
+    /// The LiveKit service the homeserver names for calls: `None` until the lookup answers,
+    /// then `Some(None)` when it names none.
+    rtc: Arc<tokio::sync::watch::Sender<Option<Option<String>>>>,
     /// Whether the homeserver names TURN servers, for one-to-one calls, once looked up.
     turn: Arc<std::sync::atomic::AtomicBool>,
     /// The Jitsi server the homeserver names for meetings, once looked up (`crate::widgets::meetings`).
@@ -517,7 +518,7 @@ impl Account {
             id: AccountId::new("@a:example.org"),
             client,
             session_changes: Arc::new(Mutex::new(None)),
-            rtc: Arc::new(Mutex::new(None)),
+            rtc: Arc::new(tokio::sync::watch::Sender::new(None)),
             turn: Arc::default(),
             meeting_server: Arc::default(),
             status: Arc::default(),
@@ -564,7 +565,7 @@ impl Account {
             id: AccountId::new("@a:example.org"),
             client,
             session_changes: Arc::new(Mutex::new(None)),
-            rtc: Arc::new(Mutex::new(None)),
+            rtc: Arc::new(tokio::sync::watch::Sender::new(None)),
             turn: Arc::default(),
             meeting_server: Arc::default(),
             status: Arc::default(),
@@ -728,7 +729,7 @@ impl Account {
             id,
             client,
             session_changes: Arc::new(Mutex::new(Some(changes))),
-            rtc: Arc::default(),
+            rtc: Arc::new(tokio::sync::watch::Sender::new(None)),
             turn: Arc::default(),
             meeting_server: Arc::default(),
             status: Arc::default(),
@@ -861,7 +862,29 @@ impl Account {
 
     /// The LiveKit service the homeserver names for calls, if it named one yet.
     pub(crate) fn rtc_service(&self) -> Option<String> {
-        self.rtc.lock().ok().and_then(|rtc| rtc.clone())
+        self.rtc.borrow().clone().flatten()
+    }
+
+    /// Whether the call service lookup has answered: until then, no service isn't "none".
+    #[cfg(feature = "native-media")]
+    pub(crate) fn rtc_looked_up(&self) -> bool {
+        self.rtc.borrow().is_some()
+    }
+
+    /// The LiveKit service the homeserver names for calls, once the lookup answers, waiting for it
+    /// at most `limit`: an app just woken (by a push, or the system's call screen) may hear a ring
+    /// or be asked to call before it answered.
+    #[cfg(feature = "native-media")]
+    pub(crate) async fn rtc_service_within(&self, limit: std::time::Duration) -> Option<String> {
+        let mut answers = self.rtc.subscribe();
+        let answered = tokio::time::timeout(limit, answers.wait_for(Option::is_some)).await;
+        answered.ok().and_then(Result::ok).and_then(|service| service.clone()).flatten()
+    }
+
+    /// Keeps what the call service lookup answered.
+    #[cfg(feature = "native-media")]
+    pub(crate) fn rtc_answered(&self, service: Option<String>) {
+        self.rtc.send_replace(Some(service));
     }
 
     /// What the homeserver offers for calls, as far as it said yet.
@@ -939,9 +962,7 @@ impl Account {
             _ => None,
         });
         let found = service.is_some();
-        if let Ok(mut rtc) = self.rtc.lock() {
-            *rtc = service;
-        }
+        self.rtc_answered(service);
         found
     }
 
@@ -1760,6 +1781,42 @@ pub(crate) fn read_receipts(
 mod tests {
     use super::*;
 
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn the_call_service_should_not_count_as_looked_up_before_the_lookup_answers() {
+        let account = Account::for_test("https://example.org").await;
+        assert!(!account.rtc_looked_up());
+        account.rtc_answered(None);
+        assert!(account.rtc_looked_up());
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn waiting_for_the_call_service_should_end_once_the_lookup_answers() {
+        let account = Account::for_test("https://example.org").await;
+        let answering = account.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            answering.rtc_answered(Some("https://livekit.example.org".into()));
+        });
+        let service = account.rtc_service_within(std::time::Duration::from_secs(10)).await;
+        assert_eq!(service.as_deref(), Some("https://livekit.example.org"));
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn waiting_for_the_call_service_should_give_up_after_its_limit() {
+        let account = Account::for_test("https://example.org").await;
+        tokio::time::pause();
+        let started = tokio::time::Instant::now();
+        assert_eq!(account.rtc_service_within(std::time::Duration::from_secs(5)).await, None);
+        let waited = started.elapsed();
+        assert!(
+            waited >= std::time::Duration::from_secs(5) && waited < std::time::Duration::from_secs(6),
+            "{waited:?}"
+        );
+    }
+
     /// What an account learns of TURN from a homeserver answering `voip/turnServer` with `turn`.
     #[cfg(feature = "native-media")]
     async fn turn_from(turn: serde_json::Value) -> (bool, crate::convert::CallServices) {
@@ -1839,7 +1896,7 @@ mod tests {
             id: AccountId::new("@a:example.org"),
             client,
             session_changes: Arc::new(Mutex::new(None)),
-            rtc: Arc::new(Mutex::new(None)),
+            rtc: Arc::new(tokio::sync::watch::Sender::new(None)),
             turn: Arc::default(),
             meeting_server: Arc::default(),
             status: Arc::default(),

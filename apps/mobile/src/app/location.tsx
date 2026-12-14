@@ -299,7 +299,7 @@ export default function LocationScreen() {
   return (
     <FlatList
       testID="location"
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       keyboardShouldPersistTaps="handled"
       data={search.type === 'found' ? search.places : []}
       keyExtractor={(place, index) => `${index}-${place.geoUri}`}

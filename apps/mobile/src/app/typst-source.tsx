@@ -37,7 +37,7 @@ export default function TypstSourceScreen() {
   return (
     <ScrollView
       testID="typst-source"
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
     >
       <Text style={[font.header, { color: palette.text }]}>{t('typst.source')}</Text>

@@ -14,6 +14,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
@@ -32,24 +33,26 @@ import { Rings } from '../ui/call/Rings';
 import { LinkOpener } from '../ui/links/LinkOpener';
 import { Notices } from '../ui/Notices';
 import { ScannerPlaceholder } from '../ui/qr/QrScanner';
-import { headerTint, PaletteProvider, usePalette } from '../ui/theme';
+import { headerOptions, solidHeader } from '../ui/shell/header';
+import { PaletteProvider, usePalette } from '../ui/theme';
 
 void SplashScreen.preventAutoHideAsync();
 
-/** Sheets for actions: half height first, full on a drag, like Slack's message actions. */
-const sheet: NativeStackNavigationOptions = {
-  presentation: 'formSheet',
-  sheetAllowedDetents: [0.5, 1],
-  sheetGrabberVisible: true,
-  sheetCornerRadius: 16,
-  headerShown: false,
-};
-
-/** Sheets that fit their content (menus). */
-const fittedSheet: NativeStackNavigationOptions = {
-  ...sheet,
-  sheetAllowedDetents: 'fitToContents',
-};
+/**
+ * Sheets for actions: half height first, full on a drag, like Slack's message actions. iOS draws
+ * its own sheet, with the system's corner radius and, on iOS 26, its glass behind content kept
+ * clear (`palette.sheet`); Android's bottom sheet takes the app's rounding.
+ */
+function sheetOptions(background: string): NativeStackNavigationOptions {
+  return {
+    presentation: 'formSheet',
+    sheetAllowedDetents: [0.5, 1],
+    sheetGrabberVisible: true,
+    ...(Platform.OS === 'android' ? { sheetCornerRadius: 16 } : null),
+    contentStyle: { backgroundColor: background },
+    headerShown: false,
+  };
+}
 
 function Routes({ scene }: { scene: SceneName | null }) {
   const palette = usePalette();
@@ -63,6 +66,13 @@ function Routes({ scene }: { scene: SceneName | null }) {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
   const base = palette.dark ? DarkTheme : DefaultTheme;
+  const sheet = sheetOptions(palette.sheet);
+
+  /** Sheets that fit their content (menus). */
+  const fittedSheet: NativeStackNavigationOptions = {
+    ...sheet,
+    sheetAllowedDetents: 'fitToContents',
+  };
 
   const theme = {
     ...base,
@@ -82,15 +92,7 @@ function Routes({ scene }: { scene: SceneName | null }) {
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={palette.dark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerTintColor: headerTint(palette),
-          headerTitleStyle: { color: palette.text },
-          headerStyle: { backgroundColor: palette.bg },
-          contentStyle: { backgroundColor: palette.bg },
-          headerBackButtonDisplayMode: 'minimal',
-        }}
-      >
+      <Stack screenOptions={headerOptions(palette)}>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: t('app.name') }} />
           <Stack.Screen name="room/[account]/[roomId]" />
@@ -109,7 +111,10 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="room-log" />
           <Stack.Screen name="saved-messages" />
           <Stack.Screen name="widgets" />
-          <Stack.Screen name="widget" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen
+            name="widget"
+            options={{ presentation: 'fullScreenModal', ...solidHeader(palette) }}
+          />
           <Stack.Screen name="add-widget" options={{ presentation: 'modal' }} />
           <Stack.Screen name="event-source" options={sheet} />
           <Stack.Screen name="typst-source" options={sheet} />
@@ -127,7 +132,11 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="new-pack" options={{ presentation: 'modal' }} />
           <Stack.Screen
             name="location-map"
-            options={{ presentation: 'fullScreenModal', headerBackVisible: false }}
+            options={{
+              presentation: 'fullScreenModal',
+              headerBackVisible: false,
+              ...solidHeader(palette),
+            }}
           />
           <Stack.Screen name="location" options={{ ...sheet, sheetAllowedDetents: [0.75, 1] }} />
           <Stack.Screen name="schedule" options={fittedSheet} />

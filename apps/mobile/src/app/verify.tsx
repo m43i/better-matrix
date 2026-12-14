@@ -144,7 +144,7 @@ export default function VerifyScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
       testID="verify"
     >

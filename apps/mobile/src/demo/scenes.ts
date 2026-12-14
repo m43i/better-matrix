@@ -11,7 +11,7 @@ import type { Href } from 'expo-router';
 import { routes } from '../routes';
 import { setCallLayout, showCallChat } from '../state/actions/calls';
 import { setActive, setScope } from '../state/actions/core';
-import { updateTimeline } from '../state/reducer';
+import { updateAccount, updateTimeline } from '../state/reducer';
 import { timeline } from '../state/selectors';
 import { updateComposer } from '../state/composer';
 import { pathFromUri } from '../state/outgoing';
@@ -124,6 +124,84 @@ const paging = (store: Store) => {
       }),
     PAGE_START_MS + older.length * PAGE_STEP_MS,
   );
+};
+
+/** A bot's report written in Markdown without HTML: a table and a list numbered `1.` throughout. */
+const MARKDOWN_REPORT = [
+  '**Release checks** for 0.2.0',
+  '',
+  '| Platform | Build | Time |',
+  '| --- | --- | ---: |',
+  '| Linux | passed | 4 min |',
+  '| macOS | passed | 6 min |',
+  '| Android | ~~failed~~ passed | 11 min |',
+  '',
+  '1. Tag the release',
+  '1. Publish the notes',
+  '1. Tell `#general`',
+].join('\n');
+
+/**
+ * #general with its topic and a bot's newest message written in Markdown without HTML, as
+ * other clients and bots send it: both show formatted, as on the desktop.
+ */
+const formatting = (store: Store) => {
+  general(store);
+  const key = roomKey(GENERAL);
+  const newest = timeline(store.getState(), ADA, key).entries.at(-1);
+
+  store.update((s) =>
+    updateAccount(s, ADA, (a) => ({
+      ...a,
+      rooms: a.rooms.map((room) =>
+        room.room_id === GENERAL
+          ? {
+              ...room,
+              topic:
+                'Company-wide **announcements** and chatter · see the [handbook](https://example.org/handbook)',
+            }
+          : room,
+      ),
+    })),
+  );
+
+  if (newest?.kind.type !== 'Message') return;
+  const message = newest.kind.data;
+
+  store.engine.emit({
+    type: 'TimelineChanged',
+    data: {
+      account: ADA,
+      key,
+      diffs: [
+        {
+          type: 'PushBack',
+          data: {
+            id: 'demo-markdown',
+            kind: {
+              type: 'Message',
+              data: {
+                ...message,
+                event_id: '$demo-markdown',
+                sender_id: KAI,
+                sender_name: 'Kai',
+                sender_avatar: null,
+                content: { type: 'Text', data: { body: MARKDOWN_REPORT, html: null } },
+                edited: false,
+                editable: false,
+                reactions: [],
+                read_receipts: [],
+                reply_to: null,
+                thread: null,
+                highlighted: false,
+                timestamp_ms: message.timestamp_ms + 60_000,
+              },
+            },
+          },
+        },
+      ],
+    },
+  });
 };
 
 /** #general with `draft` in its composer, the caret at its end. */
@@ -250,6 +328,17 @@ export const scenes = {
     about: 'The general room: replies, reactions, a poll, a thread, a link card',
     setup: general,
     routes: [routes.room(ADA, GENERAL)],
+  },
+  formatting: {
+    about:
+      'Markdown sent without HTML, in a message (a table, a list numbered 1. throughout) and the topic',
+    setup: formatting,
+    routes: [routes.room(ADA, GENERAL)],
+  },
+  'formatting-topic': {
+    about: 'A topic written in Markdown, formatted in room info',
+    setup: formatting,
+    routes: [routes.room(ADA, GENERAL), routes.roomInfo(ADA, GENERAL)],
   },
   'room-paging': {
     about: 'The general room’s history arriving message by message: it lands whole',

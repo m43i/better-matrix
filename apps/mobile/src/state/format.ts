@@ -388,7 +388,8 @@ type BlockKind =
   | { type: 'paragraph' }
   | { type: 'quote' }
   | { type: 'code' }
-  | { type: 'bullet' | 'numbered'; level: number };
+  /** A list item; a numbered one keeps the number typed before it (`3. `). */
+  | { type: 'bullet' | 'numbered'; level: number; number?: number };
 
 interface Block {
   kind: BlockKind;
@@ -672,7 +673,9 @@ function parseBlocks(text: string): Block[] {
     if (item) {
       // Two spaces a level, at most one level deeper than the item above.
       const level = Math.min(Math.floor((item[1] ?? '').length / 2), previousLevel + 1);
-      previous = { type: bullet ? 'bullet' : 'numbered', level };
+      previous = bullet
+        ? { type: 'bullet', level }
+        : { type: 'numbered', level, number: Number(numbered?.[2] ?? 1) };
       lines.push({ kind: previous, text: line.slice(item[0].length), code: false });
     } else if (quote) {
       previous = { type: 'quote' };
@@ -1139,7 +1142,14 @@ function serialize(blocks: Block[], pills: Placeholders): string {
             const next: 'ul' | 'ol' =
               open.length + 1 === depth ? list : (open[open.length - 1] ?? list);
 
-            out += `<${next}${dirs[i]}>`;
+            // A numbered list starts at its first item's number, as Markdown reads one: items
+            // apart (`1. a`, a blank line, `2. b`) keep counting rather than each reading 1.
+            const start =
+              next === 'ol' && open.length + 1 === depth && item.number !== undefined
+                ? item.number
+                : 1;
+
+            out += `<${next}${start === 1 ? '' : ` start="${start}"`}${dirs[i]}>`;
             open.push(next);
           }
 
@@ -1438,8 +1448,13 @@ export function editDraft(body: string, html: string | null): EditDraft {
       case 'ol':
         endBlock();
 
-        if (end) lists.pop();
-        else lists.push({ ordered: tag === 'ol', count: 0 });
+        if (end) {
+          lists.pop();
+        } else {
+          const start = Number(/\bstart\s*=\s*["']?(\d+)/i.exec(attrs ?? '')?.[1] ?? 1);
+          lists.push({ ordered: tag === 'ol', count: start - 1 });
+        }
+
         line = '';
         break;
       case 'li': {

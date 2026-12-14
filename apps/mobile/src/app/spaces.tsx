@@ -71,7 +71,7 @@ export default function SpacesScreen() {
   if (!active) return null;
 
   return (
-    <ScrollView style={{ backgroundColor: palette.bg }} contentContainerStyle={styles.content}>
+    <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
       <ListSection title={t('mobile.shell.spaces')}>
         {scopes.map((entry, i) => (
           <View key={entry.space ?? 'home'}>

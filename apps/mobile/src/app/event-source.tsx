@@ -66,7 +66,7 @@ export default function EventSourceScreen() {
   return (
     <ScrollView
       testID="event-source"
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
     >
       <Text style={[font.header, { color: palette.text }]}>{t('actions.view_source')}</Text>

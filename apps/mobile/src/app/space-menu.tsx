@@ -29,7 +29,7 @@ export default function SpaceMenuScreen() {
 
   return (
     // A plain view: the sheet fits its content (`fitToContents`), which a scroll view hides.
-    <View testID="space-menu" style={[styles.content, { backgroundColor: palette.bg }]}>
+    <View testID="space-menu" style={[styles.content, { backgroundColor: palette.sheet }]}>
       <View style={styles.header}>
         <Avatar
           account={account}

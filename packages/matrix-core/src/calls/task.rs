@@ -291,8 +291,15 @@ pub(super) fn panicked(panic: &(dyn std::any::Any + Send)) -> CallError {
     CallError::Media(format!("the call stopped unexpectedly: {reason}"))
 }
 
-/// Which standard a new call in the room speaks, by the same rule its summary shows.
+/// How long a new call waits for the call service lookup to answer before choosing its standard.
+const LOOKUP_WAIT: Duration = Duration::from_secs(5);
+
+/// Which standard a new call in the room speaks, by the same rule its summary shows. It waits
+/// (up to [`LOOKUP_WAIT`]) for the call service lookup to answer: a call placed just after the
+/// app started would otherwise go out one-to-one, which Element X doesn't speak, only because
+/// the lookup hadn't answered yet.
 async fn decide(account: &Account, room: &Room) -> Option<CallVia> {
+    account.rtc_service_within(LOOKUP_WAIT).await;
     let kind = if room.is_direct().await.unwrap_or(false) { crate::RoomKind::Direct } else { crate::RoomKind::Group };
     crate::convert::room_call(room, kind, account.call_services(), &account.sticky).await.via
 }
@@ -1013,5 +1020,75 @@ mod tests {
         let select =
             DirectEvent::SelectAnswer { call_id: "c".into(), party_id: "THEIRS".into(), selected: "LAPTOP".into() };
         assert_eq!(hear(&sides(true, Some("THEIRS")), "@them:x", select), Heard::Ended(CallEnd::AnsweredElsewhere));
+    }
+
+    /// The test server's room, synced by an account whose call service lookup hasn't answered.
+    async fn room_before_the_lookup(server: &crate::test_server::Server) -> (Account, Room) {
+        let account = Account::for_test(&server.url()).await;
+        let settings = matrix_sdk::config::SyncSettings::default().timeout(Duration::ZERO);
+        account.client().sync_once(settings).await.expect("sync room");
+        let room = room_of(&account, "!room:example.org").expect("the synced room");
+        (account, room)
+    }
+
+    /// The test server, its room letting everyone join calls.
+    fn server_letting_everyone_call() -> crate::test_server::Server {
+        crate::test_server::Server::new(|request| {
+            let mut reply = crate::test_server::thread_response(request);
+            if let Some(state) = reply.pointer_mut("/rooms/join/!room:example.org/state/events")
+                && let Some(events) = state.as_array_mut()
+            {
+                events.push(serde_json::json!({
+                    "type": "m.room.power_levels", "state_key": "", "sender": "@a:example.org",
+                    "event_id": "$power", "origin_server_ts": 0, "content": { "state_default": 0, "events_default": 0 }
+                }));
+            }
+            reply
+        })
+    }
+
+    #[tokio::test]
+    async fn a_call_placed_before_the_lookup_answers_should_wait_for_it_to_choose_matrixrtc() {
+        let server = server_letting_everyone_call();
+        let (account, room) = room_before_the_lookup(&server).await;
+        let answering = account.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            answering.rtc_answered(Some("https://livekit.example.org".into()));
+        });
+        assert_eq!(decide(&account, &room).await, Some(CallVia::Rtc));
+    }
+
+    #[tokio::test]
+    async fn a_call_answered_before_the_lookup_answers_should_wait_for_it_rather_than_fail() {
+        let server = crate::test_server::Server::new(crate::test_server::thread_response);
+        let (account, _) = room_before_the_lookup(&server).await;
+        let (events, received) = std::sync::mpsc::channel();
+        let sink: Arc<dyn EventSink> = Arc::new(move |event| {
+            let _ = events.send(event);
+        });
+        let start = Start::Rtc { video: false };
+        let mut call =
+            super::start(account.clone(), "!room:example.org".into(), start, DeviceChoice::default(), sink, None, None);
+        let ended = |within: Duration| {
+            let deadline = std::time::Instant::now() + within;
+            std::iter::from_fn(|| {
+                received.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())).ok()
+            })
+            .find_map(|event| match event {
+                Event::CallEnded { reason, .. } => Some(reason),
+                _ => None,
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(ended(Duration::ZERO), None, "the call waits for the lookup");
+        account.rtc_answered(Some("https://livekit.example.org".into()));
+        // It goes on to join: here it stops at the next step, having no HTTP client.
+        tokio::time::timeout(Duration::from_secs(5), &mut call.task)
+            .await
+            .expect("the call ends")
+            .expect("the call task");
+        let reason = ended(Duration::from_secs(1));
+        assert_eq!(reason, Some(CallEnd::Failed(CallError::Service("no HTTP client".into()).to_string())));
     }
 }

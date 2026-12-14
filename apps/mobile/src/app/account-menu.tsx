@@ -86,7 +86,7 @@ export default function AccountMenuScreen() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: palette.bg }} contentContainerStyle={styles.content}>
+    <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
       {current ? (
         <ListSection>
           <ListRow

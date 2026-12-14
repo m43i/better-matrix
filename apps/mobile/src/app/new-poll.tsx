@@ -60,6 +60,7 @@ export default function NewPollScreen() {
       />
       <KeyboardAwareScrollView
         style={{ backgroundColor: palette.bg }}
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}

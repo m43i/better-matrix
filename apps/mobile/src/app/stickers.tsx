@@ -51,7 +51,7 @@ export default function StickersScreen() {
   const [tab, setTab] = useState<Tab>(params.tab === 'gifs' ? 'gifs' : 'stickers');
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.bg }]} testID="stickers">
+    <View style={[styles.screen, { backgroundColor: palette.sheet }]} testID="stickers">
       <View style={styles.tabs}>
         <Segments<Tab>
           testID="stickers-tabs"

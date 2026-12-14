@@ -8,7 +8,9 @@ import type { Command, RequestId } from '@better-matrix/matrix-native/types';
 import {
   addNotice,
   apply,
+  applyFetched,
   applyLatestMessages,
+  isFetched,
   initialState,
   type LatestMessageEvent,
 } from './reducer';
@@ -186,6 +188,12 @@ export class Store {
       }
     };
 
+    // Fetched files and previews only add to their maps: a batch's go in as one copy of each.
+    const fetched = events.filter(isFetched);
+    const together = fetched.length > 1;
+
+    if (together) guarded(() => this.set(applyFetched(this.state, fetched)));
+
     let i = 0;
 
     while (i < events.length) {
@@ -206,7 +214,16 @@ export class Store {
       } else {
         const event = events[i++];
 
-        if (event) guarded(() => this.hear(event));
+        if (!event) continue;
+
+        if (together && isFetched(event)) {
+          guarded(() => {
+            this.requests.hear(event);
+            this.heard(event);
+          });
+        } else {
+          guarded(() => this.hear(event));
+        }
       }
     }
 

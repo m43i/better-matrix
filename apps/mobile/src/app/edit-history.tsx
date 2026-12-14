@@ -9,7 +9,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { listEdits } from '../state/actions/messages';
-import { htmlBlocks, plainBlocks } from '../state/html';
+import { htmlBlocks, typedBlocks } from '../state/html';
 import { shallow, useAppStore, useStore } from '../state/react';
 import { editsKey } from '../state/reducer';
 import { account as accountOf, messageSender } from '../state/selectors';
@@ -118,7 +118,7 @@ export default function EditHistoryScreen() {
                   : sentAt(version.timestamp_ms, now)}
               </Text>
               <RichText
-                blocks={version.html ? htmlBlocks(version.html) : plainBlocks(version.body)}
+                blocks={version.html ? htmlBlocks(version.html) : typedBlocks(version.body)}
                 owner={version.event_id}
                 media={media}
               />

@@ -57,7 +57,7 @@ export default function MessageActionsScreen() {
 
   if (!message) {
     return (
-      <View style={[styles.sheet, { backgroundColor: palette.bg }]}>
+      <View style={[styles.sheet, { backgroundColor: palette.sheet }]}>
         <EmptyState icon="info" title={t('mobile.conversation.message_missing')} />
       </View>
     );
@@ -104,7 +104,7 @@ export default function MessageActionsScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
       testID="message-actions"
     >

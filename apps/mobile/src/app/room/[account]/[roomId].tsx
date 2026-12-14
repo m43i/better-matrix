@@ -23,6 +23,7 @@ import { CompactCall } from '../../../ui/call/CompactCall';
 import { EmptyState } from '../../../ui/components';
 import { Composer } from '../../../ui/composer/Composer';
 import { usePalette } from '../../../ui/theme';
+import { HeaderCapsule } from '../../../ui/shell/HeaderCapsule';
 import { Conversation } from '../../../ui/timeline/Conversation';
 import { Timeline } from '../../../ui/timeline/Timeline';
 import { TypingLine } from '../../../ui/timeline/TypingLine';
@@ -61,27 +62,29 @@ export default function RoomScreen() {
         options={{
           title: name,
           headerTitle: () => (
-            <Pressable
-              onPress={() => router.push(routes.roomInfo(account, roomId))}
-              accessibilityRole="button"
-              accessibilityHint={t('room.info')}
-              style={styles.title}
-              testID="room-title"
-            >
-              <Avatar
-                account={account}
-                id={avatarId(room)}
-                name={name}
-                media={room.avatar}
-                size={28}
-              />
-              <Text
-                style={[font.header, styles.titleText, { color: palette.text }]}
-                numberOfLines={1}
+            <HeaderCapsule>
+              <Pressable
+                onPress={() => router.push(routes.roomInfo(account, roomId))}
+                accessibilityRole="button"
+                accessibilityHint={t('room.info')}
+                style={styles.title}
+                testID="room-title"
               >
-                {name}
-              </Text>
-            </Pressable>
+                <Avatar
+                  account={account}
+                  id={avatarId(room)}
+                  name={name}
+                  media={room.avatar}
+                  size={28}
+                />
+                <Text
+                  style={[font.header, styles.titleText, { color: palette.text }]}
+                  numberOfLines={1}
+                >
+                  {name}
+                </Text>
+              </Pressable>
+            </HeaderCapsule>
           ),
           headerRight: calls ? () => <CallButtons account={account} roomId={roomId} /> : undefined,
         }}

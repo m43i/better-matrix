@@ -25,7 +25,7 @@ export default function CreateScreen() {
   if (!account) return null;
 
   return (
-    <ScrollView style={{ backgroundColor: palette.bg }} contentContainerStyle={styles.content}>
+    <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
       <ListSection title={t('create.menu')}>
         {createChoices(account).map((choice, i) => (
           <View key={choice}>

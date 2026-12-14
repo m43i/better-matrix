@@ -28,7 +28,7 @@ export default function ScheduledScreen() {
   return (
     <FlatList
       testID="scheduled"
-      style={{ backgroundColor: palette.bg }}
+      style={{ backgroundColor: palette.sheet }}
       data={messages}
       keyExtractor={(message) => message.delay_id}
       contentContainerStyle={styles.content}

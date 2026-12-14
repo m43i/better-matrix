@@ -86,7 +86,9 @@ import {
 } from '../../state/selectors';
 import { routes } from '../../routes';
 import { font } from '../../theme/palette';
+import { compactCallOf } from '../call/CompactCall';
 import { Icon } from '../icons';
+import { useHeaderInset } from '../shell/header';
 import type { Jump } from '../links/jumps';
 import { beginJump, openElsewhere } from '../links/open';
 import { usePalette } from '../theme';
@@ -313,7 +315,16 @@ export function Timeline({
       }
 
       const key = first?.item?.key;
-      setTop(key === undefined || first?.index == null ? null : { key, index: first.index });
+      const index = first?.index;
+      // The same top row keeps its object: the list redraws only when the top row changes, not
+      // on every scroll that changes which rows below it show.
+      setTop((now) =>
+        key === undefined || index == null
+          ? null
+          : now?.key === key && now.index === index
+            ? now
+            : { key, index },
+      );
     },
     [],
   );
@@ -656,6 +667,15 @@ export function Timeline({
   }, []);
 
   const empty = !reachedStart && timeline.historyError === null;
+  // Under a header on glass the rows scroll beneath it, starting below it; a compact call above
+  // the chat already starts below it.
+  const headerInset = useHeaderInset();
+
+  const callAbove = useStore(
+    (s) => timelineKey.thread === null && compactCallOf(s, account, timelineKey.room_id) !== null,
+  );
+
+  const inset = callAbove ? 0 : headerInset;
 
   return (
     <TimelineContext.Provider value={context}>
@@ -687,7 +707,8 @@ export function Timeline({
               }}
               keyboardDismissMode="interactive"
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.content}
+              contentContainerStyle={[styles.content, { paddingTop: 8 + inset }]}
+              scrollIndicatorInsets={{ top: inset }}
               ListFooterComponent={footer}
               ListEmptyComponent={
                 empty ? (
@@ -700,7 +721,11 @@ export function Timeline({
                 pointerEvents="none"
                 style={[
                   styles.loadingOlder,
-                  { backgroundColor: palette.surface, borderColor: palette.divider },
+                  {
+                    top: 8 + inset,
+                    backgroundColor: palette.surface,
+                    borderColor: palette.divider,
+                  },
                 ]}
               >
                 <LoadingRow />
@@ -744,7 +769,6 @@ const styles = StyleSheet.create({
   spinner: { marginTop: 48 },
   loadingOlder: {
     position: 'absolute',
-    top: 8,
     alignSelf: 'center',
     paddingHorizontal: 14,
     borderRadius: 22,

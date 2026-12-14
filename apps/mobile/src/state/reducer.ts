@@ -282,6 +282,50 @@ function sameLevels(levels: Record<string, number>, reported: Array<[string, num
   );
 }
 
+/** A fetched file or link preview: each only adds to its map. */
+export type FetchedEvent = Extract<EngineEvent, { type: 'MediaFile' | 'GifFile' | 'LinkPreview' }>;
+
+export function isFetched(event: EngineEvent): event is FetchedEvent {
+  return event.type === 'MediaFile' || event.type === 'GifFile' || event.type === 'LinkPreview';
+}
+
+/**
+ * Folds fetched files and previews into the state, as `apply` folds them one by one; each map is
+ * copied once for them all. The maps keep everything fetched in a run, so a copy per event made
+ * every batch of pictures cost the square of what was fetched before.
+ */
+export function applyFetched(state: State, events: readonly FetchedEvent[]): State {
+  let media: Record<string, string> | null = null;
+  let gifs: Record<string, string> | null = null;
+  let linkPreviews: State['linkPreviews'] | null = null;
+
+  for (const event of events) {
+    switch (event.type) {
+      case 'MediaFile':
+        media ??= { ...state.media };
+        media[mediaKey(event.data.media, event.data.size)] = event.data.path;
+        break;
+      case 'GifFile':
+        gifs ??= { ...state.gifs };
+        gifs[event.data.url] = event.data.path;
+        break;
+      case 'LinkPreview':
+        linkPreviews ??= { ...state.linkPreviews };
+        linkPreviews[previewKey(event.data.account, event.data.url)] = event.data.preview;
+        break;
+    }
+  }
+
+  return media || gifs || linkPreviews
+    ? {
+        ...state,
+        media: media ?? state.media,
+        gifs: gifs ?? state.gifs,
+        linkPreviews: linkPreviews ?? state.linkPreviews,
+      }
+    : state;
+}
+
 /** A room's newest message from sync. */
 export type LatestMessageEvent = Extract<EngineEvent, { type: 'LatestMessage' }>;
 
@@ -785,20 +829,9 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
       }));
 
     case 'LinkPreview':
-      return {
-        ...state,
-        linkPreviews: {
-          ...state.linkPreviews,
-          [previewKey(event.data.account, event.data.url)]: event.data.preview,
-        },
-      };
     case 'MediaFile':
-      return {
-        ...state,
-        media: { ...state.media, [mediaKey(event.data.media, event.data.size)]: event.data.path },
-      };
     case 'GifFile':
-      return { ...state, gifs: { ...state.gifs, [event.data.url]: event.data.path } };
+      return applyFetched(state, [event]);
     case 'VideoSize': {
       const { video, width, height } = event.data;
       const aspect = width / height;

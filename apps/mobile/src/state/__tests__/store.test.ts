@@ -103,6 +103,33 @@ describe('Store', () => {
     expect(fetches(sent)).toBe(1);
   });
 
+  it('fetched files of a batch should be taken in as their events one by one', () => {
+    const batched = setup();
+    const single = setup();
+
+    const file = (n: number): EngineEvent => ({
+      type: 'MediaFile',
+      data: { request: n, media: `mxc://example.org/${n}`, size: ORIGINAL, path: `/cache/${n}` },
+    });
+
+    const events: EngineEvent[] = [
+      file(1),
+      { type: 'Finished', data: { request: 1, result: { Ok: null } } },
+      { type: 'GifFile', data: { url: 'https://g/1.gif', path: '/cache/g1' } },
+      file(3),
+      { type: 'Finished', data: { request: 3, result: { Ok: null } } },
+    ];
+
+    const heard: string[] = [];
+    batched.store.addEffect((event) => heard.push(event.type));
+    batched.engine.emitAll(events);
+
+    for (const event of events) single.engine.emit(event);
+    expect(batched.store.getState().media).toEqual(single.store.getState().media);
+    expect(batched.store.getState().gifs).toEqual(single.store.getState().gifs);
+    expect(heard).toEqual(['MediaFile', 'Finished', 'GifFile', 'MediaFile', 'Finished']);
+  });
+
   it('several views wanting the same media should fetch it once', () => {
     const { store, sent } = setup();
     wantMedia(store, ADA, IMAGE, ORIGINAL);

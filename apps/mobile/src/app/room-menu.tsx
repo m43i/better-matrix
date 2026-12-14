@@ -93,7 +93,7 @@ export default function RoomMenuScreen() {
 
   return (
     // A plain view: the sheet fits its content (`fitToContents`), which a scroll view hides.
-    <View style={[styles.content, { backgroundColor: palette.bg }]}>{body}</View>
+    <View style={[styles.content, { backgroundColor: palette.sheet }]}>{body}</View>
   );
 }
 

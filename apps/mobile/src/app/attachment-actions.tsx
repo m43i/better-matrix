@@ -33,7 +33,7 @@ export default function AttachmentActionsScreen() {
   return (
     <View
       testID="attachment-actions"
-      style={{ padding: 16, paddingBottom: 32, backgroundColor: palette.bg }}
+      style={{ padding: 16, paddingBottom: 32, backgroundColor: palette.sheet }}
     >
       {message && attachment?.media ? (
         <AttachmentActions

@@ -49,6 +49,7 @@ import { historyLabel, notificationHint, notificationLabel } from '../../../ui/p
 import { QuickAction } from '../../../ui/people/QuickAction';
 import { MemberRow } from '../../../ui/people/rows';
 import { Segments } from '../../../ui/people/Segments';
+import { Topic } from '../../../ui/people/Topic';
 import { AddressChip, shareLink } from '../../../ui/share/Address';
 import { usePalette } from '../../../ui/theme';
 
@@ -225,13 +226,12 @@ export default function RoomInfoScreen() {
           {name}
         </Text>
         {shared ? <AddressChip testID="info-address" shared={shared} /> : null}
-        <Text
+        <Topic
           testID="info-topic"
-          style={[font.body, styles.center, { color: palette.textMuted }]}
-          selectable
-        >
-          {room.topic ?? t('room.no_topic')}
-        </Text>
+          account={account}
+          roomId={roomId}
+          topic={room.topic ?? t('room.no_topic')}
+        />
       </View>
       <View style={styles.actions}>
         <QuickAction

@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 
 import { t } from '../../i18n';
-import { type Block, type Inline, type Marks } from '../../state/html';
+import { type Block, type Inline, inlinesText, type Marks } from '../../state/html';
 import { mentionName } from '../../state/names';
 import { revealMedia } from '../../state/actions/safety';
 import { useAppStore, useStore } from '../../state/react';
@@ -142,9 +142,78 @@ function BlockView({ block, muted, owner, place }: { block: Block; muted: boolea
           ))}
         </View>
       );
+    case 'table':
+      return <Table block={block} muted={muted} owner={owner} place={place} />;
     case 'rule':
       return <View style={[styles.rule, { backgroundColor: palette.divider }]} />;
   }
+}
+
+/** The widest a column grows before its cells wrap. */
+const COLUMN_MAX = 220;
+
+/**
+ * A table as a grid: rows of cells under a bold head row, each column as wide as its longest
+ * cell (up to `COLUMN_MAX`, then its cells wrap), scrolling sideways when wider than the screen.
+ * Columns are sized from their text so every row lines up without measuring.
+ */
+function Table({
+  block,
+  muted,
+  owner,
+  place,
+}: {
+  block: Extract<Block, { type: 'table' }>;
+  muted: boolean;
+} & Placed) {
+  const palette = usePalette();
+  const color = muted ? palette.textMuted : palette.text;
+  const all = block.head ? [block.head, ...block.rows] : block.rows;
+  const columns = all[0]?.length ?? 0;
+
+  const widths = Array.from({ length: columns }, (_, column) => {
+    const longest = Math.max(...all.map((row) => inlinesText(row[column] ?? []).length));
+
+    return Math.min(COLUMN_MAX, Math.max(48, Math.ceil(longest * 8.5) + 20));
+  });
+
+  const row = (cells: Inline[][], index: number, head: boolean) => (
+    <View
+      key={index}
+      style={[
+        styles.tableRow,
+        index > 0 ? { borderTopColor: palette.divider, borderTopWidth: 1 } : null,
+        head ? { backgroundColor: palette.surface } : null,
+      ]}
+    >
+      {cells.map((cell, column) => (
+        <View
+          key={column}
+          style={[
+            styles.tableCell,
+            { width: widths[column] },
+            column > 0 ? { borderLeftColor: palette.divider, borderLeftWidth: 1 } : null,
+          ]}
+        >
+          <Line
+            style={[font.body, { color }, head ? styles.heading : null]}
+            inlines={cell}
+            owner={owner}
+            place={`${place}.${head ? 'h' : index}.${column}`}
+          />
+        </View>
+      ))}
+    </View>
+  );
+
+  return (
+    <ScrollView horizontal>
+      <View style={[styles.table, { borderColor: palette.divider }]}>
+        {block.head ? row(block.head, 0, true) : null}
+        {block.rows.map((cells, index) => row(cells, block.head ? index + 1 : index, false))}
+      </View>
+    </ScrollView>
+  );
 }
 
 interface LineProps extends Placed {
@@ -368,6 +437,9 @@ const styles = StyleSheet.create({
   // as wide as its words, Yoga measured a zero-basis item at another width than it then laid it
   // out at, so the bubble came out lines shorter than its list.
   itemBody: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  table: { borderWidth: 1, borderRadius: 6, overflow: 'hidden', marginVertical: 2 },
+  tableRow: { flexDirection: 'row' },
+  tableCell: { paddingHorizontal: 8, paddingVertical: 4 },
   rule: { height: 2, borderRadius: 1, marginVertical: 6 },
   math: { fontFamily: Platform.select({ ios: 'Times New Roman', default: 'serif' }), fontSize: 17 },
   emote: { width: EMOTE, height: EMOTE },
