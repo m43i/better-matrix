@@ -4,6 +4,7 @@ import {
   applyLink,
   continueBlock,
   draftOf,
+  literalHtml,
   editDraft,
   type OutgoingText,
   outgoingText as outgoingTextOrNull,
@@ -95,6 +96,19 @@ describe('outgoingText', () => {
   it('should show escaped markers as typed to readers', () => {
     expect(htmlBlocks(sent('\\*not italic\\*').html ?? '')).toEqual([
       { type: 'paragraph', inlines: [{ type: 'text', text: '*not italic*', marks: {} }] },
+    ]);
+  });
+
+  it('should send a Markdown table it has no marker for as its body, for readers to format', () => {
+    expect(sent('| a | b |\n| - | - |\n| 1 | 2 |').html).toBeNull();
+  });
+
+  it("should keep a literal line's indentation", () => {
+    expect(htmlBlocks(literalHtml('if ok:\n    go'))).toEqual([
+      {
+        type: 'paragraph',
+        inlines: [{ type: 'text', text: 'if ok:\n\u00a0\u00a0\u00a0 go', marks: {} }],
+      },
     ]);
   });
 

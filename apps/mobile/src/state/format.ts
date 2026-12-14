@@ -534,10 +534,14 @@ export function outgoingText(draft: string, given: readonly DraftPill[] = []): O
 
   if (body === '') return { body, html: null, mentions };
 
-  // Readers show a plain body's Markdown formatted (as `typedBlocks` does): words that would
-  // read as Markdown (`\*not italic\*` as typed) go with their HTML, escaped, so they show as typed.
-  if (!formatted)
-    return { body, html: markdownHtml(body) === null ? null : literalHtml(body), mentions };
+  // Readers show a plain body's Markdown formatted (as `typedBlocks` does). Markdown the draft
+  // holds and this parser doesn't (a table) goes as its body; words escaped to be taken literally
+  // (`\*not italic\*`) go with their HTML, escaped, so they show as typed.
+  if (!formatted) {
+    const literal = markdownHtml(draft) === null && markdownHtml(body) !== null;
+
+    return { body, html: literal ? literalHtml(body) : null, mentions };
+  }
 
   return { body, html: serialize(trimBlocks(blocks), found), mentions };
 }
@@ -968,9 +972,14 @@ function findClose(source: string, from: number, delimiter: string): number {
 
 // ----- Matrix HTML, as Rune's `serialize_html` writes it --------------------------------------
 
-/** Plain words as Matrix HTML: escaped, so no reader reads Markdown in them. */
+/**
+ * Plain words as Matrix HTML: escaped, so no reader reads Markdown in them, their lines and runs
+ * of spaces (an indented line) kept.
+ */
 export function literalHtml(text: string): string {
-  return escapeHtml(text).replace(/\n/g, '<br>');
+  return escapeHtml(text)
+    .replace(/ (?= )/g, '&nbsp;')
+    .replace(/\n/g, '<br>');
 }
 
 function escapeHtml(text: string): string {

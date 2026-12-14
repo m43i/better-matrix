@@ -769,8 +769,8 @@ Date: 2026-11-16
   whole (markdown-it's inline linkify) so its `_` and `*` stay as typed, as the engine's
   `addresses_as_typed` keeps them. Text using no Markdown beyond paragraphs and addresses stays
   plain. So the composer sends words a reader would read as Markdown but the user wrote
-  literally (`\*not italic\*`, `/plain`) with their HTML, escaped (`literalHtml`), as the
-  desktop does.
+  literally (`\*not italic\*`, `/plain`) with their HTML, escaped (`literalHtml`, spaces kept), as
+  the desktop does; Markdown the composer has no marker for (a table) goes as its body alone.
 - **Message kinds:** emotes read "* Name action" (`prepare` puts the name before the first
   paragraph); places are `LocationCard`s; a message the push rules say mentions the user
   (`Message.highlighted`) has a warm tint and bar (`palette.warning`), as Slack marks mentions.

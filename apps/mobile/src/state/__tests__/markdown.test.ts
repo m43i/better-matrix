@@ -28,6 +28,10 @@ describe('markdownHtml', () => {
     expect(markdownHtml('    print(1)')).toBe('<pre><code>print(1)\n</code></pre>\n');
   });
 
+  it('should read a line indented by spaces and a tab as code', () => {
+    expect(markdownHtml(' \tprint(1)')).toBe('<pre><code>print(1)\n</code></pre>\n');
+  });
+
   it('should leave words without a scheme as words', () => {
     expect(markdownHtml('example.org/a_b_c')).toBeNull();
   });
