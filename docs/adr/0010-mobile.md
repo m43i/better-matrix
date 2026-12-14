@@ -414,8 +414,8 @@ Date: 2026-11-16
     the module's `onAction` while JavaScript listens, else queued for `takePendingActions` (an
     Answer that launched the app), never both. An answer or decline waits up to 30 s for its ring
     to reach the store (`whenRinging`: a cold start's first sync); an answer whose ring never
-    comes still goes when the account knows the room (the engine joins a call still under way,
-    `lapsed_answer`); one that can't go, or that the engine doesn't take (the microphone refused,
+    comes still goes when the account knows the room and the user took no call by hand meanwhile
+    (the engine joins a call still under way, `lapsed_answer`); one that can't go, or that the engine doesn't take (the microphone refused,
     no call), takes the call screen down. A decline whose ring never came likewise still goes
     when the account knows the room: the engine drops a ring it hears later; a hang-up before the engine took the answer declines the ring instead
     (once it reaches the store), and the call screen keeps its memory of it meanwhile. A

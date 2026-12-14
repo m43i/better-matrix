@@ -249,10 +249,20 @@ export async function act(
         ask: (video) => access.ask(video).then((allowed) => (hungUp ? REFUSED : allowed)),
       };
 
+      // A call the user joined (or left) by hand while the answer waited takes its place.
+      let called = store.getState().call.current !== null;
+
+      const stopWatching = store.subscribe(() => {
+        if (store.getState().call.current !== null) called = true;
+      });
+
       const rang = await waiting.done;
+      stopWatching();
+
       // A ring that lapsed before the engine heard it (a cold start's lookups outlast it) never
       // reaches the store, but the room's call may still be under way: the answer joins it then.
-      const tried = !hungUp && (rang || knowsRoom(store.getState(), action.account, action.roomId));
+      const lapsed = !called && knowsRoom(store.getState(), action.account, action.roomId);
+      const tried = !hungUp && (rang || lapsed);
 
       const answered =
         tried &&
