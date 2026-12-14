@@ -203,8 +203,9 @@ Date: 2026-11-16
   (`data-mx-maths`, its LaTeX the fallback). On send, `state/format.ts` turns the text into the
   body and the Matrix HTML the desktop's rich field sends (as Rune's `to_html` writes it), HTML
   only when formatted; a numbered list starts at its first item's number (`<ol start>`), so
-  items set apart by blank lines keep counting, and a list numbered `1.` throughout counts on
-  past blank lines as Markdown reads it; `editDraft` writes a message's HTML back as
+  items set apart by blank lines or by lines of their own keep counting, and a list numbered `1.`
+  throughout counts on as Markdown reads it. One-item lists from 1 set apart by words in a
+  received message (older clients wrote each item as its own `<ol>`) count on (`numberApart`); `editDraft` writes a message's HTML back as
   markers and pills for an edit. Markers are read a line at a time, except a spoiler: a `||` pair over several lines is
   closed and opened again on each line it covers, after the line's prefix, blank lines
   included, never into a code block, and only when a later line closes it; the body gives the
@@ -758,7 +759,9 @@ Date: 2026-11-16
   what the spoiler hides, `state/messages.ts`), formulas as Unicode (`state/math.ts`, a
   line-for-line port of `math.rs` run against its `math.json` vectors, bounded as it is: past
   2000 bytes, 32 nested groups or commands, or 8000 bytes of output, a formula shows as its
-  LaTeX; a `<div>` formula gets its own line) and custom emoji as pictures in the line. Tables
+  LaTeX; a `<div>` formula gets its own line) and custom emoji as pictures in the line. Code
+  blocks are the desktop's card: a header naming the language (or "Code") with a copy button,
+  over the lines, wrapped rather than scrolled sideways. Tables
   are a grid under their head row, each column as wide as its longest cell up to a limit (then
   its cells wrap), scrolling sideways past the screen's width, under their caption; one over 1000 cells (padded
   out) reads as a line per row instead, without the empty cells padding it.
