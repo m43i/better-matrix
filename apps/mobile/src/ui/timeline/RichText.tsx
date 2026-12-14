@@ -4,10 +4,12 @@
 // pictures follow the message's media (ADR 0011): held back, each is its short code, fetched
 // only once the user shows the message's media (a tap on the code does).
 
-import { createContext, memo, useContext } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { createContext, memo, useContext, useEffect, useState } from 'react';
 import {
   Image,
   Platform,
+  Pressable,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -24,6 +26,7 @@ import { useAppStore, useStore } from '../../state/react';
 import { inlinePicture } from '../../state/selectors';
 import { hiddenReading, inlineSpoilerId, spoilerCover } from '../../state/spoilers';
 import { font } from '../../theme/palette';
+import { Icon } from '../icons';
 import { AVATAR_SIZE, useMedia } from '../media';
 import { usePalette } from '../theme';
 import { SpoilerContext, useSpoiler, useTimelineContext } from './context';
@@ -109,18 +112,7 @@ function BlockView({ block, muted, owner, place }: { block: Block; muted: boolea
         />
       );
     case 'code':
-      return (
-        <ScrollView
-          horizontal
-          style={[
-            styles.codeBlock,
-            { backgroundColor: palette.surface, borderColor: palette.divider },
-          ]}
-          contentContainerStyle={styles.codeContent}
-        >
-          <Text style={[styles.mono, { color: palette.text }]}>{block.text}</Text>
-        </ScrollView>
-      );
+      return <CodeBlock block={block} />;
     case 'quote':
       return (
         <View style={[styles.quote, { borderLeftColor: palette.divider }]}>
@@ -147,6 +139,65 @@ function BlockView({ block, muted, owner, place }: { block: Block; muted: boolea
     case 'rule':
       return <View style={[styles.rule, { backgroundColor: palette.divider }]} />;
   }
+}
+
+/** How long a code block's copy button shows its tick (ms). */
+const COPIED_FOR = 1500;
+
+/**
+ * A code block as the desktop draws it: a card whose header names its language (or "Code") with
+ * a button copying its code, over its lines, wrapped rather than scrolled sideways.
+ */
+function CodeBlock({ block }: { block: Extract<Block, { type: 'code' }> }) {
+  const palette = usePalette();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+
+    const timer = setTimeout(() => setCopied(false), COPIED_FOR);
+
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = () => {
+    void Clipboard.setStringAsync(block.text).then(
+      () => setCopied(true),
+      () => undefined,
+    );
+  };
+
+  return (
+    <View
+      style={[styles.codeBlock, { backgroundColor: palette.surface, borderColor: palette.divider }]}
+    >
+      <View style={[styles.codeHeader, { borderBottomColor: palette.divider }]}>
+        <Text
+          numberOfLines={1}
+          style={[font.meta, styles.codeLanguage, { color: palette.textMuted }]}
+        >
+          {block.language || t('message.code')}
+        </Text>
+        <Pressable
+          testID="code-copy"
+          accessibilityRole="button"
+          accessibilityLabel={t(copied ? 'actions.code_copied' : 'actions.copy_code')}
+          onPress={copy}
+          hitSlop={8}
+          style={styles.codeCopy}
+        >
+          <Icon
+            name={copied ? 'check' : 'copy'}
+            size={16}
+            color={copied ? palette.success : palette.textMuted}
+          />
+        </Pressable>
+      </View>
+      <Text selectable style={[styles.mono, styles.codeLines, { color: palette.text }]}>
+        {block.text}
+      </Text>
+    </View>
+  );
 }
 
 /** The widest a column grows before its cells wrap. */
@@ -426,8 +477,18 @@ function Pill({ inline }: { inline: Extract<Inline, { type: 'mention' }> }) {
 const styles = StyleSheet.create({
   blocks: { gap: 4 },
   heading: { fontWeight: '700' },
-  codeBlock: { borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },
-  codeContent: { padding: 8 },
+  codeBlock: { borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  codeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 30,
+    paddingLeft: 10,
+    paddingRight: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  codeLanguage: { flex: 1 },
+  codeCopy: { padding: 6 },
+  codeLines: { paddingHorizontal: 8, paddingVertical: 6 },
   mono: { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
   quote: { borderLeftWidth: 3, paddingLeft: 10 },
   list: { gap: 2 },

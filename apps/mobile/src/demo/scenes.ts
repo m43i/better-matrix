@@ -168,41 +168,59 @@ const formatting = (store: Store) => {
   if (newest?.kind.type !== 'Message') return;
   const message = newest.kind.data;
 
+  const said = (id: string, body: string, html: string | null, minutes: number): TimelineDiff => ({
+    type: 'PushBack',
+    data: {
+      id,
+      kind: {
+        type: 'Message',
+        data: {
+          ...message,
+          event_id: `$${id}`,
+          sender_id: KAI,
+          sender_name: 'Kai',
+          sender_avatar: null,
+          content: { type: 'Text', data: { body, html } },
+          edited: false,
+          editable: false,
+          reactions: [],
+          read_receipts: [],
+          reply_to: null,
+          thread: null,
+          highlighted: false,
+          timestamp_ms: message.timestamp_ms + minutes * 60_000,
+        },
+      },
+    },
+  });
+
   store.engine.emit({
     type: 'TimelineChanged',
     data: {
       account: ADA,
       key,
       diffs: [
-        {
-          type: 'PushBack',
-          data: {
-            id: 'demo-markdown',
-            kind: {
-              type: 'Message',
-              data: {
-                ...message,
-                event_id: '$demo-markdown',
-                sender_id: KAI,
-                sender_name: 'Kai',
-                sender_avatar: null,
-                content: { type: 'Text', data: { body: MARKDOWN_REPORT, html: null } },
-                edited: false,
-                editable: false,
-                reactions: [],
-                read_receipts: [],
-                reply_to: null,
-                thread: null,
-                highlighted: false,
-                timestamp_ms: message.timestamp_ms + 60_000,
-              },
-            },
-          },
-        },
+        said('demo-markdown', MARKDOWN_REPORT, null, 1),
+        said('demo-code', CODE_BODY, null, 2),
+        said('demo-apart', 'Harilko\nA ball of thread.\nKifundo\nA joint.', APART_HTML, 3),
+        said('demo-after', 'Aha', null, 4),
       ],
     },
   });
 };
+
+/** A code block with a line longer than the screen: it wraps, under a header naming its language. */
+const CODE_BODY = [
+  '```python',
+  'corpus = load("traps.json")  # the corpus has deliberate traps, and some answers need two sources',
+  'print(len(corpus))',
+  '```',
+].join('\n');
+
+/** A numbered list as older clients sent it: every item its own list, words between. */
+const APART_HTML =
+  '<ol><li>Harilko — Basque</li></ol><p>A ball of thread.</p>' +
+  '<ol><li>Kifundo — Swahili</li></ol><p>A joint.</p>';
 
 /** #general with `draft` in its composer, the caret at its end. */
 const drafting = (draft: string) => (store: Store) => {

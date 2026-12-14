@@ -103,7 +103,7 @@ describe('htmlBlocks', () => {
   it('should keep a code block as written', () => {
     expect(
       htmlBlocks('<pre><code class="language-rust">fn main() {\n    run();\n}\n</code></pre>'),
-    ).toEqual([{ type: 'code', text: 'fn main() {\n    run();\n}' }]);
+    ).toEqual([{ type: 'code', text: 'fn main() {\n    run();\n}', language: 'rust' }]);
   });
 
   it('should read paragraphs as blocks', () => {
@@ -328,12 +328,33 @@ describe('htmlBlocks with Matrix’s inline objects', () => {
 
   it('should keep a code block without a spoiler code', () => {
     expect(htmlBlocks('<pre><code>a <b>b</b>\nc</code></pre>')).toEqual([
-      { type: 'code', text: 'a b\nc' },
+      { type: 'code', text: 'a b\nc', language: null },
     ]);
   });
 });
 
 const text = (words: string) => ({ type: 'text', text: words, marks: {} });
+
+describe('numbered lists set apart', () => {
+  const starts = (html: string) =>
+    htmlBlocks(html).flatMap((block) => (block.type === 'list' ? [block.start] : []));
+
+  it('should count on one-item lists with words between', () => {
+    expect(
+      starts(
+        '<ol><li>a</li></ol><p>about a</p><ol><li>b</li></ol><p>about b</p><ol><li>c</li></ol>',
+      ),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it('should keep a list of several items to its own numbers', () => {
+    expect(starts('<ol><li>a</li><li>b</li></ol><p>then</p><ol><li>c</li></ol>')).toEqual([1, 1]);
+  });
+
+  it('should keep a list after a heading to its own numbers', () => {
+    expect(starts('<ol><li>a</li></ol><h2>Next</h2><ol><li>b</li></ol>')).toEqual([1, 1]);
+  });
+});
 
 describe('tables', () => {
   it('should read a table as its head and rows of cells', () => {

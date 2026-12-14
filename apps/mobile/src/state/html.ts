@@ -48,7 +48,8 @@ export type Inline =
 export type Block =
   | { type: 'paragraph'; inlines: Inline[] }
   | { type: 'heading'; level: number; inlines: Inline[] }
-  | { type: 'code'; text: string }
+  /** A code block, and its language (`<code class="language-rust">`) when it names one. */
+  | { type: 'code'; text: string; language: string | null }
   | { type: 'quote'; blocks: Block[] }
   | { type: 'list'; ordered: boolean; start: number; items: Block[][] }
   /** A table: its head row (if it has one) and body rows, each as many cells as the widest. */
@@ -519,7 +520,12 @@ function toBlocks(nodes: Node[], marks: Marks): Block[] {
       }
     } else if (node.name === 'pre') {
       const text = rawText(node).replace(/\n$/, '');
-      blocks.push({ type: 'code', text });
+      const code = node.children.find((child) => child.type === 'element' && child.name === 'code');
+
+      const named =
+        code?.type === 'element' ? /\blanguage-(\S+)/.exec(code.attrs.class ?? '') : null;
+
+      blocks.push({ type: 'code', text, language: named?.[1] ?? null });
     } else if (node.name === 'hr') {
       blocks.push({ type: 'rule' });
     } else if (node.name === 'table') {
@@ -531,7 +537,34 @@ function toBlocks(nodes: Node[], marks: Marks): Block[] {
 
   flush();
 
-  return blocks;
+  return numberApart(blocks);
+}
+
+/**
+ * `blocks` with a numbered list set apart item by item counting on: one item per `<ol>`, each
+ * from 1, with words between (`1. a`, its description, `2. b`), as clients that wrote every item
+ * as its own list sent it; read as written, every item showed 1. A list of several items, or one
+ * after anything but words, keeps its own numbers.
+ */
+function numberApart(blocks: Block[]): Block[] {
+  // The number of the run's last item; 0 outside a run.
+  let count = 0;
+
+  return blocks.map((block, index) => {
+    const single =
+      block.type === 'list' && block.ordered && block.start === 1 && block.items.length === 1;
+
+    if (!single) {
+      if (block.type !== 'paragraph') count = 0;
+
+      return block;
+    }
+
+    const apart = count > 0 && blocks[index - 1]?.type === 'paragraph';
+    count = apart ? count + 1 : 1;
+
+    return apart ? { ...block, start: count } : block;
+  });
 }
 
 /** The most cells a table shows as a grid: a ragged one padded out could be millions of views. */

@@ -1123,6 +1123,9 @@ function serialize(blocks: Block[], pills: Placeholders): string {
   // The number the next item of a numbered list goes on with past blank lines, as Markdown counts
   // `1. a`, a blank line, `1. b`: one list, numbered 1 and 2.
   let counting: number | null = null;
+  // Whether the lines so far go on a list item: Markdown reads words right under an item (no
+  // blank line between) as the item's own, so they don't end its list.
+  let inItem = false;
 
   while (i < blocks.length) {
     const block = blocks[i]!;
@@ -1146,6 +1149,7 @@ function serialize(blocks: Block[], pills: Placeholders): string {
 
         out += `<pre${dir}><code>${lines.join('\n')}</code></pre>`;
         counting = null;
+        inItem = false;
         break;
       }
 
@@ -1183,6 +1187,7 @@ function serialize(blocks: Block[], pills: Placeholders): string {
           }
 
           if (depth === 1 && counting !== null) counting++;
+          inItem = true;
           out += `<li${dirs[i]}>${serializeRuns(blocks[i]!.runs, pills)}</li>`;
           i++;
         }
@@ -1194,12 +1199,14 @@ function serialize(blocks: Block[], pills: Placeholders): string {
       case 'quote':
         out += `<blockquote${dirs[i]}>${serializeRuns(block.runs, pills)}</blockquote>`;
         counting = null;
+        inItem = false;
         i++;
         break;
       case 'paragraph':
         out += `<p${dirs[i]}>${serializeRuns(block.runs, pills)}</p>`;
 
-        if (block.runs.some((run) => run.text.trim() !== '')) counting = null;
+        if (block.runs.every((run) => run.text.trim() === '')) inItem = false;
+        else if (!inItem) counting = null;
         i++;
         break;
     }
