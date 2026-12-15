@@ -386,6 +386,7 @@ impl State {
         {
             manager.busy = None;
         }
+        let emoji_room = self.emoji_uploaded(request, error.is_none());
         match error {
             Some(error) => {
                 self.notice = Some(super::Notice::problem(crate::i18n::tf!("notice.pack_edit", error = error)))
@@ -393,7 +394,7 @@ impl State {
             None if added => self.notice = Some(super::Notice::done(t!("packs.added").to_owned())),
             None => {}
         }
-        let mut wanted: Vec<String> = Vec::new();
+        let mut wanted: Vec<String> = emoji_room.into_iter().collect();
         if let Some(manager) = self.pack_manager.as_ref().filter(|manager| manager.account == account) {
             wanted.push(manager.room_id.clone().unwrap_or_default());
         }

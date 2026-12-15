@@ -50,6 +50,7 @@ pub fn dialog_for(modal: &Modal, p: &Palette) -> Option<El> {
         | Modal::TypstSource(_)
         | Modal::Location
         | Modal::LocationMap(_)
+        | Modal::AddEmoji
         | Modal::Packs
         | Modal::EditHistory(_)
         | Modal::Report(_)

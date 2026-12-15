@@ -8642,6 +8642,55 @@ fn a_saved_gif_key_should_be_used_for_the_next_search() {
 }
 
 #[test]
+fn a_personal_emoji_should_upload_only_after_confirming_its_short_code() {
+    let (mut s, mut commands) = state();
+    crate::demo::new_emoji(&mut s);
+    s.poll(&mut Tx::default());
+    *s.emoji_code() = TextEdit::new("wave"); // Already a personal sticker.
+    s.upload_emoji();
+    assert!(!all_commands(&mut commands).iter().any(|c| matches!(c, Command::EditImagePack { .. })));
+
+    *s.emoji_code() = TextEdit::new(":coffee-break:");
+    s.upload_emoji();
+    s.upload_emoji();
+    let edits: Vec<_> =
+        drain(&mut commands).into_iter().filter(|(_, c)| matches!(c, Command::EditImagePack { .. })).collect();
+    let [
+        (
+            request,
+            Command::EditImagePack {
+                account,
+                pack: matrix_core::PackPlace::User,
+                edit: matrix_core::PackEdit::AddImages(images),
+            },
+        ),
+    ] = edits.as_slice()
+    else {
+        panic!("one change to the personal pack: {edits:?}")
+    };
+    assert_eq!(account.as_str(), crate::demo::ADA);
+    assert!(matches!(images.as_slice(), [image] if image.shortcode.as_deref() == Some("coffee-break")
+        && image.emoticon && !image.sticker && matches!(image.source, matrix_core::NewPackImageSource::File(_))));
+    apply(&mut s, Event::Finished { request: *request, result: Ok(()) });
+    assert!(matches!(s.popover, Some(Popover::Emoji(EmojiFor::Composer(ComposerTarget::Room)))));
+    assert_eq!(s.emoji_search.text, "coffee-break");
+}
+
+#[test]
+fn a_failed_emoji_upload_should_keep_the_picture_and_name_for_retry() {
+    let (mut s, mut commands) = state();
+    crate::demo::new_emoji(&mut s);
+    s.poll(&mut Tx::default());
+    s.upload_emoji();
+    let (request, _) =
+        drain(&mut commands).into_iter().find(|(_, c)| matches!(c, Command::EditImagePack { .. })).expect("upload");
+    apply(&mut s, Event::Finished { request, result: Err("offline".to_owned()) });
+    let upload = s.packs.upload.as_ref().expect("still open");
+    assert!(upload.can_save(&s));
+    assert_eq!(upload.shortcode(), "better-matrix");
+}
+
+#[test]
 fn pictures_picked_should_be_added_to_the_users_pack_as_stickers() {
     let (mut s, mut commands) = state();
     writing(&mut s, &mut commands);

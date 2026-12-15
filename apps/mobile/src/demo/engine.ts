@@ -29,8 +29,15 @@ import type {
 import { demoLiveLocations } from './liveLocations';
 import { withPending } from '../state/admin';
 import { mapOf } from '../state/geo';
-import { messageText } from '../state/messages';
-import { demoGifPage, DEMO_GIFS, editedPacks, editedPlace, packsFor } from './stickers';
+import { messageText, mxcMedia } from '../state/messages';
+import {
+  addedImageUrl,
+  demoGifPage,
+  DEMO_GIFS,
+  editedPacks,
+  editedPlace,
+  packsFor,
+} from './stickers';
 import { DEFAULT_SAFETY, withChange } from '../state/safety';
 import { roleLevel } from '../state/people';
 import { FIT_ORDER, type Fit, wordMatch } from '../state/search';
@@ -837,6 +844,7 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
   const members = new Map<string, Members>();
   /** Each account's image packs as edits left them. */
   const packs = new Map<string, ImagePack[]>();
+  const uploaded = new Map<string, string>();
   const packsOf = (account: string) => packs.get(account) ?? demoPacks();
   engine.subscribe((event) => {
     if (event.type === 'RoomsUpdated') lists.set(event.data.account, event.data.list);
@@ -1241,6 +1249,14 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
 
     if (command.type === 'EditImagePack') {
       const { account, pack, edit } = command.data;
+
+      if (edit.type === 'AddImages') {
+        edit.data.forEach(({ source }, index) => {
+          if (source.type === 'File')
+            uploaded.set(mxcMedia(addedImageUrl(request, index)), source.data);
+        });
+      }
+
       packs.set(account, editedPacks(packsOf(account), pack, edit, request));
       engine.emit({
         type: 'ImagePackEdited',
@@ -1460,7 +1476,9 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
     }
 
     if (command.type === 'FetchMedia') {
-      const path = await resolveMedia(command.data.media).catch(() => null);
+      const path =
+        uploaded.get(command.data.media) ??
+        (await resolveMedia(command.data.media).catch(() => null));
 
       if (path)
         engine.emit({

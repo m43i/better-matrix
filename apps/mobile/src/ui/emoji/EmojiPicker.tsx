@@ -6,7 +6,15 @@
 import type { AccountId, PackImage } from '@better-matrix/matrix-native/types';
 import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { type Key, t } from '../../i18n';
 import {
@@ -18,9 +26,12 @@ import {
   QUICK,
   searchEmoji,
 } from '../../state/emoji';
+import type { PendingAttachment } from '../../state/composer';
 import { shallow, useStore } from '../../state/react';
 import { font } from '../../theme/palette';
-import { EmptyState } from '../components';
+import { EmptyState, IconButton } from '../components';
+import { pickPictures } from '../composer/pickers';
+import { EmojiUpload } from './EmojiUpload';
 import { PackPicture } from '../composer/Suggestions';
 import { Icon, type IconName } from '../icons';
 import { usePalette } from '../theme';
@@ -78,12 +89,18 @@ export function EmojiPicker({
 }: {
   onPick: (emoji: string) => void;
   /** Custom emoji to offer first, and what picking one does. */
-  custom?: { account: AccountId; images: readonly PackImage[]; onPick: (image: PackImage) => void };
+  custom?: {
+    account: AccountId;
+    roomId: string;
+    images: readonly PackImage[];
+    onPick: (image: PackImage) => void;
+  };
 }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
   const recent = useStore((s) => s.recentEmoji, shallow);
   const [query, setQuery] = useState('');
+  const [picture, setPicture] = useState<PendingAttachment | null>(null);
   const [current, setCurrent] = useState<Section>('recent');
   const list = useRef<FlashListRef<Item>>(null);
   const columns = Math.max(6, Math.floor((width - 16) / CELL));
@@ -133,15 +150,21 @@ export function EmojiPicker({
   }, [groups, recent, columns, custom?.images]);
 
   const results = useMemo(() => {
-    const term = query.trim().toLowerCase();
+    const code = query.trim().replace(/^:|:$/g, '');
+    const term = code.toLowerCase();
 
     if (!term) return null;
 
+    // Keep distinct codes like Cat and cat selectable by their exact spelling.
+    const rank = ({ shortcode }: PackImage) =>
+      shortcode === code ? 0 : shortcode.toLowerCase() === term ? 1 : 2;
+
     const customs = (custom?.images ?? [])
       .filter((image) => image.shortcode.toLowerCase().includes(term))
+      .sort((a, b) => rank(a) - rank(b))
       .map(customCell);
 
-    return [...customs, ...searchEmoji(query).map(labelled)];
+    return [...customs, ...searchEmoji(code).map(labelled)];
   }, [query, custom?.images]);
 
   const choose = (emoji: Cell) => {
@@ -151,7 +174,7 @@ export function EmojiPicker({
 
   const cell = (emoji: Cell, place: string) => (
     <Pressable
-      key={`${place}-${emoji.emoji}`}
+      key={emoji.image ? `${place}-${emoji.emoji}-${emoji.image.url}` : `${place}-${emoji.emoji}`}
       testID={`emoji-${place}-${emoji.emoji}`}
       accessibilityRole="button"
       accessibilityLabel={emoji.label}
@@ -185,32 +208,69 @@ export function EmojiPicker({
     if (index !== undefined) void list.current?.scrollToIndex({ index, animated: false });
   };
 
+  const add = async () => {
+    try {
+      const [picked] = await pickPictures('one');
+
+      if (picked) setPicture(picked);
+    } catch {
+      Alert.alert(t('emoji.unreadable'));
+    }
+  };
+
+  if (picture && custom) {
+    return (
+      <EmojiUpload
+        account={custom.account}
+        roomId={custom.roomId}
+        picture={picture}
+        onClose={(code) => {
+          if (code) setQuery(code);
+          setPicture(null);
+        }}
+      />
+    );
+  }
+
   return (
     <View style={[styles.picker, { backgroundColor: palette.sheet }]}>
-      <View
-        style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.divider }]}
-      >
-        <Icon name="search" size={18} color={palette.textMuted} />
-        <TextInput
-          testID="emoji-search"
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('emoji.search')}
-          accessibilityLabel={t('emoji.search')}
-          placeholderTextColor={palette.textMuted}
-          selectionColor={palette.accent}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          clearButtonMode="while-editing"
-          // Enter picks the first match, as on the desktop.
-          onSubmitEditing={() => {
-            const first = results?.[0];
+      <View style={styles.headerRow}>
+        <View
+          style={[
+            styles.search,
+            { backgroundColor: palette.surface, borderColor: palette.divider },
+          ]}
+        >
+          <Icon name="search" size={18} color={palette.textMuted} />
+          <TextInput
+            testID="emoji-search"
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('emoji.search')}
+            accessibilityLabel={t('emoji.search')}
+            placeholderTextColor={palette.textMuted}
+            selectionColor={palette.accent}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            clearButtonMode="while-editing"
+            // Enter picks the first match, as on the desktop.
+            onSubmitEditing={() => {
+              const first = results?.[0];
 
-            if (first) choose(first);
-          }}
-          style={[font.body, styles.searchInput, { color: palette.text }]}
-        />
+              if (first) choose(first);
+            }}
+            style={[font.body, styles.searchInput, { color: palette.text }]}
+          />
+        </View>
+        {custom ? (
+          <IconButton
+            testID="emoji-add"
+            icon="plus"
+            label={t('emoji.add')}
+            onPress={() => void add()}
+          />
+        ) : null}
       </View>
       {results ? (
         results.length === 0 ? (
@@ -282,11 +342,12 @@ export function EmojiPicker({
 
 const styles = StyleSheet.create({
   picker: { flex: 1, paddingTop: 16 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, gap: 6 },
   search: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 12,
     paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,

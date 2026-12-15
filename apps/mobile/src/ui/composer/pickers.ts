@@ -73,13 +73,12 @@ export async function pickFromLibrary(): Promise<PendingAttachment[]> {
   return result.canceled ? [] : fromAssets(result.assets);
 }
 
-/** Pictures from the library, several at once, kept as they are (stickers keep their size). */
-export async function pickPictures(): Promise<PendingAttachment[]> {
+/** One picture for a custom emoji, or several at once for stickers. */
+export async function pickPictures(limit: 'one' | 'many' = 'many'): Promise<PendingAttachment[]> {
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsMultipleSelection: true,
-    orderedSelection: true,
-    selectionLimit: 0,
+    allowsMultipleSelection: limit === 'many',
+    orderedSelection: limit === 'many',
     quality: 1,
   });
 

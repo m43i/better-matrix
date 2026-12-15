@@ -359,7 +359,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   apps offer it. The desktop's sticker manager
   (`Modal::Packs`, from the picker's gear) lists the user's pack, the room's (with "New pack"
   when `may_add`, the right to send `m.room.image_pack`) and those used everywhere; added
-  pictures are stickers until changed. After a change the packs shown are listed again; other
+  pictures there are stickers until changed. A composer's emoji picker also takes one picture
+  directly into the user's own pack as an emoji. Its + opens the image chooser, then
+  `Modal::AddEmoji` shows a local preview (Rune's worker fits the first frame) and an editable
+  short code from the filename. Only Upload sends the unencrypted original. The picker returns
+  filtered to that code, with the draft left alone. After a change the packs shown are listed again; other
   rooms' lists are dropped and listed when next needed.
 - **GIF search** (`Command::SearchGifs`, `matrix_core::gif_search`): GIPHY, with the user's
   own API key (Settings → Messages & media → GIF search, or the picker's GIF tab, which asks for it with
@@ -506,7 +510,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     character typed right there switches the mark off first.
   - One emoji picker serves reactions and drafts; `Popover::Emoji(EmojiFor)` says where a
     picked emoji goes (`State::choose_emoji`). Its search (focused when it opens) matches every
-    Unicode emoji by its English name and shortcodes (the `emojis` crate), up to 96; Enter picks
+    Unicode emoji by its English name and shortcodes (the `emojis` crate), up to 96, with matching
+    custom emoji first for a composer. Enter picks
     the first. Without a search it shows the quick reactions, a tab per group, then (after a
     composer's room emoji) every emoji (skin tones left out) under its Unicode group, the
     crate's order. Rune builds only the rows in and near view (`virtual_rows`); a row's key

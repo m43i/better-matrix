@@ -43,15 +43,20 @@ export default function EmojiScreen() {
   return (
     <EmojiPicker
       onPick={pick}
-      custom={{
-        account,
-        images,
-        onPick: (image) => {
-          const pill = emotePill(image.url, image.shortcode);
-          insertIntoDraft(store, account, key, `${pill.label} `, pill);
-          router.back();
-        },
-      }}
+      custom={
+        eventId
+          ? undefined
+          : {
+              account,
+              roomId,
+              images,
+              onPick: (image) => {
+                const pill = emotePill(image.url, image.shortcode);
+                insertIntoDraft(store, account, key, `${pill.label} `, pill);
+                router.back();
+              },
+            }
+      }
     />
   );
 }

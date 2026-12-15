@@ -50,16 +50,26 @@ impl PreviewContent {
     /// Promotes a completed decode once, so the setup waker rebuilds the viewer and then rests.
     pub fn poll(&mut self) -> bool {
         let Self::Image { thumbnail, status } = self else { return false };
-        let ImageStatus::Decoding(image) = status else { return false };
+        if !status.poll() {
+            return false;
+        }
+        if matches!(status, ImageStatus::Ready(_)) {
+            thumbnail.take();
+        }
+        true
+    }
+}
+
+impl ImageStatus {
+    /// A worker has finished decoding a local or downloaded image.
+    pub(super) fn poll(&mut self) -> bool {
+        let Self::Decoding(image) = self else { return false };
         if !image.is_ready() {
             return false;
         }
-        *status = match image.error() {
-            Some(error) => ImageStatus::Failed(error.to_string()),
-            None => {
-                thumbnail.take();
-                ImageStatus::Ready(image.clone())
-            }
+        *self = match image.error() {
+            Some(error) => Self::Failed(error.to_string()),
+            None => Self::Ready(image.clone()),
         };
         true
     }

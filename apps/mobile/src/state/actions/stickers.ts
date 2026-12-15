@@ -20,8 +20,9 @@ import { composer, updateComposer } from '../composer';
 import { addNotice } from '../reducer';
 import { CommandFailed } from '../requests';
 import { account as accountOf } from '../selectors';
-import { savedSticker } from '../stickers';
+import { savedSticker, validShortcode } from '../stickers';
 import type { Store } from '../store';
+import { listImagePacks } from './messages';
 
 /** Sends a GIF found on GIPHY (its link), answering what the timeline's composer answers. */
 export function sendGif(store: Store, account: AccountId, key: TimelineKey, gif: FoundGif): void {
@@ -114,10 +115,7 @@ export function relistPacks(store: Store, account: AccountId): void {
   const lists = Object.keys(accountOf(store.getState(), account)?.packs ?? {});
 
   for (const list of lists.length > 0 ? lists : ['']) {
-    store.send(
-      { type: 'ListImagePacks', data: { account, room_id: list === '' ? null : list } },
-      { quiet: true },
-    );
+    listImagePacks(store, account, list === '' ? null : list);
   }
 }
 
@@ -163,6 +161,41 @@ async function changePack(
   relistPacks(store, account);
 
   return changed;
+}
+
+/** An emoji is personal and inserted inline, even when added from a room's picker. */
+export async function addEmoji(
+  store: Store,
+  account: AccountId,
+  roomId: string,
+  path: string,
+  shortcode: string,
+): Promise<boolean> {
+  if (!validShortcode(shortcode)) return false;
+
+  const added = await editPack(
+    store,
+    account,
+    { type: 'User' },
+    {
+      type: 'AddImages',
+      data: [
+        {
+          source: { type: 'File', data: path },
+          shortcode,
+          body: null,
+          emoticon: true,
+          sticker: false,
+        },
+      ],
+    },
+  );
+
+  // The room's first listing may still be missing from the lists editPack refreshed.
+  if (added && !accountOf(store.getState(), account)?.packs[roomId])
+    listImagePacks(store, account, roomId);
+
+  return added;
 }
 
 /** Adds pictures picked on the phone to a pack, as stickers. */

@@ -5,15 +5,20 @@
 
 use std::collections::{HashMap, HashSet};
 
-use matrix_core::{AccountId, Command, ImagePack, MediaRef, Outgoing, PackImage};
+use matrix_core::{
+    AccountId, Command, ImagePack, MediaRef, NewPackImage, NewPackImageSource, Outgoing, PackEdit, PackImage,
+    PackPlace, RequestId, TimelineKey,
+};
 use rune::Tx;
 
-use super::{ComposerTarget, Popover, Purpose, State};
+use super::{ComposerTarget, ImageStatus, Modal, PickFor, Popover, Purpose, State};
+use crate::i18n::t;
 
 /// Each room's packs, once listed ("" for those usable anywhere), whether the account may add
 /// one there, and which were asked for this run.
 #[derive(Debug, Default)]
 pub struct Packs {
+    pub upload: Option<EmojiUpload>,
     listed: HashMap<(AccountId, String), Vec<ImagePack>>,
     may_add: HashSet<(AccountId, String)>,
     asked: HashSet<(AccountId, String)>,
@@ -41,6 +46,46 @@ impl Packs {
         self.listed.retain(|(owner, _), _| owner != account);
         self.may_add.retain(|(owner, _)| owner != account);
         self.asked.retain(|(owner, _)| owner != account);
+    }
+}
+
+/// A single local image being named before it goes into this account's personal pack.
+#[derive(Debug)]
+pub struct EmojiUpload {
+    account: AccountId,
+    target: ComposerTarget,
+    key: TimelineKey,
+    path: std::path::PathBuf,
+    pub preview: ImageStatus,
+    pub code: rune::TextEdit,
+    pub saving: Option<RequestId>,
+}
+
+impl EmojiUpload {
+    /// Accept a pasted `:shortcode:` as well as a bare name.
+    pub fn shortcode(&self) -> &str {
+        let name = self.code.text.trim();
+        name.strip_prefix(':').and_then(|code| code.strip_suffix(':')).unwrap_or(name)
+    }
+
+    pub fn problem(&self, s: &State) -> Option<&'static str> {
+        let code = self.shortcode();
+        if matches!(self.preview, ImageStatus::Failed(_)) {
+            Some(t!("emoji.unreadable"))
+        } else if !matrix_core::packs::valid_shortcode(code) {
+            Some(t!("packs.invalid_shortcode"))
+        } else if s
+            .image_packs(&self.account, &self.key.room_id)
+            .any(|pack| pack.place == PackPlace::User && pack.images.iter().any(|image| image.shortcode == code))
+        {
+            Some(t!("emoji.taken"))
+        } else {
+            None
+        }
+    }
+
+    pub fn can_save(&self, s: &State) -> bool {
+        self.saving.is_none() && matches!(self.preview, ImageStatus::Ready(_)) && self.problem(s).is_none()
     }
 }
 
@@ -203,6 +248,80 @@ impl State {
             self.want_image_packs(account, room_id);
         }
         self.request_pack_images();
+    }
+
+    /// Keep the picker in place if the system file dialog is cancelled.
+    pub fn pick_emoji(&mut self, target: ComposerTarget, tx: &mut Tx) {
+        let (Some(account), Some(key)) = (self.nav.account.clone(), self.composer_key(target)) else { return };
+        self.shell.pick_files(tx, PickFor::Emoji { target, account, key });
+    }
+
+    pub(super) fn preview_emoji(
+        &mut self,
+        account: AccountId,
+        target: ComposerTarget,
+        key: TimelineKey,
+        path: std::path::PathBuf,
+    ) {
+        let Some(image) = self.media.file_preview(&path) else { return };
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let mut code = rune::TextEdit::new(matrix_core::packs::shortcode_from(&name));
+        code.focused = true;
+        code.set_selection(0, code.text.len());
+        self.packs.upload =
+            Some(EmojiUpload { account, target, key, path, preview: ImageStatus::Decoding(image), code, saving: None });
+        self.popover = None;
+        self.modal = Some(Modal::AddEmoji);
+        self.dialog_here();
+    }
+
+    pub fn emoji_code(&mut self) -> &mut rune::TextEdit {
+        self.packs.upload.as_mut().map_or(&mut self.scratch, |upload| &mut upload.code)
+    }
+
+    pub fn upload_emoji(&mut self) {
+        let Some(upload) = &self.packs.upload else { return };
+        if !matches!(self.modal_here(), Some(Modal::AddEmoji)) || !upload.can_save(self) {
+            return;
+        }
+        let account = upload.account.clone();
+        let image = NewPackImage {
+            source: NewPackImageSource::File(upload.path.clone()),
+            shortcode: Some(upload.shortcode().to_owned()),
+            body: None,
+            emoticon: true,
+            sticker: false,
+        };
+        let command = Command::EditImagePack {
+            account: account.clone(),
+            pack: PackPlace::User,
+            edit: PackEdit::AddImages(vec![image]),
+        };
+        let request = self.dispatch(command, Purpose::PackEdit { account, added: false });
+        if let Some(upload) = &mut self.packs.upload {
+            upload.saving = Some(request);
+        }
+    }
+
+    /// On success show the result in its original picker, leaving the draft alone.
+    pub(super) fn emoji_uploaded(&mut self, request: RequestId, success: bool) -> Option<String> {
+        let upload = self.packs.upload.as_mut().filter(|upload| upload.saving == Some(request))?;
+        upload.saving = None;
+        if !success || !matches!(self.modal, Some(Modal::AddEmoji)) {
+            return None;
+        }
+        let upload = self.packs.upload.take()?;
+        self.in_dialogs_window(|s| {
+            s.close_modal();
+            if s.modal.is_none()
+                && s.nav.account.as_ref() == Some(&upload.account)
+                && s.composer_key(upload.target).as_ref() == Some(&upload.key)
+            {
+                s.toggle_popover(Popover::Emoji(super::EmojiFor::Composer(upload.target)));
+                s.emoji_search.insert(upload.shortcode());
+            }
+        });
+        Some(upload.key.room_id)
     }
 
     /// Puts a custom emoji where a composer's caret is, as a pill, and goes back to writing.

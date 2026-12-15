@@ -98,7 +98,7 @@ pub fn preview_size(size: matrix_core::MediaSize, dimensions: Option<(u32, u32)>
 
 /// Headless scenes and tests only. Without a GPU, Rune's `Image::wait` can return once
 /// the pixels are decoded, just before the worker publishes the ready flag and wakes the view.
-pub(super) fn wait_for_image(image: &Image) {
+pub(crate) fn wait_for_image(image: &Image) {
     let _ = image.wait();
     let start = Instant::now();
     while !image.is_ready() && start.elapsed() < std::time::Duration::from_secs(5) {
@@ -242,6 +242,11 @@ impl MediaCache {
                 others -= bytes;
             }
         }
+    }
+
+    /// Rune reads the file on a worker and fits its first frame into the preview.
+    pub(super) fn file_preview(&self, path: &std::path::Path) -> Option<Image> {
+        Some(self.decoder.as_ref()?.file_scaled(path, 96.0, 2.0))
     }
 
     /// Stream large animations in both the timeline and the full preview. Without streaming

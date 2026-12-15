@@ -269,7 +269,10 @@ Date: 2026-11-16
   `//text` sends `/text`. Each failure says what failed (`notice.invite`, `notice.join`, …).
 - **Stickers and custom emoji** come from image packs (Matrix 1.19; `ListImagePacks`, kept per room in
   `AccountData.packs`, with whether the account may add a pack there in `packsMayAdd`): the
-  emoji picker, writing (not reacting), offers the custom emoji first as pills.
+  emoji picker, writing (not reacting), offers the custom emoji first as pills. Its + picks one
+  picture from the library. In the same sheet the user previews it and names it before uploading
+  it unencrypted as a personal emoji (`AddImages`). The picker then searches for that short code,
+  leaving insertion up to the user. The demo engine serves picked pictures from their local paths.
   - **One sheet for stickers and GIFs** (`app/stickers.tsx`), the composer's single "Stickers &
     GIFs" entry, its two tabs a native segmented control (`ui/people/Segments`). Stickers: a
     search over short codes and descriptions, the stickers the account sent lately first

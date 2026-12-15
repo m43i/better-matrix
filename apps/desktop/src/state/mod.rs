@@ -104,6 +104,7 @@ pub use link_previews::LinkPreviews;
 pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
 pub use login_item::OpenAtLogin;
+pub(crate) use media::wait_for_image;
 pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
 #[cfg(test)]
 pub use message_actions::CODE_COPIED_FOR;
@@ -351,6 +352,8 @@ pub enum PickFor {
     /// A new picture for a room or space: the one whose settings it was asked from, whatever
     /// shows by the time the dialog answers.
     RoomAvatar { account: AccountId, room_id: String },
+    /// A personal emoji, returning to the composer that opened the picker.
+    Emoji { target: ComposerTarget, account: AccountId, key: TimelineKey },
     /// Pictures to add to an image pack, from the sticker manager.
     PackImages { account: AccountId, pack: matrix_core::PackPlace },
 }
@@ -578,6 +581,8 @@ pub enum Modal {
     Location,
     /// The places shared in a conversation on one map, resolved again as live fixes arrive.
     LocationMap(Box<location::MapViewer>),
+    /// Previewing and naming one personal emoji (`State::packs`).
+    AddEmoji,
     /// The sticker manager (`State::pack_manager`).
     Packs,
     /// The versions an edited message went through.
@@ -2220,6 +2225,7 @@ impl State {
                 self.packs.listed(account, room_id.unwrap_or_default(), packs, may_add);
                 self.packs_relisted();
                 self.request_pack_images();
+                self.in_other_windows(State::request_pack_images);
                 self.request_timeline_media();
             }
             Event::GifsFound { request, offset, page, .. } => self.gifs_found(request, offset, page),
@@ -3089,6 +3095,7 @@ impl State {
         let mut thumbnails = std::mem::take(&mut self.upload_thumbnails);
         changed |= thumbnails.sync(&self.media, self.all_composers().flat_map(|c| c.attachments.iter()));
         self.upload_thumbnails = thumbnails;
+        changed |= self.packs.upload.as_mut().is_some_and(|upload| upload.preview.poll());
         changed |= self.preview.as_mut().is_some_and(|preview| preview.content.poll());
         // However the preview moved (a key, an arrow, a thumbnail, opening), its thumbnail shows.
         if self.preview_here().is_some()
@@ -5796,6 +5803,7 @@ impl State {
                     *busy = false;
                 }
             }
+            Some(Modal::AddEmoji) => self.packs.upload = None,
             Some(Modal::Packs) => self.pack_manager = None,
             // A theme left unsaved goes back to the themes it was made among.
             Some(Modal::Theme(_)) => self.modal = Some(Modal::Settings(SettingsSection::Appearance)),
@@ -6416,6 +6424,23 @@ impl State {
                 if let Some(path) = paths.first() {
                     let setting = matrix_core::RoomSetting::Avatar(Some(path.clone()));
                     self.dispatch(Command::ChangeRoom { account, room_id, setting }, Purpose::RoomSettings);
+                }
+            }
+            PickFor::Emoji { target, account, key } => {
+                let Some(path) = paths.first() else { return };
+                let routed = PickFor::Emoji { target, account: account.clone(), key: key.clone() };
+                if self.in_window_showing(&account, &key.room_id, |s| s.files_picked(routed, paths)) {
+                    // The preview belongs to the window that received the file.
+                    self.modal_seen();
+                    return;
+                }
+                if self.nav.account.as_ref() == Some(&account)
+                    && self.composer_key(target).as_ref() == Some(&key)
+                    && self.modal.is_none()
+                {
+                    self.preview_emoji(account, target, key, path.clone());
+                } else {
+                    self.file_destination_changed();
                 }
             }
             PickFor::PackImages { account, pack } => {

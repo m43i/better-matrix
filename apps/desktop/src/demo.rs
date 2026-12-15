@@ -1858,6 +1858,26 @@ pub fn typing(s: &mut State, typed: &str) {
     s.composer.edit.focused = true;
 }
 
+/// A local picture ready to become a personal emoji.
+pub fn new_emoji(s: &mut State) {
+    typing(s, "");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/icons/better-matrix-256.png");
+    s.files_picked(
+        crate::state::PickFor::Emoji {
+            target: crate::state::ComposerTarget::Room,
+            account: AccountId::new(ADA),
+            key: TimelineKey::room(DEMO_THREAD.0),
+        },
+        &[path],
+    );
+    s.emoji_code().insert("better-matrix");
+    if let Some(upload) = &mut s.packs.upload
+        && let crate::state::ImageStatus::Decoding(image) = &upload.preview
+    {
+        crate::state::wait_for_image(image);
+    }
+}
+
 /// A draft with files to send: a pasted screenshot and a picked picture show as thumbnails, a
 /// PDF as a chip, all decoded before the scene draws.
 pub fn upload_thumbnails(s: &mut State) {

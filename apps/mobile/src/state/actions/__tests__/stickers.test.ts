@@ -8,6 +8,7 @@ import { Store } from '../../store';
 import { roomKey } from '../../timeline';
 import { sendSticker } from '../messages';
 import {
+  addEmoji,
   createRoomPack,
   editPack,
   saveToStickers,
@@ -71,6 +72,42 @@ const STICKER: PackImage = {
   dimensions: null,
   mimetype: null,
 };
+
+it('should upload a named emoji to the personal pack and refresh the picker', async () => {
+  const app = setUp();
+  app.engine.emit({
+    type: 'ImagePacks',
+    data: { account: ADA, room_id: '!other:example.org', packs: [], may_add: false },
+  });
+  const saved = addEmoji(app.store, ADA, ROOM, '/tmp/cat.png', 'coffee-break');
+  const { request, command } = last(app);
+
+  expect(command).toEqual({
+    type: 'EditImagePack',
+    data: {
+      account: ADA,
+      pack: { type: 'User' },
+      edit: {
+        type: 'AddImages',
+        data: [
+          {
+            source: { type: 'File', data: '/tmp/cat.png' },
+            shortcode: 'coffee-break',
+            body: null,
+            emoticon: true,
+            sticker: false,
+          },
+        ],
+      },
+    },
+  });
+  finish(app.engine, request);
+  await expect(saved).resolves.toBe(true);
+  expect(last(app).command).toEqual({
+    type: 'ListImagePacks',
+    data: { account: ADA, room_id: ROOM },
+  });
+});
 
 describe('sending GIFs', () => {
   it('should send a GIF as what the composer answers, and end the reply', () => {

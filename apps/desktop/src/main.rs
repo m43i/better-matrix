@@ -490,6 +490,7 @@ fn spec() -> AppSpec<State> {
                 demo::image_packs(s);
                 s.toggle_popover(Popover::Emoji(state::EmojiFor::Composer(state::ComposerTarget::Room)));
             }),
+            ("demo-new-emoji", demo::new_emoji),
             ("demo-emoji-search", |s| {
                 demo::seed(s);
                 s.select_room(demo::DEMO_THREAD.0);

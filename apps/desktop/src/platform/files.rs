@@ -23,6 +23,7 @@ impl Shell {
         let (title, images, dialog) = match &picked_for {
             PickFor::Attachments { .. } => (t!("dialog.attach_title"), false, Dialog::OpenMany),
             PickFor::Avatar(_) | PickFor::RoomAvatar { .. } => (t!("dialog.avatar_title"), true, Dialog::Open),
+            PickFor::Emoji { .. } => (t!("emoji.add"), true, Dialog::Open),
             PickFor::PackImages { .. } => (t!("dialog.pack_images_title"), true, Dialog::OpenMany),
             PickFor::KeyFile(_) => (t!("dialog.key_file_title"), false, Dialog::Open),
         };

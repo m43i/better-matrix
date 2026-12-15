@@ -3579,6 +3579,22 @@ fn a_group_tab_in_the_emoji_picker_should_scroll_to_that_group() {
 }
 
 #[test]
+fn enter_on_a_custom_emoji_search_should_insert_its_picture() {
+    let mut rt = runtime(|s| {
+        s.select_room(demo::DEMO_THREAD.0);
+        demo::image_packs(s);
+        s.open_composer_emoji(crate::state::ComposerTarget::Room);
+        s.emoji_search.insert(":party:");
+    });
+    assert!(rt.find("emoji-add").is_some());
+    rt.update(|_, tx| tx.focus("emoji-search", true));
+    rt.frame(1.0 / 60.0);
+    key_press(&mut rt, rune::Key::Enter);
+    assert_eq!(rt.state.composer.edit.pills().count(), 1);
+    assert!(rt.state.popover.is_none());
+}
+
+#[test]
 fn custom_emoji_arriving_in_an_open_picker_should_show_at_its_top() {
     let mut rt = runtime(|s| {
         s.select_room(demo::DEMO_THREAD.0);

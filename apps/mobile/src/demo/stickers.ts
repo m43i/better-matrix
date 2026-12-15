@@ -62,6 +62,11 @@ export function editedPlace(place: PackPlace, edit: PackEdit, serial: number): P
   };
 }
 
+/** The demo MXC address for a file picked on the phone. */
+export function addedImageUrl(serial: number, index: number): string {
+  return `mxc://example.org/demo-added-${serial}-${index}`;
+}
+
 /** `packs` after `edit` to the pack at `place`; `serial` names uploaded pictures. */
 export function editedPacks(
   packs: readonly ImagePack[],
@@ -92,7 +97,7 @@ export function editedPacks(
       const images = [...pack.images];
 
       edit.data.forEach((added, index) => {
-        const url = `mxc://example.org/demo-added-${serial}-${index}`;
+        const url = addedImageUrl(serial, index);
 
         const name =
           added.source.type === 'File'
