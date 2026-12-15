@@ -17,6 +17,7 @@
   { "text": "☝🏽", "only": true, "why": "a symbol with a skin tone" },
   { "text": "👨‍👩‍👧‍👦👩🏽‍💻🏳️‍🌈❤️‍🔥", "only": true, "why": "four joined sequences" },
   { "text": "👩🏻‍❤️‍💋‍👨🏼", "only": true, "why": "a couple with two skin tones" },
+  { "text": "👩‍👩‍👩‍👩‍👩", "only": false, "why": "a chain no emoji is as long as" },
   { "text": "🇩🇪🇫🇷🇮🇹🇪🇸", "only": true, "why": "four flags" },
   { "text": "🇩🇪🇫🇷🇮🇹🇪🇸🇵🇹", "only": false, "why": "five flags" },
   { "text": "🇩", "only": false, "why": "half a flag" },

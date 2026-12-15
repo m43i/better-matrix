@@ -11,19 +11,20 @@ use super::RichText;
 
 /// One to four emoji with any whitespace around them. An emoji is a flag (two letters), a
 /// keycap, or a pictograph that shows as one (by itself, or asked to by U+FE0F or a skin tone),
-/// with the pictographs joined to it and a flag's tags.
+/// with the pictographs joined to it and a flag's tags. No emoji joins more than four or has
+/// more than seven tags; the phones need the bounds to turn long chains down fast.
+/// A pictograph with no character assigned (Cn) is an emoji newer than the tables in use.
 static EMOJI_ONLY: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(
         r"(?x)^(?:\s*(?:
             \p{RI}{2}
             | [0-9\#*]\x{FE0F}?\x{20E3}
             | (?:
-                \p{Emoji_Modifier_Base}\p{Emoji_Modifier}
-                | [\p{Emoji_Presentation}--\p{RI}]\x{FE0F}?
-                | \p{Extended_Pictographic}\x{FE0F}
+                [[\p{Emoji_Presentation}--\p{RI}][\p{Extended_Pictographic}&&\p{Cn}]](?:\p{Emoji_Modifier}|\x{FE0F})?
+                | \p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\x{FE0F})
               )
-              [\x{E0020}-\x{E007F}]*
-              (?:\x{200D}\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\x{FE0F})?)*
+              [\x{E0020}-\x{E007F}]{0,7}
+              (?:\x{200D}\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\x{FE0F})?){0,3}
         )){1,4}\s*$",
     )
     .ok()
@@ -33,7 +34,9 @@ static EMOJI_ONLY: LazyLock<Option<Regex>> = LazyLock::new(|| {
 /// shows. A custom emoji counts as one; formatting of any kind makes it words.
 pub(super) fn emoji_only(plain: &str, rich: Option<&RichText>) -> bool {
     let Some(rich) = rich else { return only_emoji(plain) };
-    if rich.edit.paragraphs().iter().any(|paragraph| paragraph.block != Block::Paragraph) {
+    // Rune's rich text reads a table as paragraphs; only its Markdown still has the cells.
+    let table = rich.markdown.as_ref().is_some_and(|source| source.contains('|'));
+    if table || rich.edit.paragraphs().iter().any(|paragraph| paragraph.block != Block::Paragraph) {
         return false;
     }
     let mut words = String::new();
@@ -78,6 +81,12 @@ mod tests {
     }
 
     #[test]
+    fn every_emoji_the_picker_offers_should_count() {
+        let missed: Vec<_> = emojis::iter().filter(|emoji| !only_emoji(emoji.as_str())).collect();
+        assert!(missed.is_empty(), "{missed:?}");
+    }
+
+    #[test]
     fn custom_emoji_should_count_beside_unicode_ones() {
         let party = r#"<img data-mx-emoticon src="mxc://x/party" alt=":party:">"#;
         assert!(formatted(&format!("<p>{party} 🎉{party}{party}</p>")));
@@ -87,7 +96,15 @@ mod tests {
 
     #[test]
     fn formatted_emoji_should_be_words() {
-        for html in ["<b>👍</b>", "<h1>👍</h1>", "<ul><li>👍</li></ul>", "<span data-mx-spoiler>👍</span>"] {
+        for html in [
+            "<b>👍</b>",
+            "<h1>👍</h1>",
+            "<ul><li>👍</li></ul>",
+            "<blockquote>👍</blockquote>",
+            "<pre><code>👍</code></pre>",
+            "<span data-mx-spoiler>👍</span>",
+            "<table><tr><th>😀</th><th>😃</th></tr><tr><td>😄</td><td>😁</td></tr></table>",
+        ] {
             assert!(!formatted(html), "{html}");
         }
     }
