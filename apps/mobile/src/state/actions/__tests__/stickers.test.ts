@@ -1,17 +1,20 @@
 import { detachedEngine, type DetachedEngine } from '@better-matrix/matrix-native/client';
 import type { Attachment, Command, FoundGif, PackImage } from '@better-matrix/matrix-native/types';
 
+import { demoPacks } from '../../../demo/fixtures';
 import { t } from '../../../i18n';
 import { ADA, message, roomSummary, summary } from '../../../test/fixtures';
 import { updateComposer } from '../../composer';
 import { mxcMedia } from '../../messages';
 import { Store } from '../../store';
+import { packImages } from '../../suggestions';
 import { roomKey } from '../../timeline';
 import { sendSticker } from '../messages';
 import {
   addEmoji,
   createRoomPack,
   editPack,
+  removeEmoji,
   saveToStickers,
   searchGifs,
   sendGif,
@@ -120,6 +123,55 @@ it.each([
   expect(last(app).command).toEqual({
     type: 'ListImagePacks',
     data: { account: ADA, room_id: ROOM },
+  });
+});
+
+describe('removing a custom emoji from the picker', () => {
+  const [personal, room] = demoPacks();
+  const image = personal!.images[0]!;
+  const shared = { ...room!, images: [image] };
+
+  it('should remove only the personal copy of an emoji also offered by a room', async () => {
+    const app = setUp();
+    const packs = [personal!, shared];
+    app.engine.emit({
+      type: 'ImagePacks',
+      data: { account: ADA, room_id: ROOM, packs, may_add: false },
+    });
+    const [entry] = packImages(packs, 'emoticon');
+    const removed = removeEmoji(app.store, ADA, ROOM, entry!);
+    const { request, command } = last(app);
+    expect(command).toEqual({
+      type: 'EditImagePack',
+      data: {
+        account: ADA,
+        pack: { type: 'User' },
+        edit: { type: 'RemoveImage', data: image.shortcode },
+      },
+    });
+    finish(app.engine, request);
+    await expect(removed).resolves.toBe(true);
+    expect(last(app).command).toEqual({
+      type: 'ListImagePacks',
+      data: { account: ADA, room_id: ROOM },
+    });
+  });
+
+  it.each([
+    { reason: 'the pack became read-only', pack: { ...shared, editable: false } },
+    {
+      reason: 'the short code was reassigned',
+      pack: { ...shared, images: [{ ...image, url: 'mxc://x/other' }] },
+    },
+  ])('should skip removal if $reason while confirming', async ({ pack }) => {
+    const app = setUp();
+    app.engine.emit({
+      type: 'ImagePacks',
+      data: { account: ADA, room_id: ROOM, packs: [pack], may_add: true },
+    });
+    const removed = await removeEmoji(app.store, ADA, ROOM, { pack: shared, image });
+    expect(removed).toBe(false);
+    expect(app.sent.some(({ command }) => command.type === 'EditImagePack')).toBe(false);
   });
 });
 

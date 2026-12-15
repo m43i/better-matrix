@@ -50,6 +50,17 @@ fn wording(confirm: &Confirm) -> (String, String, &'static str) {
             t!("confirm.remove_widget_body").to_owned(),
             t!("widgets.remove"),
         ),
+        Confirm::RemoveEmoji { pack, name, shortcode, sticker, .. } => {
+            let mut body = match pack {
+                matrix_core::PackPlace::User => tf!("emoji.remove_personal", code = shortcode),
+                matrix_core::PackPlace::Room { .. } => tf!("emoji.remove_room", code = shortcode, pack = name),
+            };
+            if *sticker {
+                body.push(' ');
+                body.push_str(t!("emoji.remove_sticker"));
+            }
+            (t!("emoji.remove_title").to_owned(), body, t!("packs.remove"))
+        }
         Confirm::DeleteTheme { name, .. } => (
             tf!("confirm.delete_theme_title", name = name),
             t!("confirm.delete_theme_body").to_owned(),

@@ -748,6 +748,15 @@ pub enum Confirm {
         widget_id: String,
         name: String,
     },
+    /// Remove one entry from the pack shown in the emoji picker.
+    RemoveEmoji {
+        account: AccountId,
+        pack: matrix_core::PackPlace,
+        name: String,
+        shortcode: String,
+        url: String,
+        sticker: bool,
+    },
     /// Delete one of the user's messages, for everyone.
     DeleteMessage {
         account: AccountId,
@@ -5233,6 +5242,21 @@ impl State {
             }
             Confirm::RemoveWidget { account, room_id, widget_id, .. } => {
                 (Command::RemoveWidget { account, room_id, widget_id }, Purpose::Widget)
+            }
+            Confirm::RemoveEmoji { account, pack, shortcode, url, sticker, .. } => {
+                // A refresh while the dialog was open may have changed what the cell represents.
+                if self.nav.account.as_ref() != Some(&account)
+                    || !self
+                        .removable_emoji(&shortcode, &url)
+                        .is_some_and(|(current, image)| current.place == pack && image.sticker == sticker)
+                {
+                    return;
+                }
+                let edit = matrix_core::PackEdit::RemoveImage(shortcode);
+                (
+                    Command::EditImagePack { account: account.clone(), pack, edit },
+                    Purpose::PackEdit { account, added: false },
+                )
             }
             Confirm::Ignore { account, user_id, decline, .. } => {
                 // An invitation is declined only once the ignore is saved: failing, it stays.

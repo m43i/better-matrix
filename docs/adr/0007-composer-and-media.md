@@ -364,6 +364,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   `Modal::AddEmoji` shows a local preview (Rune's worker fits the first frame) and an editable
   short code from the filename. Only Upload sends the unencrypted original. The picker returns
   filtered to that code, with the draft left alone.
+- **Removing a custom emoji** in a composer or reaction picker: right-clicking an editable
+  pack's emoji asks for confirmation, keeping the picker and its search open. The first pack
+  offering that short code and image wins (personal first). The dialog names the scope of
+  removal and warns if the same entry is also a sticker. Confirming removes the entry
+  (`PackEdit::RemoveImage`) from that pack alone. Existing messages and reactions are unchanged.
 - **Saving a received emoji** uses the same preview and short code field. A right-click on a
   visible emoji in the message text opens the preview for that picture. The surrounding
   text keeps its message menu. Right-clicking an image reaction offers it in the

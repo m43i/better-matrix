@@ -33,13 +33,15 @@ export type Suggestion =
   /** A command: completes the command's name. */
   | { type: 'command'; key: string; command: SlashCommandInfo };
 
-/** The images of `packs` usable as `use`, each short code once (the user's own pack first). */
-export function packImages(
-  packs: readonly ImagePack[],
-  use: 'emoticon' | 'sticker',
-): Array<{ pack: ImagePack; image: PackImage }> {
+export interface PackEntry {
+  pack: ImagePack;
+  image: PackImage;
+}
+
+/** Each short code and image address once, from the first pack offering it (personal first). */
+export function packImages(packs: readonly ImagePack[], use: 'emoticon' | 'sticker'): PackEntry[] {
   const seen = new Set<string>();
-  const out: Array<{ pack: ImagePack; image: PackImage }> = [];
+  const out: PackEntry[] = [];
 
   for (const pack of packs) {
     for (const image of pack.images) {

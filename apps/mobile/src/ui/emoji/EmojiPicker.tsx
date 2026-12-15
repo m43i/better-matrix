@@ -28,6 +28,7 @@ import {
 } from '../../state/emoji';
 import type { PendingAttachment } from '../../state/composer';
 import { shallow, useStore } from '../../state/react';
+import type { PackEntry } from '../../state/suggestions';
 import { font } from '../../theme/palette';
 import { EmptyState, IconButton, compactInput } from '../components';
 import { pickPictures } from '../composer/pickers';
@@ -56,7 +57,7 @@ const SECTIONS: Record<Section, { icon: IconName; title: Key }> = {
 interface Cell {
   emoji: string;
   label: string;
-  image?: PackImage;
+  entry?: PackEntry;
 }
 
 type Item =
@@ -79,8 +80,8 @@ function labelled(emoji: Emoji) {
   return { emoji: emoji.emoji, label: emoji.label };
 }
 
-function customCell(image: PackImage): Cell {
-  return { emoji: `:${image.shortcode}:`, label: image.body, image };
+function customCell(entry: PackEntry): Cell {
+  return { emoji: `:${entry.image.shortcode}:`, label: entry.image.body, entry };
 }
 
 export function EmojiPicker({
@@ -92,7 +93,8 @@ export function EmojiPicker({
   custom: {
     account: AccountId;
     uploadRoomId?: string;
-    images: readonly PackImage[];
+    images: readonly PackEntry[];
+    onRemove: (entry: PackEntry) => void;
     onPick: (image: PackImage) => void;
   };
 }) {
@@ -160,40 +162,45 @@ export function EmojiPicker({
       shortcode === code ? 0 : shortcode.toLowerCase() === term ? 1 : 2;
 
     const customs = custom.images
-      .filter((image) => image.shortcode.toLowerCase().includes(term))
-      .sort((a, b) => rank(a) - rank(b))
+      .filter(({ image }) => image.shortcode.toLowerCase().includes(term))
+      .sort((a, b) => rank(a.image) - rank(b.image))
       .map(customCell);
 
     return [...customs, ...searchEmoji(code).map(labelled)];
   }, [query, custom.images]);
 
   const choose = (emoji: Cell) => {
-    if (emoji.image) custom.onPick(emoji.image);
+    if (emoji.entry) custom.onPick(emoji.entry.image);
     else onPick(emoji.emoji);
   };
 
-  const cell = (emoji: Cell, place: string) => (
-    <Pressable
-      key={emoji.image ? `${place}-${emoji.emoji}-${emoji.image.url}` : `${place}-${emoji.emoji}`}
-      testID={`emoji-${place}-${emoji.emoji}`}
-      accessibilityRole="button"
-      accessibilityLabel={emoji.label}
-      onPress={() => choose(emoji)}
-      android_ripple={{ color: palette.hover, borderless: true, radius: CELL / 2 }}
-      style={({ pressed }) => [
-        styles.cell,
-        { backgroundColor: pressed ? palette.hover : 'transparent' },
-      ]}
-    >
-      {emoji.image ? (
-        <PackPicture account={custom.account} media={emoji.image.media} size={30} />
-      ) : (
-        <Text style={styles.glyph} allowFontScaling={false}>
-          {emoji.emoji}
-        </Text>
-      )}
-    </Pressable>
-  );
+  const cell = (emoji: Cell, place: string) => {
+    const { entry } = emoji;
+
+    return (
+      <Pressable
+        key={entry ? `${place}-${emoji.emoji}-${entry.image.url}` : `${place}-${emoji.emoji}`}
+        testID={`emoji-${place}-${emoji.emoji}`}
+        accessibilityRole="button"
+        accessibilityLabel={emoji.label}
+        onPress={() => choose(emoji)}
+        onLongPress={entry?.pack.editable ? () => custom.onRemove(entry) : undefined}
+        android_ripple={{ color: palette.hover, borderless: true, radius: CELL / 2 }}
+        style={({ pressed }) => [
+          styles.cell,
+          { backgroundColor: pressed ? palette.hover : 'transparent' },
+        ]}
+      >
+        {entry ? (
+          <PackPicture account={custom.account} media={entry.image.media} size={30} />
+        ) : (
+          <Text style={styles.glyph} allowFontScaling={false}>
+            {emoji.emoji}
+          </Text>
+        )}
+      </Pressable>
+    );
+  };
 
   const onViewable = ({ viewableItems }: { viewableItems: Array<ViewToken<Item>> }) => {
     const top = viewableItems[0]?.item;

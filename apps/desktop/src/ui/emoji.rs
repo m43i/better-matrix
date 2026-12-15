@@ -202,11 +202,13 @@ fn custom_button(s: &State, image: &PackImage, chosen_for: &EmojiFor, p: &Palett
     };
     let chosen = image.clone();
     let chosen_for = chosen_for.clone();
+    let (shortcode, url) = (image.shortcode.clone(), image.url.clone());
     cell(el().key(format!("emoji-custom-{}", custom_id(image))).size(CELL, CELL), p)
         .label(format!(":{}:", image.shortcode))
         .help(format!(":{}:", image.shortcode))
         .child(picture)
         .on_press(move |s: &mut State| s.choose_custom_emoji(&chosen_for, &chosen))
+        .on_secondary_press(move |s: &mut State, _, _| s.ask_to_remove_emoji(&shortcode, &url))
 }
 
 /// An emoji's button in the picker. The arrows reach it; Tab passes it by, as there are

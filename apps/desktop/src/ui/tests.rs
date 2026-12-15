@@ -3655,9 +3655,8 @@ fn enter_on_a_custom_emoji_search_should_insert_its_picture() {
     assert!(rt.state.popover.is_none());
 }
 
-#[test]
-fn picking_a_custom_reaction_should_send_its_image_key_and_leave_the_draft_alone() {
-    let (engine, mut commands) = matrix_core::EngineHandle::detached();
+fn custom_reaction_search() -> (Runtime<State>, matrix_core::DetachedCommands) {
+    let (engine, commands) = matrix_core::EngineHandle::detached();
     let mut s = State::new(engine, crate::platform::Shell::headless(), crate::state::Settings::fixed_english());
     demo::seed(&mut s);
     let (room, event) = demo::DEMO_THREAD;
@@ -3669,6 +3668,60 @@ fn picking_a_custom_reaction_should_send_its_image_key_and_leave_the_draft_alone
     let mut rt = Runtime::new(s, super::view, (1200.0, 760.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.settle_all();
+    (rt, commands)
+}
+
+#[test]
+fn removing_a_custom_emoji_from_reaction_search_should_only_edit_its_pack_after_confirmation() {
+    let (mut rt, mut commands) = custom_reaction_search();
+    let cell = format!("emoji-custom-{}:party", demo::DEMO_EMOJI);
+    let mut edits = || {
+        std::iter::from_fn(|| commands.try_next())
+            .filter_map(|(_, command)| match command {
+                matrix_core::Command::EditImagePack { pack, edit, .. } => Some((pack, edit)),
+                matrix_core::Command::React { .. } => panic!("removing an emoji must not react"),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    secondary_press(&mut rt, &cell);
+    press(&mut rt, "confirm-cancel");
+    assert!(edits().is_empty());
+    assert_eq!(rt.state.emoji_search.text, ":party:");
+    secondary_press(&mut rt, &cell);
+    assert!(edits().is_empty());
+    press(&mut rt, "confirm-ok");
+    assert!(matches!(edits().as_slice(),
+        [(matrix_core::PackPlace::Room { room_id, state_key }, matrix_core::PackEdit::RemoveImage(code))]
+        if room_id == demo::DEMO_THREAD.0 && state_key.is_empty() && code == "party"
+    ));
+    assert_eq!(rt.state.composer.edit.text, "draft");
+    assert!(rt.find("emoji-picker").is_some());
+}
+
+#[test]
+fn a_read_only_custom_emoji_should_only_be_available_to_pick() {
+    let mut rt = runtime(|s| {
+        let room = demo::DEMO_THREAD.0;
+        s.select_room(room);
+        demo::image_packs(s);
+        let account = s.nav.account.clone().unwrap();
+        let mut packs: Vec<_> = s.image_packs(&account, room).cloned().collect();
+        packs.last_mut().unwrap().editable = false;
+        s.packs.listed(account, room.into(), packs, false);
+        s.open_emoji(crate::state::EmojiFor::Composer(crate::state::ComposerTarget::Room));
+    });
+    let cell = format!("emoji-custom-{}:party", demo::DEMO_EMOJI);
+    secondary_press(&mut rt, &cell);
+    assert!(rt.state.modal.is_none());
+    press(&mut rt, &cell);
+    assert_eq!(rt.state.composer.edit.pills().count(), 1);
+}
+
+#[test]
+fn picking_a_custom_reaction_should_send_its_image_key_and_leave_the_draft_alone() {
+    let (mut rt, mut commands) = custom_reaction_search();
+    let (room, event) = demo::DEMO_THREAD;
     assert!(rt.find("emoji-add").is_none());
     rt.update(|_, tx| tx.focus("emoji-search", true));
     rt.frame(1.0 / 60.0);

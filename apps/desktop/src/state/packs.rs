@@ -367,6 +367,32 @@ impl State {
         Some(upload.key.room_id)
     }
 
+    /// The picker shows a repeated emoji once, from the first pack that offers it (personal first).
+    pub(super) fn removable_emoji(&self, shortcode: &str, url: &str) -> Option<(&ImagePack, &PackImage)> {
+        self.image_packs(self.nav.account.as_ref()?, self.active_room_id()?)
+            .find_map(|pack| {
+                pack.images
+                    .iter()
+                    .find(|image| image.emoticon && image.shortcode == shortcode && image.url == url)
+                    .map(|image| (pack, image))
+            })
+            .filter(|(pack, _)| pack.editable)
+    }
+
+    pub fn ask_to_remove_emoji(&mut self, shortcode: &str, url: &str) {
+        let Some(account) = &self.nav.account else { return };
+        let Some((pack, image)) = self.removable_emoji(shortcode, url) else { return };
+        self.modal = Some(Modal::Confirm(super::Confirm::RemoveEmoji {
+            account: account.clone(),
+            pack: pack.place.clone(),
+            name: pack.name.clone(),
+            shortcode: image.shortcode.clone(),
+            url: image.url.clone(),
+            sticker: image.sticker,
+        }));
+        self.dialog_here();
+    }
+
     /// Reactions use the image URL itself as the key (MSC4027), even across different packs.
     pub fn choose_custom_emoji(&mut self, chosen_for: &EmojiFor, image: &PackImage) {
         match chosen_for {

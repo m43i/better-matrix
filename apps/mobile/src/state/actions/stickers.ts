@@ -23,6 +23,7 @@ import { CommandFailed } from '../requests';
 import { account as accountOf } from '../selectors';
 import { savedSticker, validShortcode } from '../stickers';
 import type { Store } from '../store';
+import { type PackEntry, roomPacks } from '../suggestions';
 import { listImagePacks } from './messages';
 
 /** Sends a GIF found on GIPHY (its link), answering what the timeline's composer answers. */
@@ -203,6 +204,24 @@ export async function addEmoji(
     listImagePacks(store, account, roomId);
 
   return added;
+}
+
+/** The pack may have changed while the picker's confirmation was open. */
+export async function removeEmoji(
+  store: Store,
+  account: AccountId,
+  roomId: string,
+  { pack, image }: PackEntry,
+): Promise<boolean> {
+  const current = roomPacks(store.getState(), account, roomId).find((p) => p.id === pack.id);
+
+  if (!current?.editable) return false;
+
+  const found = current.images.find((i) => i.shortcode === image.shortcode);
+
+  if (!found?.emoticon || found.url !== image.url || found.sticker !== image.sticker) return false;
+
+  return editPack(store, account, current.place, { type: 'RemoveImage', data: image.shortcode });
 }
 
 /** Adds pictures picked on the phone to a pack, as stickers. */
