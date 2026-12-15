@@ -385,35 +385,25 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
     }
 }
 
-/// A message gives us a label. A reaction gives only the image address, so try the room's packs.
-pub fn save_action(s: &State, key: &TimelineKey, url: &str, label: Option<&str>, p: &Palette) -> Option<El> {
+/// A reaction has no label. Suggest a short code from the room's packs if we know one.
+pub fn save_action(s: &State, key: &TimelineKey, url: &str, p: &Palette) -> Option<El> {
     let media = MediaRef::from_mxc(url)?;
     let image = s.media.image(&media).or_else(|| s.media.image(&MediaRef::opaque(url)))?.clone();
-    let account = s.nav.account.as_ref()?;
-    let name = label
-        .map(|name| name.trim().trim_matches(':'))
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            s.image_packs(account, &key.room_id)
-                .flat_map(|pack| &pack.images)
-                .find(|image| image.url == url)
-                .map(|image| image.shortcode.as_str())
-        })
-        .unwrap_or("emoji");
-    let code = if matrix_core::packs::valid_shortcode(name) {
-        name.to_owned()
-    } else {
-        matrix_core::packs::shortcode_from(name)
-    };
+    let code = s
+        .image_packs(s.nav.account.as_ref()?, &key.room_id)
+        .flat_map(|pack| &pack.images)
+        .find(|image| image.url == url)
+        .map_or("emoji", |image| image.shortcode.as_str())
+        .to_owned();
     let title = t!("actions.add_to_emoji");
     let leading =
         el().size(28.0, 28.0).center().child(el().size(22.0, 22.0).pixels_fit(image.pixels(), rune::SurfaceFit::Fit));
     let key = key.clone();
     Some(
-        super::components::menu_row(leading, title, label.map(|_| format!(":{code}:")).as_deref(), None, p)
+        super::components::menu_row(leading, title, None, None, p)
             .key(format!("save-emoji-{url}"))
             .label(format!("{title} :{code}:"))
-            .on_press(move |s: &mut State| s.add_to_my_emoji(key.clone(), media.clone(), image.clone(), code.clone())),
+            .on_press(move |s: &mut State| s.add_to_my_emoji(key.clone(), media.clone(), image.clone(), &code)),
     )
 }
 
@@ -438,10 +428,10 @@ pub fn upload_dialog(s: &State, p: &Palette) -> Option<El> {
         .read_only(busy)
         .on_edit(State::emoji_code)
         .on_submit(|s: &mut State, _| s.upload_emoji());
-    let (hint, action) = if upload.received() {
-        (t!("emoji.save_hint"), t!("common.save"))
+    let (title, hint, action) = if upload.received() {
+        (t!("actions.add_to_emoji"), t!("emoji.save_hint"), t!("common.save"))
     } else {
-        (t!("emoji.upload_hint"), t!("emoji.upload"))
+        (t!("emoji.add"), t!("emoji.upload_hint"), t!("emoji.upload"))
     };
     let content = col()
         .w_full()
@@ -458,7 +448,7 @@ pub fn upload_dialog(s: &State, p: &Palette) -> Option<El> {
         button(close, ButtonKind::Secondary, true, p).key("emoji-cancel").on_press(State::close_modal),
         button(save, ButtonKind::Primary, upload.can_save(s), p).key("emoji-upload").on_press(State::upload_emoji),
     ];
-    Some(dialog("new-emoji", t!("emoji.add"), content, buttons, p).w(408.0))
+    Some(dialog("new-emoji", title, content, buttons, p).w(408.0))
 }
 
 #[cfg(test)]

@@ -279,9 +279,17 @@ impl State {
     }
 
     /// Keep the original Matrix source, even if the picture shown is a cached thumbnail.
-    pub fn add_to_my_emoji(&mut self, key: TimelineKey, media: MediaRef, image: rune::Image, name: String) {
+    pub fn add_to_my_emoji(&mut self, key: TimelineKey, media: MediaRef, image: rune::Image, label: &str) {
         let Some(account) = self.nav.account.clone() else { return };
         self.want_image_packs(account.clone(), key.room_id.clone());
+        let code = label.trim().trim_matches(':');
+        let name = if code.is_empty() {
+            "emoji".to_owned()
+        } else if matrix_core::packs::valid_shortcode(code) {
+            code.to_owned()
+        } else {
+            matrix_core::packs::shortcode_from(code)
+        };
         self.name_emoji(account, key, EmojiOrigin::Received(media), ImageStatus::Ready(image), name);
     }
 

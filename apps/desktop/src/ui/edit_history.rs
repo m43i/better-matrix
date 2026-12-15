@@ -25,6 +25,7 @@ pub fn dialog_for(s: &State, history: &EditHistory, p: &Palette) -> El {
                         let rich = crate::state::RichText::from_html(html);
                         let look = Look {
                             event_id: &version.event_id,
+                            timeline: None,
                             me: history.account.as_str(),
                             revealed: &s.revealed,
                             media: &s.media,

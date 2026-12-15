@@ -121,6 +121,7 @@ impl<'a> Context<'a> {
     fn look(&self, message: &'a Message) -> super::message_text::Look<'a> {
         super::message_text::Look {
             event_id: &message.event_id,
+            timeline: (!message.pending && !message.event_id.starts_with("local:")).then_some(self.key),
             me: self.account.as_str(),
             revealed: self.spoilers,
             media: self.media,
@@ -1083,6 +1084,11 @@ fn readers_cell(cx: &Context<'_>, message: &Message, p: &Palette) -> Option<El> 
     Some(readers)
 }
 
+/// Secondary presses on ordinary links and on the rest of the message open the same menu.
+pub(super) fn message_menu(key: &TimelineKey, event_id: &str, point: rune::PointerPress) -> Popover {
+    Popover::MessageMenu { key: key.clone(), event_id: event_id.to_owned(), at: Some((point.x as i32, point.y as i32)) }
+}
+
 /// What every message row does, whatever its layout: the hover group its toolbar shows with,
 /// the menu on a right click, and in a room, opening the message's thread on a press. The hover
 /// toolbar is the layout's to place.
@@ -1090,11 +1096,7 @@ fn message_actions(row: El, cx: &Context<'_>, message: &Message) -> El {
     let (menu_key, id) = (cx.key.clone(), message.event_id.clone());
     let row = row.hover_group();
     let mut row = row.on_secondary_press(move |s: &mut State, point, _| {
-        s.popover = Some(Popover::MessageMenu {
-            key: menu_key.clone(),
-            event_id: id.clone(),
-            at: Some((point.x as i32, point.y as i32)),
-        });
+        s.popover = Some(message_menu(&menu_key, &id, point));
     });
     if !cx.in_thread() {
         let root = message.event_id.clone();

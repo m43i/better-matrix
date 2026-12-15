@@ -239,8 +239,8 @@ function releases(): Message[] {
       GRACE,
       'Grace Hopper',
       html(
-        '@room the tag goes out at 15:00 :ok:',
-        `@room the tag goes out at 15:00 <img data-mx-emoticon src="${DEMO_PACK_IMAGES.ok}" alt=":ok:" title=":ok:" height="32" />`,
+        '@room the tag goes out at 15:00 :ok: :party:',
+        `@room the tag goes out at 15:00 <img data-mx-emoticon src="${DEMO_PACK_IMAGES.ok}" alt=":ok:" title=":ok:" height="32" /> ${party}`,
       ),
       1,
     ],

@@ -125,6 +125,20 @@ export const routes = {
     pathname: '/emoji',
     params: { account, roomId, ...options },
   }),
+  /** Confirm the exact image and short code pressed in a room or thread. */
+  saveEmoji: (
+    account: AccountId,
+    roomId: string,
+    eventId: string,
+    url: string,
+    label: string,
+    thread?: string,
+  ): Href => ({
+    pathname: '/save-emoji',
+    params: thread
+      ? { account, roomId, eventId, url, label, thread }
+      : { account, roomId, eventId, url, label },
+  }),
   /** A message's earlier versions, from its "edited" label. */
   editHistory: (account: AccountId, roomId: string, eventId: string): Href => ({
     pathname: '/edit-history',

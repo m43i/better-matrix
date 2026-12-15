@@ -4,9 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use rune::{
-    Block, Color, Cursor, El, InlineImage, Link, Mark, PillStyle, Span, TextEdit, TextStyle, col, el, row, text,
-};
+use rune::{Block, Color, Cursor, El, InlineBox, Link, Mark, PillStyle, Span, TextEdit, TextStyle, col, el, row, text};
 
 use super::theme::{Palette, font};
 use crate::i18n::t;
@@ -20,6 +18,8 @@ use crate::state::{
 pub struct Look<'a> {
     /// The message's event ID: its spoilers' link ids carry it.
     pub event_id: &'a str,
+    /// Only a live timeline offers to save an inline emoji to the reader's pack.
+    pub timeline: Option<&'a matrix_core::TimelineKey>,
     /// The reader's own user ID: their mentions stand out.
     pub me: &'a str,
     pub revealed: &'a HashSet<String>,
@@ -282,7 +282,7 @@ fn markdown(
         .map(|(_, language)| language)
         .filter(|language| is_diff(language))
         .collect();
-    let mut document = rune_kit::Markdown::new(source)
+    let document = rune_kit::Markdown::new(source)
         .block_keys(blocks)
         .selectable(true)
         .hard_breaks(true)
@@ -290,7 +290,7 @@ fn markdown(
         // Only addresses a link may lead to are links: never the app's own (a spoiler's), which
         // a sender could otherwise write to uncover a spoiler for the reader. Others read as
         // their words, with no hand, press or Tab stop.
-        .link_targets(|url| url.starts_with(HASHTAG_LINK) || link_target(url).is_some())
+        .link_targets(message_link)
         .on_link_tx(|s: &mut State, url, tx| {
             if let Some(tag) = url.strip_prefix(HASHTAG_LINK) {
                 s.search_hashtag(tag);
@@ -319,10 +319,7 @@ fn markdown(
             let code = frame.source.to_owned();
             col().w_full().child(code_card(&key, Some(language), code, card, opens, copied, &palette))
         });
-    let pictures = custom_emoji(edit, look);
-    if !pictures.is_empty() {
-        document = document.emoji(move |name| pictures.get(name).cloned());
-    }
+    let document = with_emoji(document, edit, look);
     reach(
         col()
             .key(key.to_owned())
@@ -535,18 +532,91 @@ fn openable(url: &str) -> bool {
     matches!(scheme.as_deref(), Some("http" | "https" | "mailto")) || matrix_core::Permalink::is_permalink(url)
 }
 
-/// The pictures of `edit`'s custom emoji, by their short code without its colons, as Markdown
-/// names them: those already fetched, none while the account keeps the message's media back.
-fn custom_emoji(edit: &TextEdit, look: Look<'_>) -> HashMap<String, rune::Pixels> {
-    if !look.pictures {
-        return HashMap::new();
+fn message_link(url: &str) -> bool {
+    url.starts_with(HASHTAG_LINK) || link_target(url).is_some()
+}
+
+// Rune's local hit targets. No address from a link is used to fetch or save a picture.
+const EMOJI_LINK: &str = "inline emoji ";
+
+/// Markdown only draws custom emoji. Give the painted short codes a secondary action,
+/// keeping Rune's text selection, wrapping and table layout. The HTML reader falls back to
+/// the classic layout if a short code also occurs as text or names two different pictures.
+fn with_emoji(document: rune_kit::Markdown, edit: &TextEdit, look: Look<'_>) -> rune_kit::Markdown {
+    let pictures = custom_emoji(edit, look);
+    if pictures.is_empty() {
+        return document;
     }
+    let pictures = std::rc::Rc::new(pictures);
+    let images = pictures.clone();
+    let document = document.emoji(move |name| images.get(name).map(|p| p.image.pixels().clone()));
+    let Some(key) = look.timeline.cloned() else { return document };
+    let event_id = look.event_id.to_owned();
+    let mut names: Vec<_> = pictures.keys().cloned().collect();
+    names.sort_unstable();
+    let labels = pictures.clone();
+    let allowed = pictures.clone();
+    document
+        .text_links(names, move |words| {
+            let mut links = Vec::new();
+            let mut start = None;
+            for (end, _) in words.match_indices(':') {
+                let Some(at) = start.replace(end) else { continue };
+                let name = &words[at + 1..end];
+                if labels.contains_key(name) {
+                    links.push(rune_kit::TextLink::new(at..end + 1, format!("{EMOJI_LINK}{name}")));
+                    start = None;
+                }
+            }
+            links
+        })
+        .link_targets(move |url| {
+            message_link(url) || url.strip_prefix(EMOJI_LINK).is_some_and(|name| allowed.contains_key(name))
+        })
+        .link_style(|url| url.starts_with(EMOJI_LINK).then(|| (Span::new(0, 0), rune::LinkPaint::new())))
+        .on_link_secondary(move |s: &mut State, url, point, _| {
+            if let Some(name) = url.strip_prefix(EMOJI_LINK)
+                && let Some(picture) = pictures.get(name)
+            {
+                s.add_to_my_emoji(key.clone(), picture.media.clone(), picture.image.clone(), name);
+            } else {
+                s.popover = Some(super::timeline::message_menu(&key, &event_id, point));
+            }
+        })
+}
+
+struct EmojiPicture {
+    media: matrix_core::MediaRef,
+    image: rune::Image,
+}
+
+impl EmojiPicture {
+    fn loaded(id: &str, look: Look<'_>) -> Option<Self> {
+        if !look.pictures {
+            return None;
+        }
+        let media = matrix_core::MediaRef::from_mxc(id.strip_prefix("emote:")?)?;
+        Some(Self { image: look.media.image(&media)?.clone(), media })
+    }
+
+    /// The inline box moves with the text. Only a secondary press on its pixels
+    /// opens the preview. The rest of the line keeps the message's menu.
+    fn element(&self, timeline: Option<&matrix_core::TimelineKey>, label: &str, at: usize) -> El {
+        let picture = el().pixels_fit(self.image.pixels(), rune::SurfaceFit::Fit);
+        let Some(key) = timeline.cloned() else { return picture };
+        let (media, image, name) = (self.media.clone(), self.image.clone(), label.to_owned());
+        picture.key(format!("inline-emoji-{at}-{label}")).on_secondary_press(move |s: &mut State, _, _| {
+            s.add_to_my_emoji(key.clone(), media.clone(), image.clone(), &name);
+        })
+    }
+}
+
+/// The loaded emoji in the message, keyed by their short code without the colons.
+fn custom_emoji(edit: &TextEdit, look: Look<'_>) -> HashMap<String, EmojiPicture> {
     edit.pills()
         .filter_map(|(range, id)| {
-            let media = matrix_core::MediaRef::from_mxc(id.strip_prefix("emote:")?)?;
-            let pixels = look.media.image(&media)?.pixels().clone();
-            let name = edit.text.get(range)?.trim_matches(':').to_owned();
-            Some((name, pixels))
+            let picture = EmojiPicture::loaded(id, look)?;
+            Some((edit.text[range].trim_matches(':').to_owned(), picture))
         })
         .collect()
 }
@@ -719,10 +789,11 @@ fn inline(
                                 None => continue,
                             }
                         }
-                        Inline::Emoji(pixels) => {
+                        Inline::Emoji(picture) => {
                             // The picture stands in for the short code, which stays the text
                             // that selection and copying see (`:blobcat:`).
-                            emoji.push((start..end, pixels));
+                            emoji
+                                .push((start..end, picture.element(look.timeline, &displayed.text[start..end], start)));
                             continue;
                         }
                         Inline::Plain => continue,
@@ -758,8 +829,19 @@ fn inline(
         .cursor(Cursor::Text)
         .on_press(|_: &mut State| {})
         .on_link(|s: &mut State, url, tx| s.open_link(url, tx));
-    for (range, pixels) in emoji {
-        content = content.inline_image(range, InlineImage::new(pixels, EMOJI, EMOJI_ASCENT, EMOJI - EMOJI_ASCENT));
+    for (range, mut picture) in emoji {
+        // The inline box covers the link's glyphs. A normal click still follows its address.
+        if let Some(link) =
+            links.iter().find(|link| link.start as usize <= range.start && range.end <= link.end as usize)
+            && let Some(url) = link_target(&link.id)
+        {
+            let url = url.into_owned();
+            picture =
+                picture.cursor(Cursor::Pointer).on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_link(&url, tx));
+        }
+        let slot = InlineBox::new(EMOJI, EMOJI).baseline(EMOJI_ASCENT);
+        // Keep the replaced bytes for selection and copying, as in Markdown.
+        content = content.inline(range.start, slot, picture).replace_range(range, "\u{2060}");
     }
     if matches!(fit, Fit::Wrap(_)) {
         content = reach(content);
@@ -790,7 +872,7 @@ enum Inline {
     /// revealed yet).
     Chip { style: PillStyle, link: Option<Box<Link>>, span: Option<Span>, hides: bool },
     /// A custom emoji's picture.
-    Emoji(rune::Pixels),
+    Emoji(EmojiPicture),
     /// Its words as they are (a custom emoji whose picture isn't here yet).
     Plain,
 }
@@ -834,15 +916,7 @@ fn pill(id: &str, range: std::ops::Range<usize>, absolute: usize, words: &str, l
             hides: false,
         };
     }
-    if let Some(url) = id.strip_prefix("emote:") {
-        if !look.pictures {
-            return Inline::Plain;
-        }
-        let pixels = matrix_core::MediaRef::from_mxc(url)
-            .and_then(|media| look.media.image(&media).map(|image| image.pixels().clone()));
-        return pixels.map_or(Inline::Plain, Inline::Emoji);
-    }
-    Inline::Plain
+    EmojiPicture::loaded(id, look).map_or(Inline::Plain, Inline::Emoji)
 }
 
 #[cfg(test)]
@@ -853,6 +927,7 @@ mod tests {
     fn test_look(s: &State) -> Look<'_> {
         Look {
             event_id: "$m",
+            timeline: None,
             me: "@me:x",
             revealed: &s.revealed,
             media: &s.media,

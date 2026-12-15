@@ -28,20 +28,16 @@ export function SaveEmojiRow({
   account,
   roomId,
   media,
-  label,
   onPick,
 }: {
   account: string;
   roomId: string;
   media: MediaRef;
-  label?: string;
   onPick: (emoji: ReceivedEmoji) => void;
 }) {
   const uri = useMedia(account, media, AVATAR_SIZE);
 
   const known = useStore((s) => {
-    if (label) return;
-
     for (const pack of roomPacks(s, account, roomId)) {
       const image = pack.images.find((item) => item.media === media);
 
@@ -51,18 +47,14 @@ export function SaveEmojiRow({
 
   if (!uri) return null;
 
-  const name = label?.trim().replace(/^:|:$/g, '') || known || 'emoji';
-  const code = validShortcode(name) ? name : shortcodeOf(name);
-
   return (
     <>
       <ListRow
         leading={<Image source={{ uri }} style={{ width: 22, height: 22 }} contentFit="contain" />}
         title={t('actions.add_to_emoji')}
-        subtitle={label ? `:${code}:` : undefined}
         chevron={false}
         testID={`save-emoji-${media}`}
-        onPress={() => onPick({ media, uri, code })}
+        onPress={() => onPick({ media, uri, code: known ?? 'emoji' })}
       />
       <Divider inset={52} />
     </>
@@ -85,9 +77,13 @@ export function EmojiUpload({
   const navigation = useNavigation();
   const received = 'media' in picture;
 
-  const [name, setName] = useState(() =>
-    received ? picture.code : shortcodeOf(picture.name.replace(/\.[^.]*$/, '')),
-  );
+  const [name, setName] = useState(() => {
+    if (!received) return shortcodeOf(picture.name.replace(/\.[^.]*$/, ''));
+
+    const proposed = picture.code.trim().replace(/^:|:$/g, '') || 'emoji';
+
+    return validShortcode(proposed) ? proposed : shortcodeOf(proposed);
+  });
 
   const [step, setStep] = useState<'loading' | 'ready' | 'failed' | 'saving'>('loading');
   const code = name.trim().replace(/^:(.*):$/, '$1');
@@ -127,7 +123,7 @@ export function EmojiUpload({
       bottomOffset={24}
     >
       <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
-        {t('emoji.add')}
+        {t(received ? 'actions.add_to_emoji' : 'emoji.add')}
       </Text>
       <View style={{ alignItems: 'center', gap: 6 }}>
         <Image

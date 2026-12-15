@@ -33,6 +33,7 @@ import {
   callScreenShare,
   callShares,
   DEMO_BATCH,
+  DEMO_PACK_IMAGES,
   DEMO_THREAD,
   demoPacks,
   DESIGN,
@@ -488,6 +489,14 @@ export const scenes = {
     about: '#releases: a mention, an emote, a place, a spoiler and maths, custom emoji, an edit',
     setup: general,
     routes: [routes.room(ADA, RELEASES)],
+  },
+  'save-emoji': {
+    about: 'Checking the short code of an inline emoji before saving it',
+    setup: general,
+    routes: [
+      routes.room(ADA, RELEASES),
+      routes.saveEmoji(ADA, RELEASES, SIGN_OFF, DEMO_PACK_IMAGES.party, ':party:'),
+    ],
   },
   'edit-history': {
     about: 'An edited message’s earlier versions, from its “edited” label',

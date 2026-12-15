@@ -38,6 +38,7 @@ const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 export interface MediaOwner {
   sender_id: string;
   event_id: string;
+  pending?: boolean;
 }
 
 /** The message the text being drawn belongs to, for its inline pictures; none fetches nothing. */
@@ -368,7 +369,7 @@ const EMOTE = 20;
  */
 function Emote({ url, label }: { url: string; label: string }) {
   const store = useAppStore();
-  const { account, timelineKey } = useTimelineContext();
+  const { account, timelineKey, saveEmoji } = useTimelineContext();
   const owner = useContext(MediaOwnerContext);
 
   const media = useStore((s) =>
@@ -396,13 +397,35 @@ function Emote({ url, label }: { url: string; label: string }) {
 
   if (!uri) return <Text>{label}</Text>;
 
-  return (
+  const description = t('mobile.conversation.custom_emoji', { code: label });
+
+  const image = (
     <Image
       source={{ uri }}
-      accessibilityLabel={t('mobile.conversation.custom_emoji', { code: label })}
+      accessibilityLabel={description}
       style={styles.emote}
       resizeMode="contain"
     />
+  );
+
+  if (!saveEmoji || !owner || owner.pending || owner.event_id.startsWith('local:')) return image;
+
+  const save = () => saveEmoji(owner.event_id, url, label);
+
+  return (
+    <Pressable
+      testID={`inline-emoji-${owner.event_id}-${url}`}
+      style={styles.emote}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={description}
+      accessibilityHint={t('actions.add_to_emoji')}
+      accessibilityActions={[{ name: 'longpress', label: t('actions.add_to_emoji') }]}
+      onAccessibilityAction={save}
+      onLongPress={save}
+      delayLongPress={350}
+    >
+      {image}
+    </Pressable>
   );
 }
 

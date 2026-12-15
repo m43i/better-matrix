@@ -1126,13 +1126,26 @@ fn right_clicking_a_reaction_should_list_who_used_it_instead_of_the_message_menu
 }
 
 #[test]
-fn right_clicking_message_text_should_offer_its_inline_emoji_with_the_senders_code() {
+fn right_clicking_an_inline_emoji_should_preview_only_that_emoji() {
     let mut rt = runtime(|s| {
         demo::message_features(s);
-        s.media.wait_decoded(&matrix_core::MediaRef::from_mxc(demo::DEMO_EMOJI).unwrap());
+        short_room(s, 1);
+        for url in [demo::DEMO_EMOJI, demo::DEMO_REACTION] {
+            s.media.wait_decoded(&matrix_core::MediaRef::from_mxc(url).unwrap());
+        }
     });
-    secondary_press(&mut rt, "rich-$emoji");
-    press(&mut rt, &format!("save-emoji-{}", demo::DEMO_EMOJI));
+    change_short_message(&mut rt, |m| {
+        m.content = MessageContent::Text {
+            body: "Choose :wave: :party:".into(),
+            html: Some(format!(
+                r#"Choose <img src="{}" alt=":wave:"> <img src="{}" alt=":party:">"#,
+                demo::DEMO_REACTION,
+                demo::DEMO_EMOJI,
+            )),
+        };
+    });
+    secondary_press(&mut rt, "inline emoji party");
+    assert!(rt.find("message-menu").is_none());
     assert_eq!(rt.state.emoji_code().text, "party");
 }
 

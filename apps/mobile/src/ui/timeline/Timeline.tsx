@@ -586,6 +586,12 @@ export function Timeline({
         targetDone.current = null;
         setSeek((now) => quoteTapped(now, eventId));
       },
+      saveEmoji: (eventId, url, label) => {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        router.push(
+          routes.saveEmoji(account, timelineKey.room_id, eventId, url, label, thread ?? undefined),
+        );
+      },
       openActions: (message) => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         router.push(

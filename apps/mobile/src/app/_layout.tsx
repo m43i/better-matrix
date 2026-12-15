@@ -119,6 +119,7 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="event-source" options={sheet} />
           <Stack.Screen name="typst-source" options={sheet} />
           <Stack.Screen name="emoji" options={sheet} />
+          <Stack.Screen name="save-emoji" options={sheet} />
           <Stack.Screen name="member" options={fittedSheet} />
           <Stack.Screen name="readers" options={sheet} />
           <Stack.Screen name="reactors" options={sheet} />

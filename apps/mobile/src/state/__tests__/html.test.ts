@@ -1,4 +1,11 @@
-import { type Block, blocksText, htmlBlocks, inlineEmoji, plainBlocks, typedBlocks } from '../html';
+import {
+  type Block,
+  blocksText,
+  htmlBlocks,
+  hasInlineEmoji,
+  plainBlocks,
+  typedBlocks,
+} from '../html';
 
 const paragraph = (blocks: Block[]) => {
   const first = blocks[0];
@@ -211,17 +218,18 @@ describe('htmlBlocks with Matrix’s inline objects', () => {
     ]);
   });
 
-  it('should offer each visible inline emoji once, including nested messages and table cells', () => {
+  it('should match the pressed emoji by both image and label, excluding spoilers', () => {
     const blocks = htmlBlocks(
       '<blockquote><ul><li><img src="mxc://x.org/a" alt=":first:"></li></ul></blockquote>' +
         '<img src="mxc://x.org/a" alt=":again:"><span data-mx-spoiler><img src="mxc://x.org/hidden" alt=":hidden:"></span>' +
         '<table><tr><td><img src="mxc://x.org/b" alt=":second:"></td></tr></table>',
     );
 
-    expect(inlineEmoji(blocks)).toEqual([
-      { type: 'emote', url: 'mxc://x.org/a', label: ':first:' },
-      { type: 'emote', url: 'mxc://x.org/b', label: ':second:' },
-    ]);
+    expect(hasInlineEmoji(blocks, 'mxc://x.org/a', ':first:')).toBe(true);
+    expect(hasInlineEmoji(blocks, 'mxc://x.org/a', ':again:')).toBe(true);
+    expect(hasInlineEmoji(blocks, 'mxc://x.org/b', ':second:')).toBe(true);
+    expect(hasInlineEmoji(blocks, 'mxc://x.org/a', ':second:')).toBe(false);
+    expect(hasInlineEmoji(blocks, 'mxc://x.org/hidden', ':hidden:')).toBe(false);
   });
 
   it('should show a custom emoji by its image', () => {

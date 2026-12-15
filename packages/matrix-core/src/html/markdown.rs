@@ -7,10 +7,10 @@ use super::{attribute, decode, link_pill, mention_link, tag_name};
 
 /// `html` (Matrix HTML, as the SDK's sanitiser leaves it) as Markdown, or `None` when it holds
 /// what Markdown can't carry: a spoiler, whose words must stay hidden, maths, underline, a
-/// custom emoji without a short code the renderer draws (or two pictures under one, or words
-/// spelling its short code), or a table too large to fill out. A reply's quoted fallback is
-/// left out. Colours, superscripts and the like keep their words only; images other than custom
-/// emoji, their description.
+/// custom emoji inside a link or without a short code the renderer draws (or two pictures under
+/// one, or words spelling its short code), or a table too large to fill out. A reply's quoted
+/// fallback is left out. Colours, superscripts and the like keep their words only. Other images
+/// keep their description.
 ///
 /// The Markdown is read back before it is given: when its words or their inline formatting
 /// (bold, italic, strikethrough, code, links) differ from the HTML's, as where Markdown's rules
@@ -73,6 +73,15 @@ fn convert(html: &str, hold: bool) -> Option<String> {
         } else if closing {
             writer.close(&name);
         } else {
+            // Rune cannot give an emoji its own right-click target inside a Markdown link.
+            // Keep the classic layout for display. Editing still keeps the link as Markdown.
+            if !hold
+                && name == "img"
+                && writer.links.iter().any(Option::is_some)
+                && attribute(tag, "src").is_some_and(|src| src.starts_with("mxc://"))
+            {
+                return None;
+            }
             let lone = name == "ol" && one_item(rest);
             writer.open(&name, tag, lone)?;
         }

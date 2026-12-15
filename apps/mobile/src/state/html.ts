@@ -76,38 +76,31 @@ export function htmlBlocks(html: string): Block[] {
   return toBlocks(buildTree(html).children, {});
 }
 
-/** Each custom emoji shown in a message, once per image in reading order. */
-export function inlineEmoji(blocks: Block[]) {
-  const found = new Map<string, Extract<Inline, { type: 'emote' }>>();
-
-  function collect(inlines: Inline[]) {
-    for (const inline of inlines) {
-      if (inline.type === 'emote' && !found.has(inline.url)) found.set(inline.url, inline);
-    }
+/** Only a visible inline image with the same label can confirm a long press. */
+export function hasInlineEmoji(blocks: Block[], url: string, label: string): boolean {
+  function contains(inlines: Inline[]) {
+    return inlines.some(
+      (item) => item.type === 'emote' && item.url === url && item.label === label,
+    );
   }
 
-  function visit(block: Block) {
+  function matches(block: Block): boolean {
     switch (block.type) {
       case 'paragraph':
       case 'heading':
-        collect(block.inlines);
-        break;
+        return contains(block.inlines);
       case 'quote':
-        block.blocks.forEach(visit);
-        break;
+        return block.blocks.some(matches);
       case 'list':
-        block.items.forEach((item) => item.forEach(visit));
-        break;
+        return block.items.some((item) => item.some(matches));
       case 'table':
-        block.head?.forEach(collect);
-        block.rows.forEach((row) => row.forEach(collect));
-        break;
+        return block.head?.some(contains) || block.rows.some((row) => row.some(contains));
+      default:
+        return false;
     }
   }
 
-  blocks.forEach(visit);
-
-  return [...found.values()];
+  return blocks.some(matches);
 }
 
 /**

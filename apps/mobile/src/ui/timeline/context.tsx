@@ -19,6 +19,8 @@ export interface TimelineContextValue {
   scrollTo: (eventId: string) => void;
   /** Opens a message's actions (a long press). */
   openActions: (message: Message) => void;
+  /** Only a live timeline can save a received emoji. */
+  saveEmoji?: (eventId: string, url: string, label: string) => void;
   /** Whether the timeline's screen is still on show: a link's late answer opens nothing then. */
   shown: () => boolean;
 }

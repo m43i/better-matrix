@@ -13,7 +13,7 @@ use super::{
     theme::{Palette, font},
 };
 use crate::i18n::{I18N, t};
-use crate::state::{ComposerTarget, EmojiFor, EntryView, Modal, State};
+use crate::state::{ComposerTarget, EmojiFor, Modal, State};
 
 const MENU_WIDTH: f32 = 300.0;
 
@@ -26,15 +26,12 @@ pub fn menu(
     p: &Palette,
 ) -> Vec<El> {
     let Some(account) = s.active_account() else { return Vec::new() };
-    let Some(item) = account.timeline(key).and_then(|timeline| {
-        timeline.entries.iter().find_map(|entry| match &entry.kind {
-            EntryView::Message(item) if item.message.event_id == event_id => Some(item),
-            _ => None,
-        })
-    }) else {
+    let Some(message) = account
+        .timeline(key)
+        .and_then(|timeline| timeline.entries.iter().filter_map(|e| e.message()).find(|m| m.event_id == event_id))
+    else {
         return Vec::new();
     };
-    let message = &item.message;
     if message.pending || message.event_id.starts_with("local:") || matches!(message.content, MessageContent::Call(_)) {
         return Vec::new();
     }
@@ -43,19 +40,6 @@ pub fn menu(
         !matches!(message.content, MessageContent::Redacted | MessageContent::Undecryptable | MessageContent::Call(_));
     let action = |glyph, label, id| menu_action(glyph, label, Tone::Normal, p).key(id);
     let mut panel = popover_panel(p).key("message-menu").w(MENU_WIDTH);
-    if let Some(rich) = &item.rich
-        && !account.hides_media(&key.room_id, message, &s.revealed_media)
-    {
-        let mut seen = std::collections::HashSet::new();
-        let emoji = rich.edit.pills().filter_map(|(range, id)| {
-            let url = id.strip_prefix("emote:")?;
-            if !seen.insert(url) {
-                return None;
-            }
-            super::emoji::save_action(s, key, url, Some(&rich.edit.text[range]), p)
-        });
-        panel = panel.children(emoji);
-    }
     // Held-back media offers no file actions until shown (ADR 0011).
     if let MessageContent::Attachment(file) = &message.content
         && !account.hides_listed_media(&key.room_id, event_id, file, &s.revealed_media)

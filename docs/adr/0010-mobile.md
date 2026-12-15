@@ -281,8 +281,9 @@ Date: 2026-11-16
   picture from the library. In the same sheet the user previews it and names it before uploading
   it unencrypted as a personal emoji (`AddImages`). The picker then searches for that short code,
   leaving insertion up to the user. The demo engine serves picked pictures from their local paths.
-  - **Saving a received emoji** (ADR 0007): a long press on a message offers each distinct
-    inline emoji with its picture and short code. A long press on an image reaction offers
+  - **Saving a received emoji** (ADR 0007): a long press on a visible inline emoji opens
+    `save-emoji` for that picture. The sheet checks its address and label against the live
+    message and respects media visibility. A long press on an image reaction offers
     that image above the list of reactors. Both sheets let the user check or edit the short
     code before saving the existing Matrix image to the personal pack.
   - **One sheet for stickers and GIFs** (`app/stickers.tsx`), the composer's single "Stickers &

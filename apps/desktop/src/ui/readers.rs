@@ -195,7 +195,7 @@ pub fn panels(
         MessagePeople::Reactors(reaction) if reaction.starts_with("mxc://") => {
             let mine = people.user_ids().any(|id| id == account.summary.id.as_str());
             if account.reaction_media(&key.room_id, reaction, mine).is_some() {
-                save_emoji = super::emoji::save_action(s, key, reaction, None, p);
+                save_emoji = super::emoji::save_action(s, key, reaction, p);
             }
             (
                 row()
