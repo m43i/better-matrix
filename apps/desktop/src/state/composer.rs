@@ -121,6 +121,10 @@ pub struct ReplyTarget {
 pub struct Composer {
     pub edit: TextEdit,
     pub attachments: Vec<Upload>,
+    /// Enter can arrive before Rune answers the clipboard's format reads. Only send the
+    /// draft the user submitted, never text typed while waiting.
+    pub(super) pending_images: usize,
+    pub(super) send_after_paste: Option<Box<Draft>>,
     /// The formatting toolbar is open (the Aa button).
     pub formatting: bool,
     /// A mark just applied to a selection, and where the selection ended: text typed on from
@@ -156,6 +160,8 @@ impl Default for Composer {
         Self {
             edit: new_edit(),
             attachments: Vec::new(),
+            pending_images: 0,
+            send_after_paste: None,
             formatting: false,
             fresh: None,
             voice: None,
@@ -1793,6 +1799,8 @@ impl Composer {
     pub fn take_draft(&mut self) -> Draft {
         let mut field = new_edit();
         field.focused = self.edit.focused;
+        self.pending_images = 0;
+        self.send_after_paste = None;
         self.link = None;
         self.fresh = None;
         self.revealed_caret = None;
@@ -1935,14 +1943,15 @@ impl Composer {
         }
     }
 
-    /// Attaches a pasted image, named `image.png`, `image-2.png` and so on within this draft.
-    pub fn attach_pasted_image(&mut self, png: &[u8]) {
+    /// Names pasted images in this draft without overwriting an earlier paste.
+    pub fn attach_pasted_image(&mut self, bytes: &[u8]) {
+        let ext = if bytes.starts_with(b"GIF8") { "gif" } else { "png" };
         let taken = |name: &str| self.attachments.iter().any(|upload| upload.name() == name);
         let name = (1..)
-            .map(|n| if n == 1 { "image.png".to_owned() } else { format!("image-{n}.png") })
+            .map(|n| if n == 1 { format!("image.{ext}") } else { format!("image-{n}.{ext}") })
             .find(|name| !taken(name))
             .unwrap_or_default();
-        self.attachments.push(Upload::Bytes { name, bytes: png.into() });
+        self.attachments.push(Upload::Bytes { name, bytes: bytes.into() });
     }
 
     pub fn remove_attachment(&mut self, index: usize) {
@@ -1952,7 +1961,7 @@ impl Composer {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.edit.text.trim().is_empty() && self.attachments.is_empty()
+        self.edit.text.trim().is_empty() && self.attachments.is_empty() && self.pending_images == 0
     }
 
     /// Whether Enter should send rather than let the editor continue a list or code block.

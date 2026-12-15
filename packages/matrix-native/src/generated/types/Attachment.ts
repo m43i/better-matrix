@@ -24,7 +24,7 @@ size: number | null,
  */
 media: MediaRef | null, 
 /**
- * A thumbnail the sender uploaded, if any; otherwise ask the server for one of `media`.
+ * The inline preview to fetch as-is (the original for GIFs, otherwise the sender's thumbnail).
  */
 thumbnail: MediaRef | null, 
 /**

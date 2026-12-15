@@ -102,16 +102,17 @@ pub(crate) fn square_thumbnail(bytes: &[u8], max_side: u32) -> Option<image::Rgb
     .flatten()
 }
 
-/// What copying an image offers: the file as sent under its own type first, for apps that
-/// paste it (on Linux, whose clipboard types are MIME types: a GIF stays animated, a JPEG keeps
-/// its own compression), then PNG for every app (macOS and Windows read only that, as PNG and
-/// TIFF or a bitmap). A PNG is offered once, as it is; anything else is converted.
+/// Rune passes custom types through verbatim. AppKit expects a UTI for a GIF.
+pub(crate) const GIF_FORMAT: &str = if cfg!(target_os = "macos") { "com.compuserve.gif" } else { "image/gif" };
+
+/// Offer the original first, then a PNG for apps that only paste still images.
 fn clipboard_offer(bytes: &[u8]) -> Result<ClipboardOffer, String> {
     let format = image::guess_format(bytes).map_err(|e| e.to_string())?;
     let png = if format == image::ImageFormat::Png { bytes.to_vec() } else { png_of(bytes, format)? };
     let png = ClipboardImage::from_png(png).ok_or_else(|| t!("attachment.copy_too_large").to_owned())?;
     let offer = match format {
         image::ImageFormat::Png => ClipboardOffer::new(),
+        image::ImageFormat::Gif => ClipboardOffer::new().mime(GIF_FORMAT, bytes.to_vec()),
         // A file past the clipboard's limit for one form is left out by Rune: PNG carries it.
         format => ClipboardOffer::new().mime(format.to_mime_type(), bytes.to_vec()),
     };

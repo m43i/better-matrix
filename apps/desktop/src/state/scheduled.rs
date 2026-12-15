@@ -166,7 +166,10 @@ impl State {
     /// edit under way.
     pub fn can_schedule(&self, target: ComposerTarget) -> bool {
         let composer = self.composer(target);
-        composer.editing.is_none() && composer.attachments.is_empty() && !composer.edit.text.trim().is_empty()
+        composer.editing.is_none()
+            && composer.pending_images == 0
+            && composer.attachments.is_empty()
+            && !composer.edit.text.trim().is_empty()
     }
 
     /// Schedules a composer's message for `when` and empties the composer, as sending does; a

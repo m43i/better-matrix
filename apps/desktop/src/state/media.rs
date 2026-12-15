@@ -152,10 +152,9 @@ impl MediaCache {
     /// Decodes downloaded bytes. `dimensions` sizes the estimate it counts at until decoded: one
     /// frame, as an animation's are counted once Rune has read them.
     pub fn loaded(&mut self, media: MediaRef, encoded: std::sync::Arc<[u8]>, dimensions: Option<(u32, u32)>) {
-        let Some(decoder) = &self.decoder else { return };
-        self.retries.succeeded(&media);
         let bytes = dimensions.map_or(encoded.len() * 4, |(w, h)| decoded_bytes(w, h));
-        let image = decoder.load_with_limits(encoded, ImageLimits::new().with_stream_animations_over(ANIMATION_BYTES));
+        let Some(image) = self.decode(encoded) else { return };
+        self.retries.succeeded(&media);
         let used = self.next_use();
         let replaced = self.entries.insert(media.clone(), Entry::Ready { image, bytes, measured: false, used });
         if let Some(Entry::Ready { bytes, used, .. }) = replaced {
@@ -245,9 +244,11 @@ impl MediaCache {
         }
     }
 
-    /// Decodes an image without keeping it here: for one shown on its own, like a preview.
+    /// Stream large animations in both the timeline and the full preview. Without streaming
+    /// the decoder can fall back to a still, which also loses the animation on copy.
     pub fn decode(&self, encoded: std::sync::Arc<[u8]>) -> Option<Image> {
-        self.decoder.as_ref().map(|decoder| decoder.load(encoded))
+        let limits = ImageLimits::new().with_stream_animations_over(ANIMATION_BYTES);
+        Some(self.decoder.as_ref()?.load_with_limits(encoded, limits))
     }
 
     /// Waits for this exact cache entry in a headless scene or test.

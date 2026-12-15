@@ -574,8 +574,8 @@ other in an encrypted room (`ScheduledMessage`).
 : A file sent with a message: an image, video, audio clip or other file.
 
 **Preview**
-: The inline image shown for an image attachment (the sender's thumbnail, or a server
-thumbnail), or a video's poster (only the sender's thumbnail).
+: The inline image shown for an image attachment (the original for GIFs and stickers,
+otherwise the sender's or server's thumbnail), or a video's poster (only the sender's thumbnail).
 
 **Notification mode**
 : When a room notifies: all messages, mentions only, or mute. Stored as push rules on the server.

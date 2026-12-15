@@ -6242,6 +6242,11 @@ impl State {
             self.resume_edits();
             return;
         }
+        let composer = self.composer_mut(target);
+        if composer.pending_images > 0 {
+            composer.send_after_paste = Some(Box::new(composer.copy_draft()));
+            return;
+        }
         let Some((reply_to, messages)) = self.take_messages(target) else { return };
         self.send_from(target, reply_to, messages, tx);
     }
@@ -6435,6 +6440,57 @@ impl State {
         self.notice = Some(Notice::info(t!("dialog.destination_changed").to_owned()));
     }
 
+    /// Rune's image is a still PNG. Ask its clipboard worker for the GIF while the same
+    /// draft is open. AppKit's GIF type also shows up as image/png in Rune's list.
+    pub fn paste_from_clipboard(
+        &mut self,
+        target: ComposerTarget,
+        content: &rune::clipboard::ClipboardContent,
+        tx: &mut Tx,
+    ) -> bool {
+        let offered = |mime: &str| content.offered_types().iter().any(|ty| ty == mime);
+        let format = if offered("image/gif") {
+            "image/gif"
+        } else if cfg!(target_os = "macos") && content.image().is_some() && offered("image/png") {
+            crate::platform::GIF_FORMAT
+        } else {
+            return self.paste_into_composer(target, content);
+        };
+        let composer = self.composer_mut(target);
+        if composer.editing.is_some() || !content.files().is_empty() || content.custom_type("image/gif").is_some() {
+            return self.paste_into_composer(target, content);
+        }
+        let owner = composer.owner.clone();
+        // A paste after Enter belongs to a changed draft, even before its bytes arrive.
+        composer.send_after_paste = None;
+        composer.pending_images += 1;
+        let revision = rune::clipboard::revision();
+        let content = content.clone();
+        tx.read_clipboard_format(format, move |s: &mut State, bytes, tx| {
+            let composer = s.composer_mut(target);
+            if composer.owner != owner || composer.pending_images == 0 {
+                s.file_destination_changed();
+                return;
+            }
+            composer.pending_images -= 1;
+            let submit = composer.send_after_paste.take().is_some_and(|draft| *draft == composer.copy_draft());
+            if composer.editing.is_some() {
+                s.file_destination_changed();
+                return;
+            }
+            let content = match bytes {
+                Some(gif) if rune::clipboard::revision() == revision => content.with_type("image/gif", gif),
+                _ => content,
+            };
+            let attached = composer.attachments.len();
+            s.paste_into_composer(target, &content);
+            if submit && s.composer(target).attachments.len() > attached {
+                s.send_message(target, tx);
+            }
+        });
+        true
+    }
+
     /// A paste into a composer: an image or files become attachments, and a lone web address a
     /// link (true); anything else is left to the editor to paste (false).
     pub fn paste_into_composer(&mut self, target: ComposerTarget, content: &rune::clipboard::ClipboardContent) -> bool {
@@ -6451,12 +6507,18 @@ impl State {
         let composer = self.composer_mut(target);
         // An edit changes the text only: nothing attaches to it.
         if composer.editing.is_none() {
-            if let Some(image) = content.image() {
-                composer.attach_pasted_image(image.png());
+            // Finder can supply GIF files and a flattened preview of the selection.
+            let files = content.files();
+            if !files.is_empty()
+                && (content.image().is_none()
+                    || files.iter().any(|p| p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("gif"))))
+            {
+                composer.attach(files.iter().cloned());
                 return true;
             }
-            if !content.files().is_empty() {
-                composer.attach(content.files().iter().cloned());
+            let gif = content.custom_type("image/gif").filter(|bytes| gifs::header_size(bytes).is_some());
+            if let Some(bytes) = gif.or_else(|| content.image().map(|image| image.png())) {
+                composer.attach_pasted_image(bytes);
                 return true;
             }
         }

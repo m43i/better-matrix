@@ -142,6 +142,8 @@ impl State {
             AttachmentAction::CopyImage if file.kind == AttachmentKind::Image => {
                 if let Some(preview) = self.preview.as_ref().filter(|p| p.account == account && p.attachment == *file)
                     && let PreviewContent::Image { status: ImageStatus::Ready(image), .. } = &preview.content
+                    // Copying decoded pixels would keep just one frame. Fetch the encoded file below.
+                    && !image.is_animated()
                 {
                     tx.copy_image_then(image, |s: &mut State, result, _| {
                         let error = match result {

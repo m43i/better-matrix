@@ -531,10 +531,19 @@ pub(crate) fn content(msgtype: &MessageType) -> MessageContent {
         }
         MessageType::Image(c) => {
             let info = c.info.as_deref();
+            let image = attachment(AttachmentKind::Image, c.filename(), &c.source, info.and_then(|i| i.size));
+            // Both clients use this source as-is. A sender's or server's thumbnail can freeze a GIF.
+            let gif =
+                info.and_then(|i| i.mimetype.as_deref()).is_some_and(|mime| mime.eq_ignore_ascii_case("image/gif"))
+                    || image.name.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("gif"));
             Attachment {
-                thumbnail: thumbnail(info.and_then(|i| i.thumbnail_source.as_ref())),
+                thumbnail: if gif {
+                    image.media.clone()
+                } else {
+                    thumbnail(info.and_then(|i| i.thumbnail_source.as_ref()))
+                },
                 dimensions: info.and_then(|i| dimensions(i.width, i.height)),
-                ..attachment(AttachmentKind::Image, c.filename(), &c.source, info.and_then(|i| i.size))
+                ..image
             }
         }
         MessageType::Video(c) => {
@@ -649,6 +658,19 @@ mod tests {
         assert!(!private_join_rule(Some(&JoinRule::Private)));
         let custom: JoinRule = serde_json::from_value(serde_json::json!({ "join_rule": "org.example.open" })).unwrap();
         assert!(!private_join_rule(Some(&custom)));
+    }
+
+    #[test]
+    fn a_gif_should_preview_the_original_even_when_the_sender_provided_a_still() {
+        for (name, mime) in [("wave", Some("image/gif")), ("wave.GIF", None)] {
+            let MessageContent::Attachment(file) = as_the_timeline_reads(serde_json::json!({
+                "msgtype": "m.image", "body": name, "url": "mxc://example.org/animation",
+                "info": { "mimetype": mime, "thumbnail_url": "mxc://example.org/still" }
+            })) else {
+                panic!("expected an image");
+            };
+            assert_eq!(file.preview(), Some((file.media.unwrap(), MediaSize::Original)));
+        }
     }
 
     #[test]

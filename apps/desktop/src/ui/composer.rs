@@ -41,7 +41,7 @@ pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palett
         .on_edit(move |s: &mut State| &mut s.composer_mut(target).edit)
         .on_submit(move |s: &mut State, tx| s.send_message(target, tx))
         // A pasted image or file joins the draft as an attachment; text pastes as usual.
-        .on_input_paste(move |s: &mut State, content, _| s.paste_into_composer(target, content))
+        .on_input_paste(move |s: &mut State, content, tx| s.paste_from_clipboard(target, content, tx))
         .pill_style(move |id| pill_look(id, &pill_palette))
         .rich_style(rich_look(p));
     let preview = markdown_preview(&c.edit, p);

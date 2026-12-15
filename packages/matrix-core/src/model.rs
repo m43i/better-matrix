@@ -1282,7 +1282,7 @@ pub struct Attachment {
     pub size: Option<u64>,
     /// The file itself, for [`Command::FetchMedia`](crate::Command::FetchMedia).
     pub media: Option<MediaRef>,
-    /// A thumbnail the sender uploaded, if any; otherwise ask the server for one of `media`.
+    /// The inline preview to fetch as-is (the original for GIFs, otherwise the sender's thumbnail).
     pub thumbnail: Option<MediaRef>,
     /// Width and height in pixels for images and videos, when the sender said.
     pub dimensions: Option<(u32, u32)>,
@@ -1315,8 +1315,7 @@ impl AudioDetails {
 
 impl Attachment {
     /// The media to fetch for a preview and the size to ask for, if the attachment has one: an
-    /// image's thumbnail (the sender's, else the server's), or the poster a video's sender
-    /// uploaded (servers don't make them).
+    /// image's inline preview or a video poster supplied by the sender.
     pub fn preview(&self) -> Option<(MediaRef, MediaSize)> {
         match (self.kind, &self.thumbnail, &self.media) {
             (AttachmentKind::Image | AttachmentKind::Video, Some(thumbnail), _) => {

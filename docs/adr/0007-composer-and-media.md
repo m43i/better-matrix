@@ -586,8 +586,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     have IDs). An SVG is read by the worker too and rasterized at the thumbnail's size by Rune. A thumbnail goes once its upload is sent, removed or set aside with
     its draft, and is made again when the draft comes back. Headless runs without a decoder show
     chips.
-  - Pastes reach the field through `on_input_paste`. A pasted image joins the draft as
-    `image.png`, `image-2.png` and so on; pasted files are attached; text pastes as text.
+  - Pastes reach the field through `on_input_paste`. GIF files take precedence over a still
+    clipboard preview. For a copied image, Rune's clipboard worker reads the original GIF
+    when offered (`image/gif`, or `com.compuserve.gif` on macOS, where Rune lists it as PNG).
+    The draft gets `image.gif`, `image-2.gif` and so on, falling back to PNG when only a still
+    is available. The read belongs to the account and timeline that requested it. Enter waits
+    for pending image reads and sends only if the submitted draft is still unchanged.
   - Text dragged in from another app and dropped on the composer (`El::on_drop_text`) goes
     where it was dropped, the field's byte under the drop point (`Tx::text_offset_at`), else at
     the caret, as a paste of that text would (`State::drop_text_into_composer`), and the field
@@ -676,9 +680,10 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     copy plays at its own sample rate, so the pitch holds; a place in the file is a place in the
     copy scaled by their lengths (`Playback::render`).
 - **Inline previews:**
-  - Attachments carry opaque `MediaRef`s (the file, and the sender's thumbnail if any) and the
-    sender's dimensions.
-  - A preview is the sender's thumbnail, else a server thumbnail (`MediaSize::PREVIEW`,
+  - Attachments carry opaque `MediaRef`s for the file and any inline preview, plus the sender's
+    dimensions. For a GIF (`image/gif` or a `.gif` filename) the engine gives both clients the
+    original as the preview, since the sender's and server's thumbnails can both be stills.
+  - Other pictures use the sender's thumbnail, else a server thumbnail (`MediaSize::PREVIEW`,
     800×600). It is sized from the sender's dimensions before loading, so rows don't jump;
     without them it gets a default box.
   - Only on-screen rows fetch media (rows themselves: [0006-timelines.md](0006-timelines.md)).
@@ -699,8 +704,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     bounds the rest. Pictures a list no longer shows count again and may go.
   - An image whose download failed shows as failed while a retry loads, so its row keeps its
     height. The 512 failures to be tried again last are remembered (`FAILURES_KEPT`).
-  - An image counts at the size fetched (a thumbnail, the sender's own included), not the
-    original.
+  - An image counts at the size fetched, usually a thumbnail and for GIFs the original.
   - A thumbnail fits the box it was asked for: a server answers with the nearest rendition it
     made (Synapse answers 128×128 with 320×240), and the SDK answers one for an encrypted file
     with the original, so the engine scales a still PNG or JPEG larger than the box down to
@@ -714,7 +718,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     holds (`Image::decoded_bytes`). This includes the mip levels built so far for every frame
     and the file for a streamed animation. Rune builds smaller levels on demand for small
     images. The cache updates the count when those images are used again (`MediaCache::touch`).
-  - An animation whose decoded frames would pass 16 MiB streams (`ImageLimits::
+  - In the timeline and the full preview, animations past 16 MiB decoded stream (`ImageLimits::
     with_stream_animations_over`): Rune keeps its first frame and the file and decodes the
     others as they show, at most two at a time, so one animated picture can't fill the budget.
   - A file Rune can't decode is marked and not fetched again.
@@ -861,12 +865,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - A PDF render stops at 40 million pixels (160 MiB), draws pages above 8 million pixels
     smaller, and stops when the preview closes.
 - **Attachment actions:** `AttachmentAction` flows through `State::act_on_attachment`. Copy
-  image uses Rune's clipboard worker to encode and write the preview's ready original. When
-  the original isn't decoded in the preview, it fetches the original and copies it in two
-  forms in one write (`Tx::copy_formats`): the file as sent under its own MIME type first, then
-  PNG. Linux clipboards are typed by MIME, so an app there pastes the file itself (a GIF stays
-  animated, a JPEG keeps its own compression); macOS and Windows apps read only the PNG (Rune
-  adds TIFF or a bitmap beside it). A PNG is offered once, as sent; anything else is converted
+  image uses Rune's clipboard worker to encode and write a still image ready in the preview.
+  For animations and images still loading it fetches the original and copies it in two
+  forms in one write (`Tx::copy_formats`): the file as sent under its MIME type (the GIF UTI
+  on macOS for GIFs), then PNG. Rune adds TIFF or a bitmap beside the PNG on macOS and
+  Windows. A PNG is offered once, as sent; anything else is converted
   to PNG on a worker, its decode bounded at 128 MiB.
   Open saves the original to a unique path in the private scratch folder, then asks the
   OS default application on a worker; the file lives until the app exits. Open is available

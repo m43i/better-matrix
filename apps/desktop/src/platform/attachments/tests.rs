@@ -17,6 +17,49 @@ fn jpeg() -> Vec<u8> {
 }
 
 #[test]
+fn enter_right_after_pasting_a_gif_should_send_the_text_and_original_together() {
+    use matrix_core::{Command, EngineHandle, Outgoing, Upload};
+    use rune::ClipboardReadKind;
+
+    let mut gif = Vec::new();
+    let frames = [0, 255].map(|r| image::Frame::new(ImageBuffer::from_pixel(2, 2, Rgba([r, 0, 0, 255]))));
+    image::codecs::gif::GifEncoder::new(&mut gif).encode_frames(frames).unwrap();
+    let offer = clipboard_offer(&gif).unwrap();
+    let png = ClipboardImage::from_png(offer.resolve("image/png").unwrap()).unwrap();
+    let clipboard = rune::clipboard::memory();
+    clipboard.set_offer(offer);
+    // The OS paste delivers a PNG and advertises the other formats. Rune lists even GIF as PNG on macOS.
+    let advertised = if cfg!(target_os = "macos") { vec!["image/png".into()] } else { clipboard.available_formats() };
+    let (engine, mut commands) = EngineHandle::detached();
+    let mut state = crate::state::State::new(engine, Shell::headless(), crate::state::Settings::fixed_english());
+    crate::demo::seed(&mut state);
+    state.select_room(crate::demo::DEMO_THREAD.0);
+    state.composer.edit.insert("hello");
+    let mut rt = rune::Runtime::new(state, crate::ui::view, (1000.0, 720.0), rune::Env::default());
+    rt.frame(0.0);
+    rt.paste_content(rune::ClipboardContent::new("").with_image(png).with_offered_types(advertised));
+    rt.key(rune::KeyEvent { key: rune::Key::Enter, mods: rune::Mods::default() });
+    rt.frame(0.02);
+    assert_eq!(rt.state.composer.edit.text, "hello");
+    let reads = rt.take_clipboard_read_requests();
+    let [read] = reads.as_slice() else { panic!("expected one original image read") };
+    let ClipboardReadKind::Format { mime } = &read.kind else { panic!("expected a format read") };
+    rt.complete_clipboard_format_read(read.id, clipboard.read_format(mime));
+    rt.frame(0.04);
+    let sent: Vec<_> = std::iter::from_fn(|| commands.try_next())
+        .filter_map(|(_, command)| match command {
+            Command::Send { message, .. } => Some(message),
+            _ => None,
+        })
+        .collect();
+    let [Outgoing::Text { body, .. }, Outgoing::File(Upload::Bytes { name, bytes })] = sent.as_slice() else {
+        panic!("expected one text and one image");
+    };
+    assert_eq!((body.as_str(), name.as_str(), bytes.as_ref()), ("hello", "image.gif", gif.as_slice()));
+    assert!(rt.state.composer.is_empty());
+}
+
+#[test]
 fn a_jpeg_should_be_offered_as_itself_before_its_png() {
     let jpeg = jpeg();
     let offer = clipboard_offer(&jpeg).unwrap();

@@ -101,7 +101,7 @@ impl Player {
 }
 
 /// A GIF's logical screen size, within the decoder's limits.
-fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
+pub(super) fn header_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let (info, rune::RasterFormat::Gif) = rune::probe_raster_with_format(bytes, ImageLimits::new()).ok()? else {
         return None;
     };
