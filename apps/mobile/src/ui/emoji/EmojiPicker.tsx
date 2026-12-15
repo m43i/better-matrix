@@ -29,7 +29,7 @@ import {
 import type { PendingAttachment } from '../../state/composer';
 import { shallow, useStore } from '../../state/react';
 import { font } from '../../theme/palette';
-import { EmptyState, IconButton } from '../components';
+import { EmptyState, IconButton, compactInput } from '../components';
 import { pickPictures } from '../composer/pickers';
 import { EmojiUpload } from './EmojiUpload';
 import { PackPicture } from '../composer/Suggestions';
@@ -260,7 +260,7 @@ export function EmojiPicker({
 
               if (first) choose(first);
             }}
-            style={[font.body, styles.searchInput, { color: palette.text }]}
+            style={[compactInput, { color: palette.text }]}
           />
         </View>
         {custom.uploadRoomId ? (
@@ -352,7 +352,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: { flex: 1, paddingVertical: 8 },
   tabs: {
     flexDirection: 'row',
     justifyContent: 'space-between',

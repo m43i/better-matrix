@@ -9,6 +9,7 @@ import type {
   Attachment,
   FoundGif,
   GifPage,
+  MediaRef,
   NewPackImage,
   PackEdit,
   PackPlace,
@@ -163,12 +164,12 @@ async function changePack(
   return changed;
 }
 
-/** An emoji is personal and inserted inline, even when added from a room's picker. */
+/** Keep a received emoji's original Matrix source. Only a picture picked on this device needs an upload. */
 export async function addEmoji(
   store: Store,
   account: AccountId,
   roomId: string,
-  path: string,
+  picture: { path: string } | { media: MediaRef },
   shortcode: string,
 ): Promise<boolean> {
   if (!validShortcode(shortcode)) return false;
@@ -181,7 +182,13 @@ export async function addEmoji(
       type: 'AddImages',
       data: [
         {
-          source: { type: 'File', data: path },
+          source:
+            'path' in picture
+              ? { type: 'File', data: picture.path }
+              : {
+                  type: 'Media',
+                  data: { media: picture.media, name: shortcode, dimensions: null },
+                },
           shortcode,
           body: null,
           emoticon: true,

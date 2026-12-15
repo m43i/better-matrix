@@ -4,7 +4,7 @@
 
 import * as Clipboard from 'expo-clipboard';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Linking, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { locale, t } from '../i18n';
@@ -12,13 +12,17 @@ import { setPinned, setSaved, messageLink, translationUrl } from '../state/actio
 import { saveToStickers } from '../state/actions/stickers';
 import { deleteMessage, react } from '../state/actions/timeline';
 import { startEdit, startReply } from '../state/composer';
+import { inlineEmoji } from '../state/html';
 import {
   attachmentRows,
   editDraftOf,
   findMessage,
   isEncryptedMedia,
+  isLocal,
   messageActions,
   messageText,
+  mxcMedia,
+  prepare,
   typstSource,
 } from '../state/messages';
 import { useAppStore, useStore } from '../state/react';
@@ -26,6 +30,7 @@ import { previewHidden, room, timeline } from '../state/selectors';
 import { roomKey, threadKey } from '../state/timeline';
 import { routes } from '../routes';
 import { Divider, EmptyState, ListRow } from '../ui/components';
+import { EmojiUpload, type ReceivedEmoji, SaveEmojiRow } from '../ui/emoji/EmojiUpload';
 import { Icon } from '../ui/icons';
 import { usePalette } from '../ui/theme';
 import { confirmEndPoll } from '../ui/timeline/PollCard';
@@ -44,6 +49,7 @@ export default function MessageActionsScreen() {
 
   const palette = usePalette();
   const store = useAppStore();
+  const [picked, setPicked] = useState<ReceivedEmoji | null>(null);
 
   const key = useMemo(
     () => (thread ? threadKey(roomId, thread) : roomKey(roomId)),
@@ -67,6 +73,19 @@ export default function MessageActionsScreen() {
   const text = messageText(message);
   const attachment = message.content.type === 'Attachment' ? message.content.data : null;
   const close = () => router.back();
+  const emoji = !held && !isLocal(message) ? inlineEmoji(prepare(message).blocks ?? []) : [];
+
+  if (picked && emoji.some((item) => mxcMedia(item.url) === picked.media)) {
+    return (
+      <EmojiUpload
+        account={account}
+        roomId={roomId}
+        picture={picked}
+        onClose={(code) => (code ? close() : setPicked(null))}
+      />
+    );
+  }
+
   const pinned = summary?.pinned.includes(eventId) ?? false;
   const saved = summary?.saved.includes(eventId) ?? false;
 
@@ -151,6 +170,16 @@ export default function MessageActionsScreen() {
       <View
         style={[styles.list, { backgroundColor: palette.surface, borderColor: palette.divider }]}
       >
+        {emoji.map(({ url, label }) => (
+          <SaveEmojiRow
+            key={url}
+            account={account}
+            roomId={roomId}
+            media={mxcMedia(url)}
+            label={label}
+            onPick={setPicked}
+          />
+        ))}
         {can.file && attachment && attachmentRows(attachment, held, false).length > 0 ? (
           <>
             <AttachmentActions

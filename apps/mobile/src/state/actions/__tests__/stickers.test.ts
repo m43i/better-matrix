@@ -4,6 +4,7 @@ import type { Attachment, Command, FoundGif, PackImage } from '@better-matrix/ma
 import { t } from '../../../i18n';
 import { ADA, message, roomSummary, summary } from '../../../test/fixtures';
 import { updateComposer } from '../../composer';
+import { mxcMedia } from '../../messages';
 import { Store } from '../../store';
 import { roomKey } from '../../timeline';
 import { sendSticker } from '../messages';
@@ -73,13 +74,26 @@ const STICKER: PackImage = {
   mimetype: null,
 };
 
-it('should upload a named emoji to the personal pack and refresh the picker', async () => {
+const received = mxcMedia('mxc://elsewhere.org/party');
+
+it.each([
+  {
+    name: 'upload a file',
+    picture: { path: '/tmp/cat.png' },
+    source: { type: 'File', data: '/tmp/cat.png' },
+  },
+  {
+    name: 'reuse a received Matrix image',
+    picture: { media: received },
+    source: { type: 'Media', data: { media: received, name: 'coffee-break', dimensions: null } },
+  },
+])('should $name for a personal emoji and refresh the picker', async ({ picture, source }) => {
   const app = setUp();
   app.engine.emit({
     type: 'ImagePacks',
     data: { account: ADA, room_id: '!other:example.org', packs: [], may_add: false },
   });
-  const saved = addEmoji(app.store, ADA, ROOM, '/tmp/cat.png', 'coffee-break');
+  const saved = addEmoji(app.store, ADA, ROOM, picture, 'coffee-break');
   const { request, command } = last(app);
 
   expect(command).toEqual({
@@ -91,7 +105,7 @@ it('should upload a named emoji to the personal pack and refresh the picker', as
         type: 'AddImages',
         data: [
           {
-            source: { type: 'File', data: '/tmp/cat.png' },
+            source,
             shortcode: 'coffee-break',
             body: null,
             emoticon: true,

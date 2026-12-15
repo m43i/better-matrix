@@ -17,7 +17,7 @@ import {
 } from '../../state/statusMessage';
 import type { AccountData } from '../../state/types';
 import { font } from '../../theme/palette';
-import { Button, IconButton, ListRow, ListSection } from '../components';
+import { Button, IconButton, ListRow, ListSection, singleLine } from '../components';
 import { DateTimeFields } from '../DateTimeFields';
 import { useNow } from '../shell/useNow';
 import { usePalette } from '../theme';
@@ -112,7 +112,7 @@ export function StatusMessageEditor({ account }: { account: AccountData }) {
           placeholder={t('status_message.placeholder')}
           placeholderTextColor={palette.textMuted}
           selectionColor={palette.accent}
-          style={[font.body, styles.input, { color: palette.text }]}
+          style={[singleLine, styles.input, { color: palette.text }]}
           value={message}
           editable={!busy}
           onChangeText={setMessage}

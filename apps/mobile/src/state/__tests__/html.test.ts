@@ -1,4 +1,4 @@
-import { type Block, blocksText, htmlBlocks, plainBlocks, typedBlocks } from '../html';
+import { type Block, blocksText, htmlBlocks, inlineEmoji, plainBlocks, typedBlocks } from '../html';
 
 const paragraph = (blocks: Block[]) => {
   const first = blocks[0];
@@ -208,6 +208,19 @@ describe('htmlBlocks with Matrix’s inline objects', () => {
         inlines: [{ type: 'math', latex: '\\frac{1}{2}', text: '1/2', block: true }],
       },
       { type: 'paragraph', inlines: [{ type: 'text', text: 'b', marks: {} }] },
+    ]);
+  });
+
+  it('should offer each visible inline emoji once, including nested messages and table cells', () => {
+    const blocks = htmlBlocks(
+      '<blockquote><ul><li><img src="mxc://x.org/a" alt=":first:"></li></ul></blockquote>' +
+        '<img src="mxc://x.org/a" alt=":again:"><span data-mx-spoiler><img src="mxc://x.org/hidden" alt=":hidden:"></span>' +
+        '<table><tr><td><img src="mxc://x.org/b" alt=":second:"></td></tr></table>',
+    );
+
+    expect(inlineEmoji(blocks)).toEqual([
+      { type: 'emote', url: 'mxc://x.org/a', label: ':first:' },
+      { type: 'emote', url: 'mxc://x.org/b', label: ':second:' },
     ]);
   });
 

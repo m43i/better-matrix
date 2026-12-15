@@ -13,7 +13,7 @@ import { shareKey } from '../engine/liveLocation';
 import { useStore, useAppStore } from '../state/react';
 import { room } from '../state/selectors';
 import { font } from '../theme/palette';
-import { Button, Divider, ListRow } from '../ui/components';
+import { Button, Divider, ListRow, compactInput } from '../ui/components';
 import { Icon, type IconName } from '../ui/icons';
 import { usePalette } from '../ui/theme';
 import { MapView } from '../ui/timeline/LocationCard';
@@ -279,7 +279,7 @@ export default function LocationScreen() {
           selectionColor={palette.accent}
           returnKeyType="search"
           autoCorrect={false}
-          style={[font.body, styles.searchInput, { color: palette.text }]}
+          style={[compactInput, { color: palette.text }]}
         />
         {search.type === 'searching' ? <ActivityIndicator color={palette.textMuted} /> : null}
       </View>
@@ -395,5 +395,4 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: { flex: 1, paddingVertical: 8 },
 });

@@ -32,7 +32,7 @@ import {
   type GifTrouble,
 } from '../../state/stickers';
 import { font } from '../../theme/palette';
-import { Button, EmptyState } from '../components';
+import { Button, EmptyState, compactInput } from '../components';
 import { Icon } from '../icons';
 import { usePalette } from '../theme';
 import { GiphyKeyForm } from './GiphyKeyForm';
@@ -125,7 +125,7 @@ export function GifPicker({ onPick }: { onPick: (gif: FoundGif) => void }) {
           selectionColor={palette.accent}
           returnKeyType="search"
           autoCorrect={false}
-          style={[font.body, styles.input, { color: palette.text }]}
+          style={[compactInput, { color: palette.text }]}
         />
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -207,7 +207,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     minHeight: 38,
   },
-  input: { flex: 1, paddingVertical: 8 },
   content: { paddingHorizontal: PAD, paddingBottom: 24 },
   rows: { gap: GAP },
   row: { flexDirection: 'row', gap: GAP },

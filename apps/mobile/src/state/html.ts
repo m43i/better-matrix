@@ -76,6 +76,40 @@ export function htmlBlocks(html: string): Block[] {
   return toBlocks(buildTree(html).children, {});
 }
 
+/** Each custom emoji shown in a message, once per image in reading order. */
+export function inlineEmoji(blocks: Block[]) {
+  const found = new Map<string, Extract<Inline, { type: 'emote' }>>();
+
+  function collect(inlines: Inline[]) {
+    for (const inline of inlines) {
+      if (inline.type === 'emote' && !found.has(inline.url)) found.set(inline.url, inline);
+    }
+  }
+
+  function visit(block: Block) {
+    switch (block.type) {
+      case 'paragraph':
+      case 'heading':
+        collect(block.inlines);
+        break;
+      case 'quote':
+        block.blocks.forEach(visit);
+        break;
+      case 'list':
+        block.items.forEach((item) => item.forEach(visit));
+        break;
+      case 'table':
+        block.head?.forEach(collect);
+        block.rows.forEach((row) => row.forEach(collect));
+        break;
+    }
+  }
+
+  blocks.forEach(visit);
+
+  return [...found.values()];
+}
+
 /**
  * Whether a message's Matrix HTML holds a spoiler (an element marked `data-mx-spoiler`), shown
  * or not: such a message offers no link to preview or GIF to play, since the plain body a link

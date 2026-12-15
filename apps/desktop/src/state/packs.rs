@@ -49,19 +49,28 @@ impl Packs {
     }
 }
 
-/// A single local image being named before it goes into this account's personal pack.
+/// A picture being named before it goes into this account's personal pack.
 #[derive(Debug)]
 pub struct EmojiUpload {
     account: AccountId,
-    target: ComposerTarget,
     key: TimelineKey,
-    path: std::path::PathBuf,
+    origin: EmojiOrigin,
     pub preview: ImageStatus,
     pub code: rune::TextEdit,
     pub saving: Option<RequestId>,
 }
 
+#[derive(Debug)]
+enum EmojiOrigin {
+    Picker { target: ComposerTarget, path: std::path::PathBuf },
+    Received(MediaRef),
+}
+
 impl EmojiUpload {
+    pub fn received(&self) -> bool {
+        matches!(self.origin, EmojiOrigin::Received(_))
+    }
+
     /// Accept a pasted `:shortcode:` as well as a bare name.
     pub fn shortcode(&self) -> &str {
         let name = self.code.text.trim();
@@ -265,11 +274,29 @@ impl State {
     ) {
         let Some(image) = self.media.file_preview(&path) else { return };
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        let mut code = rune::TextEdit::new(matrix_core::packs::shortcode_from(&name));
+        let name = matrix_core::packs::shortcode_from(&name);
+        self.name_emoji(account, key, EmojiOrigin::Picker { target, path }, ImageStatus::Decoding(image), name);
+    }
+
+    /// Keep the original Matrix source, even if the picture shown is a cached thumbnail.
+    pub fn add_to_my_emoji(&mut self, key: TimelineKey, media: MediaRef, image: rune::Image, name: String) {
+        let Some(account) = self.nav.account.clone() else { return };
+        self.want_image_packs(account.clone(), key.room_id.clone());
+        self.name_emoji(account, key, EmojiOrigin::Received(media), ImageStatus::Ready(image), name);
+    }
+
+    fn name_emoji(
+        &mut self,
+        account: AccountId,
+        key: TimelineKey,
+        origin: EmojiOrigin,
+        preview: ImageStatus,
+        name: String,
+    ) {
+        let mut code = rune::TextEdit::new(name);
         code.focused = true;
         code.set_selection(0, code.text.len());
-        self.packs.upload =
-            Some(EmojiUpload { account, target, key, path, preview: ImageStatus::Decoding(image), code, saving: None });
+        self.packs.upload = Some(EmojiUpload { account, key, origin, preview, code, saving: None });
         self.popover = None;
         self.modal = Some(Modal::AddEmoji);
         self.dialog_here();
@@ -286,7 +313,14 @@ impl State {
         }
         let account = upload.account.clone();
         let image = NewPackImage {
-            source: NewPackImageSource::File(upload.path.clone()),
+            source: match &upload.origin {
+                EmojiOrigin::Picker { path, .. } => NewPackImageSource::File(path.clone()),
+                EmojiOrigin::Received(media) => NewPackImageSource::Media {
+                    media: media.clone(),
+                    name: upload.shortcode().to_owned(),
+                    dimensions: None,
+                },
+            },
             shortcode: Some(upload.shortcode().to_owned()),
             body: None,
             emoticon: true,
@@ -303,7 +337,7 @@ impl State {
         }
     }
 
-    /// On success show the result in its original picker, leaving the draft alone.
+    /// Return to the message, or to the filtered picker if it started the upload.
     pub(super) fn emoji_uploaded(&mut self, request: RequestId, success: bool) -> Option<String> {
         let upload = self.packs.upload.as_mut().filter(|upload| upload.saving == Some(request))?;
         upload.saving = None;
@@ -313,11 +347,12 @@ impl State {
         let upload = self.packs.upload.take()?;
         self.in_dialogs_window(|s| {
             s.close_modal();
-            if s.modal.is_none()
+            if let EmojiOrigin::Picker { target, .. } = upload.origin
+                && s.modal.is_none()
                 && s.nav.account.as_ref() == Some(&upload.account)
-                && s.composer_key(upload.target).as_ref() == Some(&upload.key)
+                && s.composer_key(target).as_ref() == Some(&upload.key)
             {
-                s.toggle_popover(Popover::Emoji(super::EmojiFor::Composer(upload.target)));
+                s.toggle_popover(Popover::Emoji(super::EmojiFor::Composer(target)));
                 s.emoji_search.insert(upload.shortcode());
             }
         });

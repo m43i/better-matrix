@@ -363,7 +363,14 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   directly into the user's own pack as an emoji. Its + opens the image chooser, then
   `Modal::AddEmoji` shows a local preview (Rune's worker fits the first frame) and an editable
   short code from the filename. Only Upload sends the unencrypted original. The picker returns
-  filtered to that code, with the draft left alone. After a change the packs shown are listed again; other
+  filtered to that code, with the draft left alone.
+- **Saving a received emoji** uses the same preview and short code field. The message menu
+  offers each distinct inline picture once. Right-clicking an image reaction offers it in the
+  list of reactors. The initial name comes from the inline label, a known pack entry or
+  `emoji` when only the address is known. Save adds just that image as an emoticon to the
+  personal pack (`NewPackImageSource::Media`), reusing the original `mxc://` URI without
+  uploading the preview. It returns to the message without reacting or changing the draft.
+  After a change the packs shown are listed again; other
   rooms' lists are dropped and listed when next needed.
 - **GIF search** (`Command::SearchGifs`, `matrix_core::gif_search`): GIPHY, with the user's
   own API key (Settings → Messages & media → GIF search, or the picker's GIF tab, which asks for it with

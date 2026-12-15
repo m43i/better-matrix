@@ -141,6 +141,12 @@ impl State {
         {
             return;
         }
+        if let Some(account) = self.nav.account.clone() {
+            if matches!(&which, MessagePeople::Reactors(url) if url.starts_with("mxc://")) {
+                self.want_image_packs(account.clone(), key.room_id.clone());
+            }
+            self.load_members(account, key.room_id.clone(), true);
+        }
         self.popover = Some(Popover::MessagePeople {
             key: key.clone(),
             event_id: event_id.to_owned(),
@@ -148,9 +154,6 @@ impl State {
             member: None,
             shown: 0..8,
         });
-        if let Some(account) = self.nav.account.clone() {
-            self.load_members(account, key.room_id.clone(), true);
-        }
         self.request_avatars();
     }
 

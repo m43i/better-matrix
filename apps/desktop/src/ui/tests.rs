@@ -1126,6 +1126,54 @@ fn right_clicking_a_reaction_should_list_who_used_it_instead_of_the_message_menu
 }
 
 #[test]
+fn right_clicking_message_text_should_offer_its_inline_emoji_with_the_senders_code() {
+    let mut rt = runtime(|s| {
+        demo::message_features(s);
+        s.media.wait_decoded(&matrix_core::MediaRef::from_mxc(demo::DEMO_EMOJI).unwrap());
+    });
+    secondary_press(&mut rt, "rich-$emoji");
+    press(&mut rt, &format!("save-emoji-{}", demo::DEMO_EMOJI));
+    assert_eq!(rt.state.emoji_code().text, "party");
+}
+
+#[test]
+fn saving_a_reaction_should_reuse_its_original_image_without_reacting_or_opening_the_picker() {
+    let (engine, mut commands) = matrix_core::EngineHandle::detached();
+    let mut s = State::new(engine, crate::platform::Shell::headless(), crate::state::Settings::fixed_english());
+    demo::message_features(&mut s);
+    let media = matrix_core::MediaRef::from_mxc(demo::DEMO_REACTION).unwrap();
+    s.media.wait_decoded(&media);
+    let mut rt = Runtime::new(s, super::view, (1200.0, 760.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    secondary_press(&mut rt, &format!("reaction-$reply-{}", demo::DEMO_REACTION));
+    press(&mut rt, &format!("save-emoji-{}", demo::DEMO_REACTION));
+    rt.update(|s, _| *s.emoji_code() = rune::TextEdit::new(":cheers:"));
+    rt.frame(0.1);
+    press(&mut rt, "emoji-upload");
+    let edits: Vec<_> = std::iter::from_fn(|| commands.try_next())
+        .filter(|(_, c)| matches!(c, matrix_core::Command::EditImagePack { .. } | matrix_core::Command::React { .. }))
+        .collect();
+    let [
+        (
+            request,
+            matrix_core::Command::EditImagePack {
+                pack: matrix_core::PackPlace::User,
+                edit: matrix_core::PackEdit::AddImages(images),
+                ..
+            },
+        ),
+    ] = edits.as_slice()
+    else {
+        panic!("expected one personal pack edit: {edits:?}")
+    };
+    assert!(matches!(images.as_slice(), [image] if image.shortcode.as_deref() == Some("cheers")
+        && image.emoticon && !image.sticker
+        && matches!(&image.source, matrix_core::NewPackImageSource::Media { media: source, .. } if source == &media)));
+    rt.update(|s, tx| s.apply(Event::Finished { request: *request, result: Ok(()) }, tx));
+    assert!(rt.state.modal.is_none() && rt.state.popover.is_none());
+}
+
+#[test]
 fn right_clicking_a_reaction_again_should_close_its_list() {
     let mut rt = runtime(|s| s.select_room(demo::DEMO_THREAD.0));
     secondary_press(&mut rt, THUMBS_UP);

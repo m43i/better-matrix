@@ -110,7 +110,8 @@ Date: 2026-11-22
   pictures in a message's text) follow their message: held back, they aren't fetched and read
   as their short codes (on phones, tapping one shows the message's media). Image reactions
   follow the same room setting, with ownership determined by who reacted. Seeing or revealing
-  a message does not reveal other people's reaction images. The user's own media and avatars
+  a message does not reveal other people's reaction images. Neither an inline emoji nor an
+  image reaction can be added to the user's pack while hidden. The user's own media and avatars
   always show.
 
 ## Consequences
