@@ -174,6 +174,10 @@ Date: 2026-11-16
     call and the call's stage start below the bar (`useHeaderInset`), and a chat's title sits
     on a glass capsule (`HeaderCapsule`). A running widget and the location map keep a solid
     bar (`solidHeader`). Elsewhere the bar is the palette's background.
+  - _Single-line text fields and picker searches_ use native line metrics on iOS. The
+    paragraph line height pushes the text below the caret, so a minimum height keeps the
+    field size stable instead. Room info also lets iOS adjust the list's keyboard insets
+    to keep the member search visible while typing.
   - _Sheets_ are the platform's own (`presentation: 'formSheet'`): UIKit's sheet on iOS with
     the system's corner radius, Material's bottom sheet on Android with the app's 16. iOS 26
     sets sheets on glass, which shows only through clear content, so sheet screens paint
@@ -277,11 +281,17 @@ Date: 2026-11-16
   picture from the library. In the same sheet the user previews it and names it before uploading
   it unencrypted as a personal emoji (`AddImages`). The picker then searches for that short code,
   leaving insertion up to the user. The demo engine serves picked pictures from their local paths.
+  - **Saving a received emoji** (ADR 0007): a long press on a message offers each distinct
+    inline emoji with its picture and short code. A long press on an image reaction offers
+    that image above the list of reactors. Both sheets let the user check or edit the short
+    code before saving the existing Matrix image to the personal pack.
   - **One sheet for stickers and GIFs** (`app/stickers.tsx`), the composer's single "Stickers &
     GIFs" entry, its two tabs a native segmented control (`ui/people/Segments`). Stickers: a
     search over short codes and descriptions, the stickers the account sent lately first
     (`Settings.recentStickers`, 16 per account, saved with the settings), then each pack's
     (the user's own as "Your stickers"), and Manage; tapping sends `Outgoing::Sticker`.
+    The tab container keeps its native view so the iOS sheet doesn't resize the list over
+    the tabs and search field.
   - **GIFs come from GIPHY with the user's own API key**: an open-source app can't hand out
     one key to everyone. The key lives in the secure store (`engine/giphyKey.ts`, outside the
     settings file), read at launch into state as `giphyKey`. Saving or removing it

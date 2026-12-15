@@ -25,7 +25,7 @@ import { shallow, useAppStore, useStore } from '../state/react';
 import { stickerSections } from '../state/stickers';
 import { roomPacks } from '../state/suggestions';
 import { font } from '../theme/palette';
-import { Button, EmptyState, IconButton } from '../ui/components';
+import { Button, EmptyState, IconButton, compactInput } from '../ui/components';
 import { PackPicture } from '../ui/composer/Suggestions';
 import { Icon } from '../ui/icons';
 import { Segments } from '../ui/people/Segments';
@@ -51,7 +51,12 @@ export default function StickersScreen() {
   const [tab, setTab] = useState<Tab>(params.tab === 'gifs' ? 'gifs' : 'stickers');
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.sheet }]} testID="stickers">
+    // Keep the tab's scroll view out of the sheet's direct children. Otherwise iOS stretches it over the tabs and search.
+    <View
+      collapsable={false}
+      style={[styles.screen, { backgroundColor: palette.sheet }]}
+      testID="stickers"
+    >
       <View style={styles.tabs}>
         <Segments<Tab>
           testID="stickers-tabs"
@@ -129,7 +134,7 @@ function StickerTab({
             placeholderTextColor={palette.textMuted}
             selectionColor={palette.accent}
             autoCorrect={false}
-            style={[font.body, styles.input, { color: palette.text }]}
+            style={[compactInput, { color: palette.text }]}
           />
         </View>
         <IconButton
@@ -206,7 +211,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     minHeight: 38,
   },
-  input: { flex: 1, paddingVertical: 8 },
   empty: { alignItems: 'center', gap: 8, paddingBottom: 24 },
   header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
   row: { flexDirection: 'row', paddingHorizontal: 8 },

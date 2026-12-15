@@ -267,7 +267,8 @@ see who is typing there.
     The picker offers emoji from personal and room packs alongside Unicode emoji. Choosing one
     sends its existing `mxc://` URI as the reaction key. The SDK toggles and counts it just like
     a Unicode reaction. The chip and list of reactors use the image at that URI even without
-    the pack, with a placeholder while unavailable or hidden (ADR 0011). Desktop reuses a
+    the pack, with a placeholder while unavailable or hidden (ADR 0011). For a visible image,
+    the list of reactors offers to save it to the user's own emoji (ADR 0007). Desktop reuses a
     loaded image or caches the reaction thumbnail separately so an animated sticker using
     the same URI can still load its original file.
   - Who reacted: hovering a desktop chip names the first three (the user as "You") and "+N

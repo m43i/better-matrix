@@ -2,7 +2,7 @@
 // first. A reactor who is a member opens the member sheet, as the readers' list does.
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { tp } from '../i18n';
@@ -11,11 +11,12 @@ import { listAllMembers } from '../state/actions/people';
 import { memberOf } from '../state/people';
 import { reactorsOf, readerOf } from '../state/readers';
 import { useAppStore, useStore } from '../state/react';
-import { account as accountOf } from '../state/selectors';
+import { account as accountOf, reactionPicture } from '../state/selectors';
 import { roomKey, threadKey } from '../state/timeline';
 import { font } from '../theme/palette';
 import { Divider } from '../ui/components';
 import { ReactionImage } from '../ui/emoji/ReactionImage';
+import { EmojiUpload, type ReceivedEmoji, SaveEmojiRow } from '../ui/emoji/EmojiUpload';
 import { PersonRow } from '../ui/people/rows';
 import { usePalette } from '../ui/theme';
 
@@ -36,9 +37,27 @@ export default function ReactorsScreen() {
   const data = useStore((s) => accountOf(s, account));
 
   const image = reaction.startsWith('mxc://');
+  const [picked, setPicked] = useState<ReceivedEmoji | null>(null);
+
+  const media = useStore((s) =>
+    image && reactors.length > 0
+      ? reactionPicture(s, account, roomId, reaction, reactors.includes(account))
+      : null,
+  );
 
   // Names, pictures and member actions come from the room's whole member list.
   useEffect(() => listAllMembers(store, account, roomId), [store, account, roomId]);
+
+  if (picked && media === picked.media) {
+    return (
+      <EmojiUpload
+        account={account}
+        roomId={roomId}
+        picture={picked}
+        onClose={(code) => (code ? router.back() : setPicked(null))}
+      />
+    );
+  }
 
   return (
     <FlatList
@@ -48,20 +67,25 @@ export default function ReactorsScreen() {
       contentContainerStyle={{ paddingBottom: 24 }}
       ItemSeparatorComponent={() => <Divider inset={68} />}
       ListHeaderComponent={
-        <View style={styles.title}>
-          {image && reactors.length > 0 ? (
-            <ReactionImage
-              account={account}
-              roomId={roomId}
-              url={reaction}
-              mine={reactors.includes(account)}
-            />
+        <>
+          <View style={styles.title}>
+            {image && reactors.length > 0 ? (
+              <ReactionImage
+                account={account}
+                roomId={roomId}
+                url={reaction}
+                mine={reactors.includes(account)}
+              />
+            ) : null}
+            <Text style={[font.header, { color: palette.text, flexShrink: 1 }]} numberOfLines={1}>
+              {image ? '' : `${reaction}  `}
+              {tp('message.reacted_by', reactors.length)}
+            </Text>
+          </View>
+          {media ? (
+            <SaveEmojiRow account={account} roomId={roomId} media={media} onPick={setPicked} />
           ) : null}
-          <Text style={[font.header, { color: palette.text, flexShrink: 1 }]} numberOfLines={1}>
-            {image ? '' : `${reaction}  `}
-            {tp('message.reacted_by', reactors.length)}
-          </Text>
-        </View>
+        </>
       }
       renderItem={({ item: userId }) => {
         const person = readerOf(data, roomId, userId);

@@ -41,7 +41,7 @@ import {
 import { font } from '../../../theme/palette';
 import { askToLeave } from '../../../ui/askToLeave';
 import { Avatar } from '../../../ui/Avatar';
-import { Divider, ListRow, ListSection } from '../../../ui/components';
+import { Divider, ListRow, ListSection, singleLine } from '../../../ui/components';
 import { RequestRow } from '../../../ui/admin/RequestRow';
 import { Icon } from '../../../ui/icons';
 import { FileRow, ThreadRow } from '../../../ui/people/details';
@@ -382,7 +382,7 @@ export default function RoomInfoScreen() {
             autoCorrect={false}
             clearButtonMode="while-editing"
             returnKeyType="search"
-            style={[font.body, styles.searchInput, { color: palette.text }]}
+            style={[singleLine, styles.searchInput, { color: palette.text }]}
           />
         </View>
       ) : null}
@@ -397,6 +397,7 @@ export default function RoomInfoScreen() {
         data={rows}
         keyExtractor={(row) => `${row.kind}-${row.key}`}
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ListHeaderComponent={header}
@@ -524,7 +525,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: { flex: 1, paddingVertical: Platform.OS === 'ios' ? 10 : 6 },
+  searchInput: {
+    flex: 1,
+    paddingVertical: Platform.OS === 'ios' ? 10 : 6,
+    minHeight: Platform.OS === 'ios' ? 42 : undefined,
+  },
   empty: { padding: 24, textAlign: 'center' },
   heading: { marginTop: 14, marginBottom: 4, marginHorizontal: 18 },
 });

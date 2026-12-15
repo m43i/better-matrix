@@ -118,6 +118,13 @@ export function Button({
   );
 }
 
+// iOS places a single line below its caret when given a paragraph line height. Keep the
+// control's height and let the native field centre its text, including the placeholder.
+export const singleLine =
+  Platform.OS === 'ios' ? { ...font.body, lineHeight: undefined } : font.body;
+
+export const compactInput = { ...singleLine, flex: 1, paddingVertical: 8, minHeight: 38 };
+
 /** A labelled text field with an optional hint or error below it. */
 export function TextField({
   label,
@@ -136,7 +143,7 @@ export function TextField({
         {...input}
         style={[
           styles.input,
-          font.body,
+          input.multiline ? font.body : singleLine,
           {
             color: palette.text,
             backgroundColor: palette.surface,
@@ -439,6 +446,7 @@ const styles = StyleSheet.create({
   buttonContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   field: { gap: 6 },
   input: {
+    minHeight: Platform.OS === 'ios' ? 50 : undefined,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 14,

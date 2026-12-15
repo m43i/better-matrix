@@ -72,7 +72,7 @@ import { type Suggestion, suggestionsFor } from '../../state/suggestions';
 import { draftChanged, typingEnded, typingFor } from '../../state/typingNotices';
 import { font } from '../../theme/palette';
 import { askToLeave } from '../askToLeave';
-import { IconButton } from '../components';
+import { IconButton, compactInput } from '../components';
 import { Icon } from '../icons';
 import { usePalette } from '../theme';
 import { AttachTray, type TrayChoice } from './AttachTray';
@@ -579,7 +579,7 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="done"
-            style={[font.body, styles.linkInput, { color: palette.text }]}
+            style={[compactInput, { color: palette.text }]}
           />
           <IconButton
             icon="check"
@@ -775,7 +775,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 10,
   },
-  linkInput: { flex: 1, paddingVertical: 8 },
   formatBar: {
     flexDirection: 'row',
     alignItems: 'center',
