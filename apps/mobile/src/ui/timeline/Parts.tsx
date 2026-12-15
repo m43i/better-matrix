@@ -8,14 +8,16 @@ import type {
   Reaction,
   ThreadSummary,
 } from '@better-matrix/matrix-native/types';
+import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
+import { useVideoPlayer, VideoView, type VideoSize } from 'expo-video';
 import { usePersonName } from '../displayNames';
 import { router } from 'expo-router';
-import { memo, type ReactNode, useEffect, useState } from 'react';
+import { memo, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { t, tp } from '../../i18n';
-import { wantGif, wantLinkPreview } from '../../state/actions/core';
+import { gifUnplayable, wantGif, wantLinkPreview } from '../../state/actions/core';
 import { react } from '../../state/actions/timeline';
 import { useAppStore, useStore } from '../../state/react';
 import { Lru } from '../../state/lru';
@@ -29,7 +31,7 @@ import { useMedia } from '../media';
 import { useNow } from '../shell/useNow';
 import { usePalette } from '../theme';
 import { CARD_IMAGE_SIDE, cardLayout } from './cardLayout';
-import { useMessageSide, useTimelineContext } from './context';
+import { PlayingGifsContext, useMessageSide, useTimelineContext } from './context';
 import { HiddenMedia, useHiddenMedia } from './HiddenMedia';
 import { useContentWidth } from './readersLayout';
 import { openLink } from './open';
@@ -345,6 +347,62 @@ const GIF_ASPECT = 4 / 3;
 /** Each GIF's shape once loaded, so it is drawn right at once when shown again. */
 const gifAspects = new Lru<string, number>(200);
 
+/** X's GIFs are silent clips. Play only the local file the engine checked and downloaded. */
+function GifVideo({
+  path,
+  url,
+  width,
+  aspect,
+  eventId,
+  measure,
+}: {
+  path: string;
+  url: string;
+  width: number;
+  aspect: number;
+  eventId: string;
+  measure: (size: VideoSize) => void;
+}) {
+  const store = useAppStore();
+  const playing = useContext(PlayingGifsContext).includes(eventId);
+
+  const player = useVideoPlayer(`file://${path}`, (clip) => {
+    clip.muted = true;
+    clip.loop = true;
+    clip.keepScreenOnWhilePlaying = false;
+    clip.allowsExternalPlayback = false;
+    clip.audioMixingMode = 'mixWithOthers';
+  });
+
+  useEffect(() => {
+    if (playing) player.play();
+    else player.pause();
+  }, [player, playing]);
+  useEventListener(player, 'sourceLoad', ({ availableVideoTracks }) => {
+    if (availableVideoTracks[0]) measure(availableVideoTracks[0].size);
+  });
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'error') gifUnplayable(store, url);
+  });
+  // A local file may have loaded or failed before the listeners attached.
+  useEffect(() => {
+    if (player.status === 'error') gifUnplayable(store, url);
+    else if (player.availableVideoTracks[0]) measure(player.availableVideoTracks[0].size);
+  }, [player, store, url, measure]);
+
+  return (
+    <VideoView
+      player={player}
+      style={[styles.gifImage, { width, aspectRatio: aspect }]}
+      nativeControls={false}
+      allowsVideoFrameAnalysis={false}
+      contentFit="contain"
+      surfaceType="textureView"
+      pointerEvents="none"
+    />
+  );
+}
+
 /** A GIF behind a link, playing once fetched, as wide as fits; pressing it opens the link. */
 export function LinkedGif({ url, message }: { url: string; message: Message }) {
   const palette = usePalette();
@@ -359,6 +417,15 @@ export function LinkedGif({ url, message }: { url: string; message: Message }) {
   const { hidden, reveal } = useHiddenMedia(message);
   const { openActions } = useTimelineContext();
   useEffect(() => (hidden ? undefined : wantGif(store, url)), [store, url, hidden]);
+
+  const measure = useCallback(
+    ({ width, height }: VideoSize) => {
+      if (width <= 0 || height <= 0) return;
+      gifAspects.set(url, width / height);
+      setMeasured({ url, aspect: width / height });
+    },
+    [url],
+  );
 
   if (hidden)
     return (
@@ -375,23 +442,27 @@ export function LinkedGif({ url, message }: { url: string; message: Message }) {
   return (
     <Pressable
       onPress={() => openLink(store, url)}
+      onLongPress={() => openActions(message)}
       accessibilityRole="imagebutton"
       accessibilityLabel={url}
       style={[styles.gif, { alignSelf: side }]}
     >
-      {path ? (
+      {path?.endsWith('.mp4') ? (
+        <GifVideo
+          path={path}
+          url={url}
+          width={width}
+          aspect={aspect}
+          eventId={message.event_id}
+          measure={measure}
+        />
+      ) : path ? (
         <Image
           source={{ uri: `file://${path}` }}
           style={[styles.gifImage, { width, aspectRatio: aspect }]}
           contentFit="cover"
           autoplay
-          onLoad={(event) => {
-            const { width, height } = event.source;
-
-            if (width <= 0 || height <= 0) return;
-            gifAspects.set(url, width / height);
-            setMeasured({ url, aspect: width / height });
-          }}
+          onLoad={(event) => measure(event.source)}
         />
       ) : (
         <View

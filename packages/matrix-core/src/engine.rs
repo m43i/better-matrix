@@ -1631,9 +1631,9 @@ pub enum Event {
     GifLoaded {
         /// The link it was asked for with.
         url: String,
-        /// The GIF file.
+        /// The GIF or silent MP4 file, or `None` if the link wasn't an animation.
         #[cfg_attr(feature = "ffi", serde(skip), ts(skip))]
-        bytes: Arc<[u8]>,
+        bytes: Option<Arc<[u8]>>,
     },
     /// A link's preview card for [`Command::PreviewLink`]; `None` when the page has nothing to
     /// show.
@@ -4186,7 +4186,7 @@ impl State {
                 Box::pin(async move {
                     let http = http.map_err(|reason| Error::Link { url: url.clone(), reason })?;
                     let bytes = crate::links::fetch_gif(&http, &url).await?;
-                    sink.emit(Event::GifLoaded { url, bytes: bytes.into() });
+                    sink.emit(Event::GifLoaded { url, bytes: bytes.map(Arc::from) });
                     Ok(Outcome::Done)
                 })
             }

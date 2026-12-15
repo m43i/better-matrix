@@ -206,8 +206,8 @@ export interface State {
   ended: Array<{ account: AccountId; kept: boolean }>;
   /** Fetched media files, by `mediaKey`. */
   media: Record<string, string>;
-  /** Linked GIF files, by URL. */
-  gifs: Record<string, string>;
+  /** Linked animations by URL. A link without an animation has a null entry. */
+  gifs: Record<string, string | null>;
   /** Hidden media the user tapped Show on, by `revealKey`, until the app restarts. */
   revealedMedia: Record<string, true>;
   /** Link cards, by `previewKey`; `null` when the page has none. */

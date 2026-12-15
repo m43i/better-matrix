@@ -576,7 +576,7 @@
   "settings.name_format_apply": "Übernehmen",
   "settings.name_format_invalid": "Dieses Muster ist kein gültiger regulärer Ausdruck.",
   "settings.gifs": "GIFs aus Links",
-  "settings.gifs_hint": "Links zu GIFs von Giphy, Tenor und Imgur in Nachrichten können direkt in der Unterhaltung abgespielt werden.",
+  "settings.gifs_hint": "Links zu GIFs von Giphy, Tenor, Imgur und X (Twitter) in Nachrichten können direkt in der Unterhaltung abgespielt werden.",
   "settings.gifs_off": "Nur den Link zeigen",
   "settings.gifs_on": "GIFs abspielen",
   "settings.gifs_on_hint": "Lädt sie von diesen Seiten, die deine IP-Adresse sehen können.",

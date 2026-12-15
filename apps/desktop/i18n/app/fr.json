@@ -576,7 +576,7 @@
   "settings.name_format_apply": "Appliquer",
   "settings.name_format_invalid": "Ce motif n’est pas une expression régulière valide.",
   "settings.gifs": "GIF des liens",
-  "settings.gifs_hint": "Les liens vers des GIF Giphy, Tenor et Imgur dans les messages peuvent être lus directement dans la conversation.",
+  "settings.gifs_hint": "Les liens vers des GIF Giphy, Tenor, Imgur et X (Twitter) dans les messages peuvent être lus directement dans la conversation.",
   "settings.gifs_off": "Afficher seulement le lien",
   "settings.gifs_on": "Lire les GIF",
   "settings.gifs_on_hint": "Les charge depuis ces sites, qui peuvent voir votre adresse IP.",

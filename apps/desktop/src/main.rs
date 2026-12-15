@@ -1063,7 +1063,10 @@ fn spec() -> AppSpec<State> {
         ],
         // Inter for text; the system's monospace font for code, recovery keys and the sign-in backdrop.
         families: ("Inter", "ui-monospace"),
-        setup: Some(|s, waker| s.media.attach(waker)),
+        setup: Some(|s, waker| {
+            s.gifs.attach(waker.clone());
+            s.media.attach(waker);
+        }),
         poll: Some(poll),
         on_key: Some(on_key),
         ..AppSpec::new(MAIN_TITLE, (1200.0, 760.0), State::detached, ui::view)

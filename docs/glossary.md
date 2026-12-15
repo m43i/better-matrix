@@ -410,7 +410,8 @@ again only when the timeline's revision changes.
 dots, and "Ada is typing…". The user's own typing is sent as typing notices.
 
 **Linked GIF**
-: A GIF behind a Giphy, Tenor or Imgur link in a message, played inline; a setting turns it off.
+: A GIF played inline from a Giphy, Tenor, Imgur, X (Twitter) or direct file link in a message.
+The GIFs from links setting turns playback off.
 GIFs sent from the **sticker and GIF picker** are linked GIFs.
 
 **Link card**

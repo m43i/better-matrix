@@ -229,7 +229,7 @@ pub struct Settings {
     pub custom_names: CustomNameFormat,
     /// Keep the app running in the system tray when its window closes.
     pub close_to_tray: bool,
-    /// Play GIFs linked from Giphy, Tenor and Imgur. Loading them contacts those sites.
+    /// Play GIFs linked from Giphy, Tenor, Imgur and X. Loading them contacts those sites.
     pub show_link_gifs: bool,
     /// Links show a preview card (through the homeserver).
     pub show_link_previews: bool,

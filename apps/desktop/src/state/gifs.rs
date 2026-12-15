@@ -1,5 +1,5 @@
-//! GIFs linked from messages: fetched once per link and played by Rune's image cache, each
-//! through an [`AnimationControl`] of its own, so animation redraws only the picture and never
+//! GIFs linked from messages: fetched once per link and played by Rune. GIF images play
+//! through an [`AnimationControl`], silent MP4s through a looping player. Each redraws only the picture and never
 //! rebuilds the view. The GIF picker's previews have a cache of their own ([`PICKER_PLAYERS`]),
 //! apart from the timelines', and are still: each holds its first frame and plays only while the
 //! pointer is over it.
@@ -44,10 +44,45 @@ enum Entry {
     Broken,
 }
 
-/// One playing GIF: Rune decodes it on its own workers, and its control holds or plays it.
-/// Dropping it lets go of the frames once nothing draws them.
+/// One animation in the timeline or picker.
 #[derive(Debug)]
-pub struct Player {
+pub enum Player {
+    Image(ImagePlayer),
+    Video { clip: rune::Player, size: Option<(u32, u32)> },
+}
+
+impl Player {
+    pub fn show(&self, frame: rune::El, fit: rune::SurfaceFit) -> rune::El {
+        match self {
+            Self::Image(image) => frame.pixels_fit(&image.pixels, fit),
+            Self::Video { clip, .. } => frame.video(clip, fit),
+        }
+    }
+
+    pub fn size(&self) -> Option<(u32, u32)> {
+        match self {
+            Self::Image(image) => image.size,
+            Self::Video { size, .. } => *size,
+        }
+    }
+
+    fn held(&self) -> usize {
+        match self {
+            Self::Image(image) => image.held(),
+            // The platform owns the decoder and its surfaces. Count the file and a frame.
+            Self::Video { clip, size } => {
+                let file = match clip.source() {
+                    rune::MediaSource::Stream(stream) => stream.len() as usize,
+                    _ => 0,
+                };
+                file + size.map_or(0, |(w, h)| super::media::decoded_bytes(w, h))
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ImagePlayer {
     image: Image,
     control: AnimationControl,
     /// What the view draws: the image under this player's control.
@@ -60,7 +95,7 @@ pub struct Player {
     paused: bool,
 }
 
-impl Player {
+impl ImagePlayer {
     /// Hands `bytes` to Rune under `limits`, held on its first frame when `paused`.
     fn start(decoder: &ImageCache, bytes: Arc<[u8]>, limits: ImageLimits, paused: bool) -> Self {
         let size = header_size(&bytes);
@@ -89,15 +124,6 @@ impl Player {
     fn held(&self) -> usize {
         self.image.decoded_bytes()
     }
-
-    pub fn pixels(&self) -> &Pixels {
-        &self.pixels
-    }
-
-    /// Its width and height in pixels, when its header gives both.
-    pub fn size(&self) -> Option<(u32, u32)> {
-        self.size
-    }
 }
 
 /// A GIF's logical screen size, within the decoder's limits.
@@ -113,6 +139,8 @@ pub struct GifCache {
     /// Decodes and plays the GIFs. Its pixels wake the windows drawing them, so it needs no
     /// waker of its own.
     decoder: ImageCache,
+    /// Wakes the window when a clip has its size or failed to decode.
+    waker: rune::Waker,
     /// How Rune decodes them: past a GIF's budget its frames stream.
     limits: ImageLimits,
     /// GIFs kept playing; the oldest stop beyond this.
@@ -154,6 +182,7 @@ impl GifCache {
     pub fn with_players(max_players: usize) -> Self {
         Self {
             decoder: ImageCache::new(Arc::new(|| {})),
+            waker: Arc::new(|| {}),
             limits: ImageLimits::new().with_stream_animations_over(MAX_FRAME_BYTES),
             max_players,
             entries: HashMap::new(),
@@ -166,6 +195,10 @@ impl GifCache {
             file_bytes: 0,
             file_budget: MAX_FILE_BYTES,
         }
+    }
+
+    pub fn attach(&mut self, waker: rune::Waker) {
+        self.waker = waker;
     }
 
     /// A cache keeping no files once its players go, whose GIFs all stream, so a still one
@@ -288,20 +321,37 @@ impl GifCache {
         self.retries.next_after(now)
     }
 
+    /// A link without an animation returns to being an ordinary link.
+    pub fn unavailable(&mut self, url: String) {
+        if matches!(self.entries.get(&url), Some(Entry::Loading(_))) {
+            self.retries.succeeded(&url);
+            self.entries.insert(url, Entry::Broken);
+        }
+    }
+
+    pub fn broken(&self, url: &str) -> bool {
+        matches!(self.entries.get(url), Some(Entry::Broken))
+    }
+
     /// Starts playing a downloaded GIF, if it is still wanted: one whose timeline closed while
     /// it downloaded is dropped.
     pub fn loaded(&mut self, url: String, bytes: Arc<[u8]>) {
         if !matches!(self.entries.get(&url), Some(Entry::Loading(_))) {
             return;
         }
-        self.retries.succeeded(&url);
-        if !bytes.starts_with(b"GIF8") {
-            self.entries.insert(url, Entry::Broken);
+        let player = if bytes.starts_with(b"GIF8") {
+            Player::Image(ImagePlayer::start(&self.decoder, Arc::clone(&bytes), self.limits, !self.plays(&url)))
+        } else if bytes.get(4..8) == Some(b"ftyp") {
+            let clip = rune::Player::stream(rune::MediaStream::from_bytes(Arc::clone(&bytes), "video/mp4", "mp4"));
+            clip.set_looping(true);
+            clip.set_waker(self.waker.clone());
+            Player::Video { clip, size: None }
+        } else {
+            self.unavailable(url);
             return;
-        }
+        };
+        self.retries.succeeded(&url);
         self.keep_file(&url, &bytes);
-        let paused = !self.plays(&url);
-        let player = Player::start(&self.decoder, bytes, self.limits, paused);
         self.entries.insert(url.clone(), Entry::Playing(player));
         self.playing.push_back(url);
         // Making room: the oldest off screen is forgotten, and fetched again if it comes back;
@@ -370,10 +420,39 @@ impl GifCache {
     fn hold_all_but_hovered(&mut self) {
         let (on_screen, still, hovered) = (&self.on_screen, &self.still, self.hovered.as_deref());
         for (url, entry) in &mut self.entries {
-            if let Entry::Playing(player) = entry {
+            if let Entry::Playing(Player::Image(player)) = entry {
                 player.set_paused(!plays(on_screen, still, hovered, url));
             }
         }
+    }
+
+    /// Video surfaces are independent of Rune's animated-image pause switch. A clip starts
+    /// muted and follows the same visibility and reduced-motion rules as an image.
+    pub fn poll_videos(&mut self, paused: bool) -> bool {
+        let mut changed = false;
+        self.playing.retain(|url| {
+            let Some(entry) = self.entries.get_mut(url) else { return false };
+            let Entry::Playing(Player::Video { clip, size }) = entry else { return true };
+            if matches!(clip.state(), rune::PlayerState::Failed(_)) {
+                *entry = Entry::Broken;
+                changed = true;
+                return false;
+            }
+            if *size != clip.natural_size() {
+                *size = clip.natural_size();
+                changed = true;
+            }
+            let play = !paused && self.on_screen.contains(url);
+            if play != clip.is_playing() {
+                if play {
+                    clip.play();
+                } else {
+                    clip.pause();
+                }
+            }
+            true
+        });
+        changed
     }
 
     /// Forgets GIFs off screen, the one shown longest ago first, until their frames come to
@@ -399,7 +478,9 @@ impl GifCache {
     /// Blocks until Rune has decoded every player: for headless scenes, which draw once.
     pub fn wait(&self) {
         for player in self.players() {
-            let _ = player.image.wait();
+            if let Player::Image(player) = player {
+                let _ = player.image.wait();
+            }
         }
     }
 
@@ -740,13 +821,13 @@ mod tests {
         image.wait().expect("a square decodes");
         let control = AnimationControl::new();
         let pixels = image.controlled(&control);
-        let player = Player { image, control, pixels, size: None, paused: false };
+        let player = Player::Image(ImagePlayer { image, control, pixels, size: None, paused: false });
         gifs.entries.insert(url.to_owned(), Entry::Playing(player));
         gifs.playing.push_back(url.to_owned());
     }
 
     fn paused(gifs: &GifCache, url: &str) -> bool {
-        gifs.player(url).is_some_and(|player| player.paused && !player.control.is_playing())
+        matches!(gifs.player(url), Some(Player::Image(player)) if player.paused && !player.control.is_playing())
     }
 
     /// A GIF of `frames` `side`-pixel squares, each a shade of red.
@@ -762,13 +843,33 @@ mod tests {
     }
 
     /// Plays `bytes` as `url` in `gifs`, on screen, and waits for Rune to decode it.
-    fn decoded<'a>(gifs: &'a mut GifCache, url: &str, bytes: Arc<[u8]>) -> &'a Player {
+    fn decoded<'a>(gifs: &'a mut GifCache, url: &str, bytes: Arc<[u8]>) -> &'a ImagePlayer {
         gifs.show(shown(&[url.into()]));
         gifs.loading(url);
         gifs.loaded(url.into(), bytes);
-        let player = gifs.player(url).expect("a player");
+        let Some(Player::Image(player)) = gifs.player(url) else { panic!("expected an image") };
         player.image.wait().expect("the GIF decodes");
         player
+    }
+
+    #[test]
+    fn a_video_gif_should_loop_silently_only_while_visible_and_motion_is_allowed() {
+        let mut gifs = GifCache::default();
+        let url = "https://x.com/ada/status/123/video/1";
+        gifs.show(shown(&[url.into()]));
+        gifs.loading(url);
+        gifs.loaded(url.into(), Arc::from(&b"\0\0\0\x18ftypiso5"[..]));
+        let Some(Player::Video { clip, .. }) = gifs.player(url) else { panic!("expected a video") };
+        let clip = clip.clone();
+        gifs.poll_videos(false);
+        assert!(clip.muted() && clip.looping() && clip.is_playing());
+        gifs.poll_videos(true);
+        assert!(!clip.is_playing());
+        gifs.poll_videos(false);
+        assert!(clip.is_playing());
+        gifs.show(HashSet::new());
+        gifs.poll_videos(false);
+        assert!(!clip.is_playing());
     }
 
     #[test]

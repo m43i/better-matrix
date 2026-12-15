@@ -39,6 +39,9 @@ export function useTimelineContext(): TimelineContextValue {
  */
 export const PinnedContext = createContext<ReadonlySet<string>>(new Set());
 
+/** Only GIFs in visible rows of the active timeline should play. */
+export const PlayingGifsContext = createContext<readonly string[]>([]);
+
 /**
  * The side of the timeline a message keeps to: the start, or the end for the user's own in chat
  * bubbles. Media, cards and thread links read it rather than pin themselves to the start.

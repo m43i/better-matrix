@@ -296,7 +296,7 @@ export function isFetched(event: EngineEvent): event is FetchedEvent {
  */
 export function applyFetched(state: State, events: readonly FetchedEvent[]): State {
   let media: Record<string, string> | null = null;
-  let gifs: Record<string, string> | null = null;
+  let gifs: State['gifs'] | null = null;
   let linkPreviews: State['linkPreviews'] | null = null;
 
   for (const event of events) {

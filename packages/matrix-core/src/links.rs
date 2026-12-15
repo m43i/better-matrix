@@ -1,7 +1,7 @@
 //! Links in messages.
 //!
-//! - **Linked GIFs:** links to the popular GIF sites (Giphy, Tenor, Imgur) and direct `.gif`
-//!   links are resolved to the GIF file and fetched with a size limit. Fetching contacts the
+//! - **Linked GIFs:** Giphy, Tenor, Imgur, X and direct `.gif` links are resolved to the
+//!   animation and fetched with a size limit. Fetching contacts the
 //!   site, which sees the user's address, so apps let the user turn it off.
 //! - **Link previews:** any other link gets a card from its page's Open Graph tags (title,
 //!   description, image), which the homeserver fetches and caches (`preview_url`), so the site
@@ -16,16 +16,23 @@ use crate::model::MediaRef;
 
 /// The largest GIF fetched.
 const MAX_GIF_BYTES: usize = 15 << 20;
-/// The largest page read to find a GIF in (Tenor share pages).
+/// The largest page read to find a GIF in (Tenor share pages and X embed data).
 const MAX_PAGE_BYTES: usize = 1 << 20;
 
 /// Where a link's GIF lives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GifSource {
-    /// The GIF file itself.
+    /// The GIF file itself, including X's silent MP4 files.
     File(String),
     /// A page whose `og:image` is the GIF (Tenor share links).
     Page(String),
+    /// One attachment in an X post. Only the embed data tells a GIF from an ordinary video.
+    Tweet {
+        /// The decimal post ID, preserved exactly across platforms.
+        id: String,
+        /// Zero-based position among all the post's attachments.
+        index: usize,
+    },
 }
 
 /// The GIF behind a link, if the link is one; `None` for anything else.
@@ -58,8 +65,48 @@ pub fn gif_source(link: &str) -> Option<GifSource> {
         }
         // Fetched with its query: GIPHY's media links carry parameters it asks to be kept.
         _ if last.to_ascii_lowercase().ends_with(".gif") => Some(GifSource::File(link.split('#').next()?.to_owned())),
+        "x.com" | "twitter.com" | "mobile.twitter.com" | "mobile.x.com" => tweet_source(path),
+        "video.twimg.com" => tweet_video(link).map(|url| GifSource::File(url.to_owned())),
         _ => None,
     }
+}
+
+/// Only explicit media links opt into fetching from X. Plain posts keep their link cards.
+fn tweet_source(path: &str) -> Option<GifSource> {
+    let (author, media) = path.split_once("/status/")?;
+    if author != "i/web"
+        && (author.is_empty() || author.len() > 15 || !author.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+    {
+        return None;
+    }
+    let (id, number) = media.split_once("/video/")?;
+    if id.is_empty() || id.len() > 20 || id.starts_with('0') || !id.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let [number @ b'1'..=b'4'] = number.as_bytes() else { return None };
+    Some(GifSource::Tweet { id: id.to_owned(), index: usize::from(number - b'1') })
+}
+
+/// Keep both direct links and embed variants on X's GIF host and path.
+fn tweet_video(link: &str) -> Option<&str> {
+    let url = link.split('#').next()?;
+    let path = url.split('?').next()?.strip_prefix("https://video.twimg.com/tweet_video/")?;
+    let name = path.strip_suffix(".mp4")?;
+    (!name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))).then_some(url)
+}
+
+/// The number in the share link counts every attachment, including photos and videos.
+fn tweet_gif(data: &serde_json::Value, index: usize) -> Option<&str> {
+    let media = data["mediaDetails"].get(index)?;
+    if media["type"] != "animated_gif" {
+        return None;
+    }
+    media["video_info"]["variants"].as_array()?.iter().find_map(|variant| {
+        if variant["content_type"] != "video/mp4" {
+            return None;
+        }
+        tweet_video(variant["url"].as_str()?)
+    })
 }
 
 /// Whether a tenor.com path is a GIF's page: `view/…`, or the same in a language
@@ -274,31 +321,50 @@ fn og_image(html: &str) -> Option<&str> {
     })
 }
 
-/// Fetches the GIF behind a link.
-pub(crate) async fn fetch_gif(http: &reqwest::Client, link: &str) -> Result<Vec<u8>, Error> {
+/// Fetches a linked animation. A link with no GIF gets an ordinary preview, without retries.
+pub(crate) async fn fetch_gif(http: &reqwest::Client, link: &str) -> Result<Option<Vec<u8>>, Error> {
     let fail = |reason: String| Error::Link { url: link.to_owned(), reason };
     let file = match gif_source(link).ok_or_else(|| fail("not a GIF link".into()))? {
         GifSource::File(url) => url,
         GifSource::Page(url) => {
-            let page = fetch(http, &url, MAX_PAGE_BYTES).await.map_err(fail)?;
+            let Some(page) = fetch(http, &url, MAX_PAGE_BYTES).await.map_err(fail)? else { return Ok(None) };
             let html = String::from_utf8_lossy(&page);
             og_image(&html).ok_or_else(|| fail("the page names no GIF".into()))?.replace("&amp;", "&")
         }
+        GifSource::Tweet { id, index } => {
+            // X's public embed needs a nonempty token. Only the post ID goes along.
+            let url = format!("https://cdn.syndication.twimg.com/tweet-result?id={id}&lang=en&token={id}");
+            let Some(page) = fetch(http, &url, MAX_PAGE_BYTES).await.map_err(fail)? else { return Ok(None) };
+            let data = serde_json::from_slice(&page).map_err(|error| fail(error.to_string()))?;
+            let Some(url) = tweet_gif(&data, index) else { return Ok(None) };
+            url.to_owned()
+        }
     };
-    fetch(http, &file, MAX_GIF_BYTES).await.map_err(fail)
+    let Some(bytes) = fetch(http, &file, MAX_GIF_BYTES).await.map_err(fail)? else { return Ok(None) };
+    let valid =
+        if tweet_video(&file).is_some() { bytes.get(4..8) == Some(b"ftyp") } else { bytes.starts_with(b"GIF8") };
+    Ok(valid.then_some(bytes))
 }
 
-async fn fetch(http: &reqwest::Client, url: &str, limit: usize) -> Result<Vec<u8>, String> {
-    let mut response =
-        http.get(url).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?;
+/// Missing and oversized files cannot play. X also rejects private or invalid post IDs.
+/// Keep other failures retryable, including rate limits and temporary denials by GIF hosts.
+async fn fetch(http: &reqwest::Client, url: &str, limit: usize) -> Result<Option<Vec<u8>>, String> {
+    let response = http.get(url).send().await.map_err(|e| e.to_string())?;
+    let status = response.status().as_u16();
+    if matches!(status, 404 | 410)
+        || (matches!(status, 400 | 401 | 403) && url.starts_with("https://cdn.syndication.twimg.com/"))
+    {
+        return Ok(None);
+    }
+    let mut response = response.error_for_status().map_err(|e| e.to_string())?;
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
         if body.len() + chunk.len() > limit {
-            return Err(format!("larger than {} MB", limit >> 20));
+            return Ok(None);
         }
         body.extend_from_slice(&chunk);
     }
-    Ok(body)
+    Ok(Some(body))
 }
 
 /// An HTTP client for linked files and maps: no cookies, a short timeout. It names the app
@@ -433,6 +499,46 @@ mod tests {
         assert_eq!(gif_source("https://tenor.com/de/view"), None);
     }
 
+    const X_LINK: &str = "https://x.com/vishalvinjapuri/status/2132360215660220769/video/1";
+
+    #[test]
+    fn an_x_media_link_should_keep_its_attachment_number_and_drop_sharing_parameters() {
+        for (link, index) in
+            [(X_LINK, 0), ("https://mobile.twitter.com/some_one/status/2132360215660220769/video/2?s=20#top", 1)]
+        {
+            assert_eq!(gif_source(link), Some(GifSource::Tweet { id: "2132360215660220769".into(), index }));
+            assert_eq!(find_preview_link(link), None);
+        }
+    }
+
+    #[test]
+    fn other_posts_and_videos_should_keep_their_cards() {
+        for link in [
+            "https://x.com/ada/status/123",
+            "https://twitter.com/ada/status/123/photo/1",
+            "https://x.com/ada/status/123/video/0",
+            "https://x.com/ada/status/bad/video/1",
+            "https://x.com.example.org/ada/status/123/video/1",
+            "https://video.twimg.com/ext_tw_video/123/vid/clip.mp4",
+        ] {
+            assert_eq!(find_preview_link(link), Some(link));
+        }
+    }
+
+    #[test]
+    fn only_the_requested_animated_gif_from_x_should_play() {
+        let url = "https://video.twimg.com/tweet_video/second-clip_1.mp4?tag=12";
+        let data = serde_json::json!({"mediaDetails": [
+            {"type": "video", "video_info": {"variants": [{"content_type": "video/mp4", "url": url}]}},
+            {"type": "animated_gif", "video_info": {"variants": [
+                {"content_type": "video/mp4", "url": "https://example.org/tweet_video/other.mp4"},
+                {"content_type": "video/mp4", "url": url}
+            ]}}
+        ]});
+        assert_eq!([0, 1, 2].map(|i| tweet_gif(&data, i)), [None, Some(url), None]);
+        assert_eq!(gif_source(url), Some(GifSource::File(url.to_owned())));
+    }
+
     #[test]
     fn an_imgur_page_should_point_at_its_gif() {
         assert_eq!(
@@ -475,7 +581,10 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs the network"]
     async fn a_giphy_link_should_fetch_a_gif() {
-        let bytes = fetch_gif(&http_client().unwrap(), "https://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S").await.unwrap();
+        let bytes = fetch_gif(&http_client().unwrap(), "https://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S")
+            .await
+            .unwrap()
+            .unwrap();
         assert!(bytes.starts_with(b"GIF8"), "{} bytes", bytes.len());
     }
 
@@ -484,8 +593,15 @@ mod tests {
     #[ignore = "needs the network"]
     async fn a_tenor_link_in_a_language_should_fetch_a_gif() {
         let link = "https://tenor.com/de/view/bingchilling-gif-10067072887923246131";
-        let bytes = fetch_gif(&http_client().unwrap(), link).await.unwrap();
+        let bytes = fetch_gif(&http_client().unwrap(), link).await.unwrap().unwrap();
         assert!(bytes.starts_with(b"GIF8"), "{} bytes", bytes.len());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the network"]
+    async fn an_x_link_should_fetch_the_animated_gif_as_an_mp4() {
+        let bytes = fetch_gif(&http_client().unwrap(), X_LINK).await.unwrap().unwrap();
+        assert_eq!(&bytes[4..8], b"ftyp");
     }
 
     #[test]

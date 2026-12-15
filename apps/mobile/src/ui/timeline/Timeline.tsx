@@ -95,6 +95,7 @@ import { usePalette } from '../theme';
 import { useShown } from '../useShown';
 import {
   PinnedContext,
+  PlayingGifsContext,
   SpoilerContext,
   TimelineContext,
   type TimelineContextValue,
@@ -298,6 +299,19 @@ export function Timeline({
   // The topmost row on screen, but the loading and failure rows, which come and go: whether the
   // reader is at the start of the history loaded (`wantsOlder`).
   const [top, setTop] = useState<TopRow | null>(null);
+  // FlashList reports changes to visible indices. A local echo can gain its server event ID
+  // or an edit can add a GIF at the same index without another visibility callback.
+  const [visibleIndices, setVisibleIndices] = useState<number[]>([]);
+
+  const visibleMessages = useMemo(
+    () =>
+      visibleIndices.flatMap((index) => {
+        const row = rows[index];
+
+        return row?.kind === 'message' ? [row.message.event_id] : [];
+      }),
+    [visibleIndices, rows],
+  );
 
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<Row>[] }) => {
@@ -305,19 +319,22 @@ export function Timeline({
         setSeenMarker(sdkMarkerNow.current);
 
       let first: ViewToken<Row> | null = null;
+      const indices: number[] = [];
 
       for (const token of viewableItems) {
         const kind = token.item?.kind;
+
+        if (token.index != null) indices.push(token.index);
 
         if (kind === undefined || kind === 'loading' || kind === 'historyFailed') continue;
 
         if (first === null || (token.index ?? Infinity) < (first.index ?? Infinity)) first = token;
       }
 
+      setVisibleIndices(indices);
       const key = first?.item?.key;
       const index = first?.index;
-      // The same top row keeps its object: the list redraws only when the top row changes, not
-      // on every scroll that changes which rows below it show.
+      // Keep the same top row while only the rows below it change.
       setTop((now) =>
         key === undefined || index == null
           ? null
@@ -687,35 +704,39 @@ export function Timeline({
             onTouchStart={onTouchStart}
             onTouchEnd={onTouchEnd}
           >
-            <FlashList
-              ref={list}
-              data={rows}
-              renderItem={renderItem}
-              keyExtractor={keyOf}
-              getItemType={typeOf}
-              extraData={highlighted}
-              onScroll={onScroll}
-              onContentSizeChange={followEnd}
-              onViewableItemsChanged={onViewableItemsChanged}
-              scrollEventThrottle={32}
-              onStartReached={startReached}
-              onStartReachedThreshold={1}
-              maintainVisibleContentPosition={{
-                autoscrollToBottomThreshold: 0.2,
-                animateAutoScrollToBottom: true,
-                startRenderingFromBottom: true,
-              }}
-              keyboardDismissMode="interactive"
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[styles.content, { paddingTop: 8 + inset }]}
-              scrollIndicatorInsets={{ top: inset }}
-              ListFooterComponent={footer}
-              ListEmptyComponent={
-                empty ? (
-                  <ActivityIndicator style={styles.spinner} color={palette.textMuted} />
-                ) : null
-              }
-            />
+            <PlayingGifsContext.Provider
+              value={onScreen && !reducedMotion ? visibleMessages : NO_ONE}
+            >
+              <FlashList
+                ref={list}
+                data={rows}
+                renderItem={renderItem}
+                keyExtractor={keyOf}
+                getItemType={typeOf}
+                extraData={highlighted}
+                onScroll={onScroll}
+                onContentSizeChange={followEnd}
+                onViewableItemsChanged={onViewableItemsChanged}
+                scrollEventThrottle={32}
+                onStartReached={startReached}
+                onStartReachedThreshold={1}
+                maintainVisibleContentPosition={{
+                  autoscrollToBottomThreshold: 0.2,
+                  animateAutoScrollToBottom: true,
+                  startRenderingFromBottom: true,
+                }}
+                keyboardDismissMode="interactive"
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={[styles.content, { paddingTop: 8 + inset }]}
+                scrollIndicatorInsets={{ top: inset }}
+                ListFooterComponent={footer}
+                ListEmptyComponent={
+                  empty ? (
+                    <ActivityIndicator style={styles.spinner} color={palette.textMuted} />
+                  ) : null
+                }
+              />
+            </PlayingGifsContext.Provider>
             {loadingOlder ? (
               <View
                 pointerEvents="none"

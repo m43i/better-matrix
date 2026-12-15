@@ -4721,7 +4721,7 @@ fn turning_linked_gifs_off_should_stop_the_ones_downloading() {
     let (mut s, _) = state();
     s.gifs.loading("https://x/a.gif");
     s.set_show_link_gifs(false);
-    apply(&mut s, Event::GifLoaded { url: "https://x/a.gif".into(), bytes: Arc::from(&b"GIF89a"[..]) });
+    apply(&mut s, Event::GifLoaded { url: "https://x/a.gif".into(), bytes: Some(Arc::from(&b"GIF89a"[..])) });
     assert!(s.gifs.player("https://x/a.gif").is_none());
 }
 
@@ -4854,7 +4854,7 @@ fn an_earlier_fetch_failing_after_a_room_was_opened_again_should_not_undo_the_ne
     apply(&mut s, Event::TimelineChanged { account: id, key: TimelineKey::room("!one:x"), diffs: vec![reset()] });
     assert!(fetch(&mut commands).is_some(), "opening the room again fetches the GIF anew");
     apply(&mut s, Event::Finished { request: first, result: Err("timed out".into()) });
-    apply(&mut s, Event::GifLoaded { url: "https://x.org/a.gif".into(), bytes: Arc::from(&b"GIF89a"[..]) });
+    apply(&mut s, Event::GifLoaded { url: "https://x.org/a.gif".into(), bytes: Some(Arc::from(&b"GIF89a"[..])) });
     assert!(s.gifs.player("https://x.org/a.gif").is_some());
 }
 
@@ -4881,7 +4881,7 @@ fn a_gif_in_a_room_opened_again_should_play_without_downloading_again() {
     s.select_room("!one:x");
     let reset = matrix_core::TimelineDiff::Reset(vec![gif_entry("a")]);
     apply(&mut s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs: vec![reset] });
-    apply(&mut s, Event::GifLoaded { url: "https://x.org/a.gif".into(), bytes: Arc::from(&b"GIF89a"[..]) });
+    apply(&mut s, Event::GifLoaded { url: "https://x.org/a.gif".into(), bytes: Some(Arc::from(&b"GIF89a"[..])) });
     drain(&mut commands);
     s.select_room("!two:x");
     s.select_room("!one:x");
@@ -4930,6 +4930,30 @@ fn with_link_previews_off_no_card_should_be_asked_for() {
     s.set_show_link_previews(false);
     room_with_link(&mut s);
     assert_eq!(previews_asked(&mut commands), 0);
+}
+
+#[test]
+fn an_x_video_that_isnt_a_gif_should_get_a_card_without_another_download() {
+    let (mut s, mut commands) = state();
+    let id = AccountId::new("@a:example.org");
+    with_rooms(&mut s, &id, &["!one:x"], Vec::new());
+    s.select_room("!one:x");
+    let url = "https://x.com/ada/status/123/video/1";
+    let message = Message {
+        event_id: "$post".into(),
+        content: matrix_core::MessageContent::Text { body: url.into(), html: None },
+        ..Message::default()
+    };
+    let entry = TimelineEntry { id: "post".into(), kind: EntryKind::Message(Box::new(message)) };
+    let diffs = vec![TimelineDiff::Reset(vec![entry])];
+    apply(&mut s, Event::TimelineChanged { account: id, key: TimelineKey::room("!one:x"), diffs });
+    let asked = all_commands(&mut commands);
+    assert!(asked.iter().any(|c| matches!(c, Command::FetchGif { url: link } if link == url)));
+    assert!(!asked.iter().any(|c| matches!(c, Command::PreviewLink { .. })));
+    apply(&mut s, Event::GifLoaded { url: url.into(), bytes: None });
+    let asked = all_commands(&mut commands);
+    assert!(asked.iter().any(|c| matches!(c, Command::PreviewLink { url: link, .. } if link == url)));
+    assert!(!asked.iter().any(|c| matches!(c, Command::FetchGif { .. })));
 }
 
 #[test]

@@ -312,6 +312,11 @@ export function wantGif(store: Store, url: string): () => void {
   return store.want(`gif:${url}`, { type: 'FetchGif', data: { url } });
 }
 
+/** A clip the device can't decode falls back to the original message and its link card. */
+export function gifUnplayable(store: Store, url: string): void {
+  store.update((s) => ({ ...s, gifs: { ...s.gifs, [url]: null } }));
+}
+
 /** Forgets a notice once it was shown. */
 export function dismissNotice(store: Store, id: number): void {
   store.update((s): State => ({ ...s, notices: s.notices.filter((n) => n.id !== id) }));

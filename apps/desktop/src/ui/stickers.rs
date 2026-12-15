@@ -261,7 +261,7 @@ fn gif_tile(s: &State, target: ComposerTarget, gif: &FoundGif, p: &Palette) -> E
         .focus_ring(2.0, -2.0, p.accent)
         .instant_changes();
     let frame = match s.picker.players.player(&gif.preview) {
-        Some(player) => frame.pixels_fit(player.pixels(), rune::SurfaceFit::Fill),
+        Some(player) => player.show(frame, rune::SurfaceFit::Fill),
         None => frame,
     };
     let (sent, hovered) = (gif.clone(), gif.preview.clone());

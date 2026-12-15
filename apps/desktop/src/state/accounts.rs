@@ -171,9 +171,9 @@ impl Entry {
     }
 
     /// The link in its text that gets a preview card, if any (see [`TimelineItem::card_link`]).
-    pub fn preview_link(&self, gifs_shown: bool) -> Option<&str> {
+    pub fn preview_link(&self, gifs: Option<&super::GifCache>) -> Option<&str> {
         match &self.kind {
-            EntryView::Message(item) => item.card_link(gifs_shown),
+            EntryView::Message(item) => item.card_link(gifs),
             _ => None,
         }
     }
@@ -715,10 +715,12 @@ pub fn place_code<'a>(edit: &TextEdit, blocks: &'a [matrix_core::html::CodeBlock
 }
 
 impl TimelineItem {
-    /// The link that gets a preview card: the first link that isn't a GIF, else, while linked
-    /// GIFs don't play, the GIF link (which then shows as an ordinary link).
-    pub fn card_link(&self, gifs_shown: bool) -> Option<&str> {
-        self.link.as_deref().or_else(|| self.gif.as_ref().filter(|_| !gifs_shown).map(|gif| gif.url.as_str()))
+    /// When GIFs are off or the link turned out to have no GIF, it can get a card too.
+    pub fn card_link(&self, gifs: Option<&super::GifCache>) -> Option<&str> {
+        self.link.as_deref().or_else(|| {
+            let url = self.gif.as_ref()?.url.as_str();
+            gifs.is_none_or(|cache| cache.broken(url)).then_some(url)
+        })
     }
 
     fn new(message: Message) -> Self {
@@ -2324,7 +2326,7 @@ mod tests {
     #[test]
     fn a_link_beside_a_hidden_spoiler_should_get_no_preview() {
         let item = text("https://secret.example", "<span data-mx-spoiler>a secret</span>");
-        assert_eq!(item.card_link(false), None);
+        assert_eq!(item.card_link(None), None);
     }
 
     #[test]
@@ -2337,14 +2339,14 @@ mod tests {
     #[test]
     fn a_link_in_text_without_a_spoiler_should_get_a_preview() {
         let item = text("https://matrix.org", "<b>https://matrix.org</b>");
-        assert_eq!(item.card_link(false), Some("https://matrix.org"));
+        assert_eq!(item.card_link(None), Some("https://matrix.org"));
     }
 
     #[test]
     fn a_link_in_a_notice_should_get_a_preview() {
         let content = MessageContent::Notice { body: "Report: https://ci.example/report".into(), html: None };
         let item = TimelineItem::new(Message { content, ..Message::default() });
-        assert_eq!(item.card_link(true), Some("https://ci.example/report"));
+        assert_eq!(item.card_link(Some(&crate::state::GifCache::default())), Some("https://ci.example/report"));
     }
 
     #[test]

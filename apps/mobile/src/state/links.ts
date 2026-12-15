@@ -1,6 +1,6 @@
 // Links in message text, as matrix-core finds them (packages/matrix-core/src/links.rs): web
-// addresses without the punctuation around them, which of them is a GIF (Giphy, Tenor, Imgur, or
-// a `.gif` file) and which gets a preview card. Kept in step with the Rust so both apps show the
+// addresses without the punctuation around them, which of them is a GIF (Giphy, Tenor, Imgur, X
+// or a `.gif` file) and which gets a preview card. Kept in step with the Rust so both apps show the
 // same card and the same GIF for a message.
 
 /** Where in `text` its links are, as `[start, end)` offsets, in order. */
@@ -56,8 +56,8 @@ function unwrapLink(word: string) {
   return { start: word.length - opened.length, link };
 }
 
-/** Where a link's GIF lives: the file itself, or a page whose `og:image` is the GIF. */
-export type GifSource = { file: string } | { page: string };
+/** Where a link's GIF lives. The engine resolves X attachments and checks their media type. */
+export type GifSource = { file: string } | { page: string } | { tweet: string; index: number };
 
 /** The GIF behind a link, if the link is one. */
 export function gifSource(link: string): GifSource | null {
@@ -97,6 +97,25 @@ export function gifSource(link: string): GifSource | null {
       if (last.endsWith('.gifv'))
         return { file: `https://i.imgur.com/${last.slice(0, -'.gifv'.length)}.gif` };
       break;
+    case 'x.com':
+    case 'mobile.x.com':
+    case 'twitter.com':
+    case 'mobile.twitter.com': {
+      const match = /^(?:[A-Za-z0-9_]{1,15}|i\/web)\/status\/([1-9]\d{0,19})\/video\/([1-4])$/.exec(
+        path,
+      );
+
+      if (match?.[1]) return { tweet: match[1], index: Number(match[2]) - 1 };
+      break;
+    }
+
+    case 'video.twimg.com': {
+      const file = link.split('#')[0];
+
+      if (file && /^https:\/\/video\.twimg\.com\/tweet_video\/[\w-]+\.mp4(?:\?.*)?$/.test(file))
+        return { file };
+      break;
+    }
   }
 
   if (last.toLowerCase().endsWith('.gif')) return { file: link.split(/[?#]/)[0] ?? link };

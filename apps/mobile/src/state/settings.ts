@@ -25,7 +25,7 @@ export interface Settings {
   nameFormat: NameFormat;
   /** The custom format last applied, kept while a preset shows names, for choosing Custom again. */
   customNames: CustomNames;
-  /** Play GIFs behind Giphy, Tenor and Imgur links inline. */
+  /** Play GIFs behind Giphy, Tenor, Imgur and X links inline. */
   showLinkGifs: boolean;
   /**
    * Draw shared places on a map from OpenStreetMap, which the device fetches (so OpenStreetMap

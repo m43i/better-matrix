@@ -459,10 +459,13 @@ see who is typing there.
   - Fallback initials: first letters of the display name's first two words, one for a single
     word, or the user ID's local part's first letter, never the server. Below 24 pt, one letter.
 - **Linked GIFs:** Giphy, Tenor (share pages, via `og:image`, in any language Tenor shares
-  them in: `view/…`, `de/view/…`, `pt-BR/view/…`), Imgur and direct `.gif` links resolve in
-  `matrix_core::links` (mirrored by the phones' `state/links.ts`). The engine fetches them with
-  a size limit (1 MiB page, 15 MiB GIF). Only GIF files play: a link to WebP or MP4 media
-  isn't a GIF link and gets a link card.
+  them in: `view/…`, `de/view/…`, `pt-BR/view/…`), Imgur, X (Twitter) and direct `.gif` links
+  resolve in `matrix_core::links` (mirrored by the phones' `state/links.ts`). The engine limits
+  the page or embed data to 1 MiB and the animation to 15 MiB.
+  - Only explicit X media links (`/status/<id>/video/<n>`) ask X's public embed service
+    about a post. The number picks an attachment among all media, starting at one. Only
+    `animated_gif` plays, from a `video.twimg.com/tweet_video/` MP4, also recognised as a
+    direct link. Plain posts and ordinary videos keep their link cards.
   - A message with a GIF link shows its other text, then the GIF like an attachment, link
     hidden; a bare link shows the GIF alone. Prepared once on arrival (`TimelineItem::gif`).
   - Its frame is always `GIF_HEIGHT` (160 points) tall, a placeholder of that height until the

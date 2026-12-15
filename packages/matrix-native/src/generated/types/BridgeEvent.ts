@@ -29,9 +29,9 @@ path: string, } } | { "type": "GifFile", "data": {
  */
 url: string, 
 /**
- * The file, an absolute path.
+ * Absolute path to the GIF or silent MP4, absent when the link has no GIF.
  */
-path: string, } } | { "type": "MediaFailed", "data": { 
+path: string | null, } } | { "type": "MediaFailed", "data": { 
 /**
  * The `FetchMedia` request it answers, when it was media.
  */

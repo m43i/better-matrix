@@ -37,6 +37,32 @@ describe('links', () => {
 });
 
 describe('gifSource', () => {
+  it('should select a single X attachment without rounding the post ID', () => {
+    const tweet = '2132360215660220769';
+    const url = `https://x.com/vishalvinjapuri/status/${tweet}/video/1`;
+    expect(gifSource(url)).toEqual({ tweet, index: 0 });
+    expect(gifSource(`https://mobile.twitter.com/ada/status/${tweet}/video/2?s=20`)).toEqual({
+      tweet,
+      index: 1,
+    });
+    expect(findPreviewLink(url)).toBeNull();
+  });
+
+  it('should recognise direct X GIF files and leave other posts and videos as links', () => {
+    const file = 'https://video.twimg.com/tweet_video/clip_1.mp4?tag=12';
+    expect(gifSource(file)).toEqual({ file });
+
+    for (const link of [
+      'https://x.com/ada/status/123',
+      'https://x.com/ada/status/123/photo/1',
+      'https://twitter.com/ada/status/123/video/0',
+      'https://x.com.example.org/ada/status/123/video/1',
+      'https://video.twimg.com/ext_tw_video/123/vid/clip.mp4',
+    ]) {
+      expect(findPreviewLink(link)).toBe(link);
+    }
+  });
+
   it('should point a Giphy page at its GIF', () => {
     expect(gifSource('https://giphy.com/gifs/cat-typing-JIX9t2j0ZTN9S')).toEqual({
       file: 'https://i.giphy.com/JIX9t2j0ZTN9S.gif',

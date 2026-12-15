@@ -964,8 +964,9 @@ fn message_parts(
         inside.push(ruled);
     }
     // A link's card, below the text, once the homeserver described the page.
-    if let Some((url, card)) =
-        item.card_link(cx.show_gifs).and_then(|url| Some((url, cx.link_previews?.get(cx.account, url)?)))
+    if let Some((url, card)) = item
+        .card_link(cx.show_gifs.then_some(cx.gifs))
+        .and_then(|url| Some((url, cx.link_previews?.get(cx.account, url)?)))
     {
         let held = cx.hides(message).then(|| (cx.account.clone(), message.event_id.clone()));
         let key = cx.key(&format!("link-{}", message.event_id));
@@ -1755,7 +1756,7 @@ fn linked_gif(url: &str, max_width: f32, gifs: &GifCache, p: &Palette) -> El {
         .instant_changes();
     match player {
         // Too wide a GIF for the room keeps its shape, centred in the frame.
-        Some(player) => frame.pixels_fit(player.pixels(), rune::SurfaceFit::Fit),
+        Some(player) => player.show(frame, rune::SurfaceFit::Fit),
         None => frame.center().child(text("GIF").font(font::SECTION).color(p.text_muted)),
     }
 }

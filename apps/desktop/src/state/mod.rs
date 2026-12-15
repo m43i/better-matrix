@@ -1959,8 +1959,13 @@ impl State {
             Event::Typing { .. } => {}
             Event::GifLoaded { url, bytes } => {
                 // Each cache takes it only if it was waiting for it.
-                self.picker.players.loaded(url.clone(), std::sync::Arc::clone(&bytes));
-                self.gifs.loaded(url, bytes);
+                if let Some(bytes) = bytes {
+                    self.picker.players.loaded(url.clone(), std::sync::Arc::clone(&bytes));
+                    self.gifs.loaded(url, bytes);
+                } else {
+                    self.picker.players.unavailable(url.clone());
+                    self.gifs.unavailable(url);
+                }
                 // It may have scrolled away while downloading: it plays only if still shown.
                 self.fetch_linked(std::time::Instant::now());
             }
@@ -3085,6 +3090,10 @@ impl State {
         }
         // Images decoded since the last frame count at their exact size from now on.
         changed |= self.media.measure();
+        if self.gifs.poll_videos(!self.any_window_focused() || self.reduced_motion.get()) {
+            self.fetch_linked(now);
+            changed = true;
+        }
         // Every window's composers: a thumbnail another window shows stays.
         let mut thumbnails = std::mem::take(&mut self.upload_thumbnails);
         changed |= thumbnails.sync(&self.media, self.all_composers().flat_map(|c| c.attachments.iter()));
@@ -3478,7 +3487,7 @@ impl State {
         if !self.settings.show_link_previews {
             return;
         }
-        let gifs = self.settings.show_link_gifs;
+        let gifs = self.settings.show_link_gifs.then_some(&self.gifs);
         let shown: HashSet<link_previews::LinkKey> = self
             .entries_on_screen()
             .filter_map(|((account, _), entry)| Some((account.clone(), entry.preview_link(gifs)?.to_owned())))
@@ -3539,7 +3548,7 @@ impl State {
             if self.settings.show_link_previews
                 && !held
                 && let Some((media, size)) = entry
-                    .preview_link(self.settings.show_link_gifs)
+                    .preview_link(self.settings.show_link_gifs.then_some(&self.gifs))
                     .and_then(|url| self.link_previews.get(account, url))
                     .and_then(|card| card.image.as_ref())
             {

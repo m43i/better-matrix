@@ -774,7 +774,11 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     them stays calm; a player starts held when it wouldn't play. Every preview streams
     (`GifCache::for_previews`), so a grid of still previews holds one decoded frame and its
     file each.
-  - A download that isn't a GIF (`GIF8`) is marked broken: the link shows as text.
+  - X delivers GIFs as silent MP4s ([0006](0006-timelines.md)). These use Rune's muted,
+    looping `Player::stream` over the downloaded bytes, with the same player and file limits.
+    Their surfaces follow focus and reduced motion separately from the animated-image switch.
+    A link with no animation (`GifLoaded` without bytes) or a clip the player cannot decode
+    shows as a link again and can get a card.
 - **Retries:** a failed download (media or linked GIF) waits 5 s, doubling up to 5 minutes, and
   is fetched again only if still on screen (`state::retry::Retries`). `poll` wakes when the
   next wait ends; a success forgets the failures. A linked GIF's failure counts only for the

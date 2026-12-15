@@ -185,12 +185,16 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
 
 /** What a message shows, whatever its layout: the GIF behind a link and the link with a card. */
 function useShown(message: Message) {
-  const showGifs = useStore((s) => s.settings.showLinkGifs);
-  const showPreviews = useStore((s) => s.settings.showLinkPreviews);
   const item = prepare(message);
 
+  const showGifs = useStore(
+    (s) => s.settings.showLinkGifs && item.gif !== null && s.gifs[item.gif.url] !== null,
+  );
+
+  const showPreviews = useStore((s) => s.settings.showLinkPreviews);
+
   return {
-    gif: showGifs && item.gif ? item.gif : null,
+    gif: showGifs ? item.gif : null,
     link: showPreviews ? cardLink(item, showGifs) : null,
   };
 }

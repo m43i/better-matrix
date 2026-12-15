@@ -31,8 +31,8 @@ pub enum BridgeEvent {
     GifFile {
         /// The link it was fetched for.
         url: String,
-        /// The file, an absolute path.
-        path: String,
+        /// Absolute path to the GIF or silent MP4, absent when the link has no GIF.
+        path: Option<String>,
     },
     /// Media arrived but couldn't be written to the cache.
     MediaFailed {
@@ -139,8 +139,9 @@ pub(crate) fn to_json(cache_dir: &Path, event: Event) -> Option<String> {
             serde_json::to_string(&bridged)
         }
         Event::GifLoaded { url, bytes } => {
-            let bridged = match write_file(&cache_dir.join("gifs"), &key_of(&url), "gif", &bytes) {
-                Ok(path) => BridgeEvent::GifFile { url, path: path_string(&path) },
+            let file = bytes.map(|bytes| write_file(&cache_dir.join("gifs"), &key_of(&url), extension(&bytes), &bytes));
+            let bridged = match file.transpose() {
+                Ok(path) => BridgeEvent::GifFile { url, path: path.as_deref().map(path_string) },
                 Err(error) => BridgeEvent::MediaFailed { request: None, error: error.to_string() },
             };
             serde_json::to_string(&bridged)
@@ -246,10 +247,22 @@ mod tests {
     #[test]
     fn a_linked_gif_should_reach_the_app_as_a_file() {
         let cache = tempfile::tempdir().unwrap();
-        let event = Event::GifLoaded { url: "https://example.org/a.gif".into(), bytes: Arc::from(&b"GIF89a"[..]) };
+        let event =
+            Event::GifLoaded { url: "https://example.org/a.gif".into(), bytes: Some(Arc::from(&b"GIF89a"[..])) };
         let json: serde_json::Value = serde_json::from_str(&to_json(cache.path(), event).unwrap()).unwrap();
         assert_eq!(json["type"], "GifFile");
         assert!(json["data"]["path"].as_str().unwrap().ends_with(".gif"));
+    }
+
+    #[test]
+    fn a_video_gif_should_keep_its_mp4_extension_on_the_phone() {
+        let cache = tempfile::tempdir().unwrap();
+        let event = Event::GifLoaded {
+            url: "https://x.com/ada/status/123/video/1".into(),
+            bytes: Some(Arc::from(&b"\0\0\0\x18ftypiso5"[..])),
+        };
+        let json: serde_json::Value = serde_json::from_str(&to_json(cache.path(), event).unwrap()).unwrap();
+        assert!(json["data"]["path"].as_str().unwrap().ends_with(".mp4"));
     }
 
     #[test]

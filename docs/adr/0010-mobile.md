@@ -105,7 +105,9 @@ Date: 2026-11-16
   interfaces instead of replacing modules.
 - **Bytes become files.** `MediaLoaded` and `GifLoaded` are written under the cache directory,
   named by what they are, and reported as `MediaFile` / `GifFile` with the path; image and
-  video views open the file directly. Uploads go the other way as paths (`Upload::Path`);
+  video views open the file directly. X GIFs keep their MP4 extension and play muted on
+  repeat in `expo-video` while their row is visible and motion is allowed. A `GifFile` with
+  no path restores the link and its card. Uploads go the other way as paths (`Upload::Path`);
   `Upload::Bytes` doesn't cross.
 - **Events leave on one thread** (`bridge-events`) in the engine's order; calling JavaScript
   from it blocks until JavaScript has handled the call, so the engine's threads never wait on
