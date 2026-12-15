@@ -84,18 +84,16 @@ Date: 2026-11-22
   (desktop), a switch (phones); private by default. Off, every read (an open timeline's,
   `Command::MarkRoomRead`, the command line's `rooms mark-read`) sends its receipt as
   `m.read.private`, never `m.read`; the fully-read marker moves as ADR 0006 says, and others'
-  receipts still show. The engine decides per read (`Account::read_receipt_type`), apart from the
-  other choices, and errs private: public only when no opt-out is on its way (counted from the
-  moment `SetSafety` arrives, before its turn in the queue), this device's synced copy turns them
-  on (so another session's opt-out counts as soon as it syncs), and the server's copy does too. That copy is read at the first read and kept, tagged with a generation that any
-  sync bringing `im.vector.web.settings` bumps (it is read again at the next read) and that the
-  user's own save bumps as it stores the saved choice, so an answer read before either never
-  counts; a read goes out public only if its generation still holds, and this device's copy
-  still lets it, when it is sent (the sync handler bumps the generation before anything else). An opt-out
-  drops the kept copy before it saves, so one whose answer is lost has the server asked again.
-  While the server can't be read (5 s), reads go out private. Turning receipts back on takes
-  effect once the next sync brings the change here. A public receipt sent before the switch stays where it was. Typing notices are
-  unaffected.
+  receipts still show. The engine checks each receipt separately (`Account::read_receipt_type`)
+  just before handing it to the SDK, after any fully-read marker, thread receipt or scan for
+  unread events. A public receipt requires an explicit opt-in in this device's synced copy
+  and a fresh opt-in from the server. This costs a settings request for each potentially
+  public receipt, so another session's opt-out takes effect even before the next sync.
+  The server has five seconds to answer. A failed check keeps the read private.
+  The engine remembers only opt-outs, until a sync brings `im.vector.web.settings` or the
+  user saves a new choice. Both advance the generation, invalidating checks in progress.
+  A pending opt-out counts from the moment `SetSafety` arrives, before its turn in the queue.
+  A public receipt already sent stays where it was. Typing notices are unaffected.
 - **Pictures in invitations:** with `invite_pictures` off, invitations show initials for the
   room and the inviter everywhere they appear, and their pictures are never fetched.
 - **Media:** `ShowMedia::{Always, Private, Never}` (MSC4278's `on`, `private`, `off`). `Private`

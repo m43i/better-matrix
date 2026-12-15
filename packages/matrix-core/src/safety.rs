@@ -208,42 +208,37 @@ pub(crate) struct ReceiptChoice {
     opting_out: AtomicUsize,
     /// Bumped whenever a sync brings Element's settings: an answer read before is stale.
     generation: AtomicU64,
-    /// The server's `sendReadReceipts`, as last read or saved, with the generation it holds for.
-    server: std::sync::Mutex<Option<(u64, bool)>>,
+    /// Only an opt-out can be reused. Another session may have turned receipts off since
+    /// the last server answer, before this device's next sync.
+    private_at: std::sync::Mutex<Option<u64>>,
 }
 
 impl ReceiptChoice {
-    /// Whether no opt-out is on its way.
-    fn sends(&self) -> bool {
-        self.opting_out.load(Ordering::SeqCst) == 0
-    }
-
     fn generation(&self) -> u64 {
         self.generation.load(Ordering::SeqCst)
     }
 
-    /// The server's answer, if one holds for `generation`.
-    fn known(&self, generation: u64) -> Option<bool> {
-        let known = self.server.lock().ok().and_then(|server| *server);
-        known.filter(|(at, _)| *at == generation).map(|(_, send)| send)
+    /// No pending or confirmed opt-out, and no sync or save since the read started.
+    fn may_send(&self, generation: u64) -> bool {
+        self.private_at.lock().is_ok_and(|at| *at != Some(generation))
+            && self.opting_out.load(Ordering::SeqCst) == 0
+            && self.generation() == generation
     }
 
-    /// The server's answer, read at `generation`: kept unless a sync or a save came since. The
-    /// generation is checked under the lock a save takes, so an older answer can't replace it.
-    fn remember(&self, generation: u64, send: bool) {
-        if let Ok(mut server) = self.server.lock()
+    /// Remember a refusal until the next sync or save. An older response must never
+    /// overwrite a more recent opt-out.
+    fn keep_private(&self, generation: u64) {
+        if let Ok(mut at) = self.private_at.lock()
             && self.generation() == generation
         {
-            *server = Some((generation, send));
+            *at = Some(generation);
         }
     }
 
-    /// The user's own choice, just saved: a generation of its own, so no answer read before it,
-    /// and no read that began before it, counts. It holds until a sync brings the settings again.
     fn saved(&self, send: bool) {
-        if let Ok(mut server) = self.server.lock() {
+        if let Ok(mut at) = self.private_at.lock() {
             let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-            *server = Some((generation, send));
+            *at = (!send).then_some(generation);
         }
     }
 
@@ -351,21 +346,15 @@ impl Account {
         Ok(read(&ignored, &media, &invites, &settings))
     }
 
-    /// The receipt a read goes out as: public `m.read` only when the user turned receipts on and
-    /// nothing says otherwise, else `m.read.private`, which still counts for the user's own sessions. Private
-    /// while an opt-out is on its way, when this device's copy says so (another session's choice
-    /// counts as soon as it syncs), and unless the server's copy, as last read, lets them go: it is
-    /// read again after a sync brings Element's settings, and private stands in while it can't be.
-    /// Everything it looks at must still hold when it answers: a save or a sync meanwhile (a new
-    /// generation), or an opt-out this device's copy took in meanwhile, makes it private.
+    /// Each public receipt needs a fresh opt-in from the server and this device's synced
+    /// copy. An opt-out, a sync or a save during the check keeps the receipt private.
     pub(crate) async fn read_receipt_type(&self) -> ReceiptType {
         let generation = self.receipts.generation();
-        let send = self.receipts.sends()
+        let send = self.receipts.may_send(generation)
             && self.local_sends_read_receipts().await
             && self.server_sends_read_receipts(generation).await
             && self.local_sends_read_receipts().await
-            && self.receipts.sends()
-            && self.receipts.generation() == generation;
+            && self.receipts.may_send(generation);
         if send { ReceiptType::Read } else { ReceiptType::ReadPrivate }
     }
 
@@ -374,21 +363,14 @@ impl Account {
         self.local_account_data(ELEMENT_SETTINGS).await.is_ok_and(|settings| sends_read_receipts(&settings))
     }
 
-    /// Whether the server's copy of Element's settings, as of `generation`, lets reads go out as
-    /// public receipts: the answer last read or saved, else asked now; `false` when it can't be.
     async fn server_sends_read_receipts(&self, generation: u64) -> bool {
-        if let Some(send) = self.receipts.known(generation) {
-            return send;
-        }
         let read = tokio::time::timeout(RECEIPT_CHOICE_WAIT, self.server_account_data(ELEMENT_SETTINGS)).await;
-        match read {
-            Ok(Ok(settings)) => {
-                let send = sends_read_receipts(&settings);
-                self.receipts.remember(generation, send);
-                send
-            }
-            _ => false,
+        let Ok(Ok(settings)) = read else { return false };
+        if sends_read_receipts(&settings) {
+            return true;
         }
+        self.receipts.keep_private(generation);
+        false
     }
 
     /// Notes an opt-out being asked for: reads go out private until the returned guard drops,

@@ -538,16 +538,17 @@ see who is typing there.
   (`state/readers.ts`, indexes per immutable list).
 - **Read receipts:** the desktop sends `Command::MarkRead` when an open timeline changes while
   the window is focused, and for each open timeline when focus returns.
-  - Room reads send the main timeline's read receipt (public `m.read`, or `m.read.private` when
-    the user keeps reads private, ADR 0011; `thread_id: main`) and then the private,
-    cross-device `m.fully_read` marker. A room read never covers threads: a thread's reply stays
+  - Room reads send the private, cross-device `m.fully_read` marker when due, then check
+    privacy and send the main timeline's receipt (`thread_id: main`, public `m.read` or
+    private `m.read.private`, ADR 0011). A room read never covers threads: a thread's reply stays
     unread (its notification, its dot) until the thread itself is read. While a "New" boundary
     remains unseen, only the receipt advances; reaching the boundary advances the fully-read
     marker too. Thread reads use their threaded receipt and never advance the room-wide
     fully-read marker. Since the SDK counts thread replies after the main timeline's receipt as
     unread, a thread read (to the reply it settled once, so a reply arriving meanwhile isn't
-    taken along) is followed by one unthreaded receipt on the room's newest event once every
-    message the device holds back to the last room-wide read, or the room's start, is covered by
+    taken along) is followed by one unthreaded receipt, with privacy checked again, on the
+    room's newest event once every message the device holds back to the last room-wide read,
+    or the room's start, is covered by
     the main timeline's receipt or its own thread's (`read_room_once_all_read`), judged by where
     the receipts stand, never by when they were sent; a cache reaching neither proves nothing
     and sends nothing. The engine remembers the reads it sent this run, by room and timeline

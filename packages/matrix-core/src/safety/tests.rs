@@ -19,7 +19,9 @@ impl Homeserver {
         let server = crate::test_server::Server::new(move |request| {
             let line = request.lines().next().unwrap_or_default().to_owned();
             let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
-            if line.starts_with("PUT") || line.starts_with("POST") && path.contains("/report") {
+            if line.starts_with("PUT")
+                || line.starts_with("POST") && (path.contains("/report") || path.ends_with("/read_markers"))
+            {
                 let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
                 let body: Value = serde_json::from_str(body).unwrap_or(Value::Null);
                 if path.contains("/account_data/") {
@@ -411,6 +413,16 @@ async fn a_read_before_the_choice_syncs_here_should_follow_the_servers_copy() {
 }
 
 #[tokio::test]
+async fn a_read_after_another_session_opts_out_should_stay_private_even_before_sync() {
+    let server = Homeserver::new(json!([{ "type": ELEMENT_SETTINGS, "content": { "sendReadReceipts": true } }]));
+    let account = server.synced_account().await;
+    assert_eq!(account.read_receipt_type().await, ReceiptType::Read);
+    account.save_account_data(ELEMENT_SETTINGS, &json!({ "sendReadReceipts": false })).await.unwrap();
+    account.mark_room_read("!room:example.org").await.unwrap();
+    assert_eq!(server.sent("/read_markers"), [json!({"m.fully_read":"$root", "m.read.private":"$root"})]);
+}
+
+#[tokio::test]
 async fn a_read_while_an_opt_out_waits_its_turn_should_go_out_private() {
     let server = Homeserver::new(json!([{ "type": ELEMENT_SETTINGS, "content": { "sendReadReceipts": true } }]));
     let account = server.synced_account().await;
@@ -421,13 +433,13 @@ async fn a_read_while_an_opt_out_waits_its_turn_should_go_out_private() {
 }
 
 #[tokio::test]
-async fn a_sync_bringing_elements_settings_should_make_the_next_read_ask_the_server_again() {
+async fn a_sync_bringing_elements_settings_should_allow_a_fresh_opt_in() {
     let server = Homeserver::new(json!([{ "type": ELEMENT_SETTINGS, "content": { "sendReadReceipts": true } }]));
     let account = server.synced_account().await;
-    assert_eq!(account.read_receipt_type().await, ReceiptType::Read);
-    account.save_account_data(ELEMENT_SETTINGS, &json!({ "sendReadReceipts": false })).await.unwrap();
-    account.receipts.forget();
+    account.receipts.saved(false);
     assert_eq!(account.read_receipt_type().await, ReceiptType::ReadPrivate);
+    account.receipts.forget();
+    assert_eq!(account.read_receipt_type().await, ReceiptType::Read);
 }
 
 #[tokio::test]
@@ -512,7 +524,7 @@ async fn an_older_answer_should_not_replace_an_opt_out_saved_after_it_was_asked(
     account.receipts.saved(false);
     server.release.send(()).unwrap();
     assert_eq!(read.await.unwrap(), ReceiptType::ReadPrivate);
-    assert_eq!(account.receipts.known(account.receipts.generation()), Some(false));
+    assert!(!account.receipts.may_send(account.receipts.generation()));
 }
 
 #[tokio::test]
