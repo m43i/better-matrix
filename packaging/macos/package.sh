@@ -24,9 +24,8 @@ sed "s/@VERSION@/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.pl
 iconset=dist/better-matrix.iconset
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" packaging/icons/better-matrix-1024.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
-  double=$((size * 2))
-  sips -z "$double" "$double" packaging/icons/better-matrix-1024.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+  packaging/macos/icon.sh "$size" "$iconset/icon_${size}x${size}.png"
+  packaging/macos/icon.sh "$((size * 2))" "$iconset/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/better-matrix.icns"
 

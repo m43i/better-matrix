@@ -1,5 +1,5 @@
-//! Compiles the message catalogs in `i18n/` into the binary (see `src/i18n.rs`) and embeds the
-//! app icon and version info in the Windows executable (ADR 0001).
+//! Compiles the message catalogs in `i18n/` (see `src/i18n.rs`) and prepares the macOS and
+//! Windows app icons and Windows version info (ADR 0001).
 
 use std::{env, fs, io, path::Path};
 
@@ -8,8 +8,20 @@ fn main() -> io::Result<()> {
     let out = Path::new(&out);
     rune_i18n::codegen::generate(Path::new("i18n"), out)?;
     println!("cargo:rerun-if-changed=build.rs");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        windows_resources(out)?;
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => macos_icon(out),
+        Ok("windows") => windows_resources(out),
+        _ => Ok(()),
+    }
+}
+
+fn macos_icon(out: &Path) -> io::Result<()> {
+    let script = "../../packaging/macos/icon.sh";
+    println!("cargo:rerun-if-changed={script}");
+    println!("cargo:rerun-if-changed=../../packaging/icons/better-matrix-1024.png");
+    let status = std::process::Command::new(script).arg("512").arg(out.join("better-matrix.png")).status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("could not render the macOS app icon: {status}")));
     }
     Ok(())
 }

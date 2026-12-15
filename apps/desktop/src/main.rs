@@ -1198,7 +1198,7 @@ fn run_app() {
     // Cargo launches a bare binary on macOS, so the Dock has no bundle icon to load.
     #[cfg(target_os = "macos")]
     if std::env::current_exe().is_ok_and(|path| platform::launch::app_bundle(&path).is_none()) {
-        let icon = include_bytes!("../../../packaging/icons/better-matrix-512.png");
+        let icon = include_bytes!(concat!(env!("OUT_DIR"), "/better-matrix.png"));
         if let Err(error) = rune::set_app_icon(icon.as_slice()) {
             eprintln!("better-matrix: could not set the Dock icon: {error}");
         }
