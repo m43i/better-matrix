@@ -97,7 +97,14 @@ export function editedPacks(
       const images = [...pack.images];
 
       edit.data.forEach((added, index) => {
-        const url = addedImageUrl(serial, index);
+        const source = added.source;
+
+        const original =
+          source.type === 'Media'
+            ? packs.flatMap((p) => p.images).find((image) => image.media === source.data.media)
+            : undefined;
+
+        const url = original?.url ?? addedImageUrl(serial, index);
 
         const name =
           added.source.type === 'File'

@@ -101,7 +101,7 @@ impl Suggestion {
             Self::Room { room_id, .. } => format!("room-{room_id}"),
             Self::Tag(tag) => format!("tag-{tag}"),
             Self::Emoji { code, .. } => format!("emoji-{code}"),
-            Self::Custom(image) => format!("custom-{}", image.url),
+            Self::Custom(image) => format!("custom-{}:{}", image.url, image.shortcode),
             Self::Command(command) => format!("command-{}", command.name()),
         }
     }
@@ -256,10 +256,12 @@ impl State {
             }
             Trigger::Emoji => {
                 let typed_lower = typed.to_lowercase();
+                let mut seen = std::collections::HashSet::new();
                 found.extend(
                     self.image_packs(&account.summary.id, room_id)
                         .flat_map(|pack| pack.images.iter())
                         .filter(|image| image.emoticon && image.shortcode.to_lowercase().contains(&typed_lower))
+                        .filter(|image| seen.insert((&image.url, &image.shortcode)))
                         .take(MOST)
                         .cloned()
                         .map(Suggestion::Custom),

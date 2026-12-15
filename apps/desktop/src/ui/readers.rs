@@ -185,6 +185,7 @@ pub fn panels(
             },
         )
         .on_visible_rows(|s: &mut State, range| s.readers_shown(range));
+    let mut save_emoji = None;
     let (title, anchor, align) = match which {
         MessagePeople::Readers => (
             text(tp!("message.seen_by", people.len())).font(font::BODY_STRONG).color(p.text).truncate(),
@@ -193,6 +194,9 @@ pub fn panels(
         ),
         MessagePeople::Reactors(reaction) if reaction.starts_with("mxc://") => {
             let mine = people.user_ids().any(|id| id == account.summary.id.as_str());
+            if account.reaction_media(&key.room_id, reaction, mine).is_some() {
+                save_emoji = super::emoji::save_action(s, key, reaction, None, p);
+            }
             (
                 row()
                     .gap(6.0)
@@ -218,6 +222,7 @@ pub fn panels(
         .key("readers-panel")
         .w(280.0)
         .child(row().w_full().px(12.0).py(8.0).child(title.key("readers-title").shrink()))
+        .children(save_emoji)
         .child(col().w_full().max_h(320.0).scroll(ScrollSpec { stick_bottom: false }).child(rows));
     let mut panels = vec![super::components::popover(panel, anchor, Side::Top, align, 6.0)];
     if let Some(menu) = member.filter(|menu| people.user_ids().any(|id| id == menu.user_id)) {

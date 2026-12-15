@@ -260,7 +260,11 @@ function releases(): Message[] {
 
   list[0] = { ...list[0]!, highlighted: true };
   list[4] = { ...list[4]!, highlighted: true };
-  list[5] = { ...list[5]!, edited: true };
+  list[5] = {
+    ...list[5]!,
+    edited: true,
+    reactions: [{ key: DEMO_PACK_IMAGES.wave, count: 1, mine: false, senders: [GRACE] }],
+  };
 
   return list;
 }
