@@ -176,6 +176,7 @@ export function EmojiPicker({
 
   const cell = (emoji: Cell, place: string) => {
     const { entry } = emoji;
+    const remove = entry?.pack.editable ? () => custom.onRemove(entry) : undefined;
 
     return (
       <Pressable
@@ -184,7 +185,12 @@ export function EmojiPicker({
         accessibilityRole="button"
         accessibilityLabel={emoji.label}
         onPress={() => choose(emoji)}
-        onLongPress={entry?.pack.editable ? () => custom.onRemove(entry) : undefined}
+        // Without a handler, releasing a long press would pick a read-only emoji.
+        onLongPress={entry ? () => remove?.() : undefined}
+        accessibilityActions={
+          remove ? [{ name: 'longpress', label: t('packs.remove') }] : undefined
+        }
+        onAccessibilityAction={remove}
         android_ripple={{ color: palette.hover, borderless: true, radius: CELL / 2 }}
         style={({ pressed }) => [
           styles.cell,

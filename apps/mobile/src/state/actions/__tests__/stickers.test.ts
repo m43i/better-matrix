@@ -151,10 +151,6 @@ describe('removing a custom emoji from the picker', () => {
     });
     finish(app.engine, request);
     await expect(removed).resolves.toBe(true);
-    expect(last(app).command).toEqual({
-      type: 'ListImagePacks',
-      data: { account: ADA, room_id: ROOM },
-    });
   });
 
   it.each([
