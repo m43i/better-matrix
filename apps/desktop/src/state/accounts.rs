@@ -1403,6 +1403,54 @@ impl AccountData {
         self.stale_members.remove(room_id);
     }
 
+    /// The most recently active unread thread and the number available. Prefer its root for
+    /// context, falling back to the room preview's reply when the root isn't loaded.
+    pub fn unread_threads<'a>(
+        &'a self,
+        room: &RoomSummary,
+        active: Option<&str>,
+    ) -> Option<(&'a str, &'a Message, usize)> {
+        let mut fallback = self.latest.get(&room.room_id).and_then(|message| {
+            let root = message.unread_thread.as_deref()?;
+            ((room.unread > 0 || room.mentions > 0) && Some(root) != active && !self.ignores(&message.sender_id))
+                .then_some((root, message))
+        });
+        let mut newest = None;
+        let mut at = 0;
+        let mut count = 0;
+        if let Some(timeline) = self.timeline(&TimelineKey::room(&room.room_id)) {
+            for message in timeline.messages() {
+                let Some(thread) = &message.thread else { continue };
+                let root = message.event_id.as_str();
+                if fallback.is_some_and(|(id, _)| id == root) {
+                    fallback = None;
+                }
+                if !thread.unread
+                    || message.pending
+                    || Some(root) == active
+                    || matches!(message.content, MessageContent::Call(_))
+                    || self.ignores(&message.sender_id)
+                    || thread.latest.as_ref().is_some_and(|latest| self.ignores(&latest.id))
+                {
+                    continue;
+                }
+                count += 1;
+                let time = thread.latest_at.unwrap_or(message.timestamp_ms);
+                if time >= at {
+                    at = time;
+                    newest = Some((root, message));
+                }
+            }
+        }
+        if let Some((root, reply)) = fallback {
+            count += 1;
+            if reply.timestamp_ms >= at {
+                newest = Some((root, reply));
+            }
+        }
+        newest.map(|(root, message)| (root, message, count))
+    }
+
     /// The newest message in a room: from its timeline when open, else from sync. Never one
     /// from someone the user ignores, whose messages a kept timeline may still hold until the
     /// engine reloads it.
@@ -2148,6 +2196,12 @@ impl Accounts {
             timeline.messages().find(|message| message.event_id == read).map(|message| message.timestamp_ms)
         });
         let Some(read_at) = read_at else { return };
+        if let Some(latest) = self.get_mut(id).and_then(|account| account.latest.get_mut(room_id))
+            && latest.unread_thread.as_deref() == Some(root)
+            && read_at >= latest.timestamp_ms
+        {
+            latest.unread_thread = None;
+        }
         let Some(timeline) =
             self.get_mut(id).and_then(|account| account.timelines.get_mut(&TimelineKey::room(room_id)))
         else {
@@ -2603,6 +2657,19 @@ mod tests {
         account.rooms = vec![room("!a"), room("!b"), room("!c"), dm("!dg", "@grace"), dm("!dk", "@kai")];
         account.spaces = vec![space("!s", &["!a", "!t"], &["@grace"]), space("!t", &["!b", "!s"], &[])];
         account
+    }
+
+    #[test]
+    fn the_unread_thread_should_open_from_its_reply_before_the_root_loads() {
+        let mut account = nested();
+        let room = RoomSummary { unread: 1, ..room("!a") };
+        account.latest.insert(
+            "!a".into(),
+            Message { event_id: "$reply".into(), unread_thread: Some("$root".into()), ..Message::default() },
+        );
+        let (root, preview, count) = account.unread_threads(&room, None).expect("unread thread");
+        assert_eq!((root, preview.event_id.as_str(), count), ("$root", "$reply", 1));
+        assert!(account.unread_threads(&room, Some("$root")).is_none());
     }
 
     #[test]

@@ -19,6 +19,7 @@ import { roomKey, threadKey } from '../../timeline';
 import {
   ADA,
   entry,
+  message,
   messageEntry,
   person,
   roomEventEntry,
@@ -105,6 +106,21 @@ describe('markRead', () => {
     engine.emit({ type: 'Finished', data: { request, result: { Ok: null } } });
     await read;
     expect(unread()).toBe(false);
+  });
+
+  it('reading the latest reply should also clear its room preview before sync', async () => {
+    const { engine, store, read, request } = readThread();
+    engine.emit({
+      type: 'LatestMessage',
+      data: {
+        account: ADA,
+        room_id: room.room_id,
+        message: { ...message('$5'), timestamp_ms: 2, unread_thread: '$root' },
+      },
+    });
+    engine.emit({ type: 'Finished', data: { request, result: { Ok: null } } });
+    await read;
+    expect(store.getState().accounts[0]!.latest[room.room_id]!.unread_thread).toBeUndefined();
   });
 
   it('a thread read should keep its root unread reply when a reply came meanwhile', async () => {

@@ -727,6 +727,8 @@
   "thread.replies.other": "{{count}} Antworten",
   "thread.resize": "Thread-Panel vergrößern oder verkleinern",
   "thread.title": "Thread",
+  "thread.unread.one": "Ungelesener Thread",
+  "thread.unread.other": "{{count}} ungelesene Threads",
   "timeline.history_failed": "Ältere Nachrichten konnten nicht geladen werden.",
   "timeline.history_failed_detail": "Erneut versuchen. Der letzte Versuch scheiterte: {{error}}",
   "timeline.loading": "Ältere Nachrichten werden geladen …",

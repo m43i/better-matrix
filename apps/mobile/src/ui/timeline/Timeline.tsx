@@ -57,7 +57,7 @@ import {
 import {
   atStart,
   type Marked,
-  newestSent,
+  readPosition,
   planTimeline,
   type Row,
   rowOf,
@@ -84,6 +84,8 @@ import {
   timeline as timelineOf,
   unnamedSenders,
 } from '../../state/selectors';
+import { unreadThreads } from '../../state/unreadThreads';
+import { UnreadThread } from './UnreadThread';
 import { routes } from '../../routes';
 import { font } from '../../theme/palette';
 import { compactCallOf } from '../call/CompactCall';
@@ -348,8 +350,12 @@ export function Timeline({
 
   // Marking read: the newest message on screen while the user looks at it.
   const lastMarked = useRef<Marked | null>(null);
+
   // Only once it is drawn: held back while the timeline opens, it isn't on screen yet.
-  const newestEntry = newestSent(timeline.entries);
+  const { newest: newestEntry, endedPolls } = useMemo(
+    () => readPosition(timeline.entries),
+    [timeline.entries],
+  );
 
   const newest =
     newestEntry !== null && (landed === planned || rowOf(rows, newestEntry) >= 0)
@@ -368,6 +374,7 @@ export function Timeline({
         atLatest,
         newest,
         fullyRead,
+        endedPolls,
         lastMarked: lastMarked.current,
       })
     )
@@ -375,7 +382,7 @@ export function Timeline({
 
     // Not before the engine has the timeline open: it would have nothing to read.
     if (newest === null || timeline.opening) return;
-    const marked = { eventId: newest, fullyRead };
+    const marked = { eventId: newest, fullyRead, endedPolls };
     lastMarked.current = marked;
     // A read that failed is marked again, the next time the timeline would mark it.
     markRead(store, account, timelineKey, newest, fullyRead).catch(() => {
@@ -389,6 +396,7 @@ export function Timeline({
     positioned,
     atLatest,
     newest,
+    endedPolls,
     readBoundary,
     timeline.opening,
     sdkMarker,
@@ -698,12 +706,34 @@ export function Timeline({
     (s) => timelineKey.thread === null && compactCallOf(s, account, timelineKey.room_id) !== null,
   );
 
-  const inset = callAbove ? 0 : headerInset;
+  const latest = useStore((s) => {
+    if (thread !== null) return undefined;
+    const room = roomOf(s, account, timelineKey.room_id);
+
+    return room && (room.unread > 0 || room.mentions > 0)
+      ? accountOf(s, account)?.latest[timelineKey.room_id]
+      : undefined;
+  });
+
+  const unread = useMemo(
+    () => (thread === null ? unreadThreads(timeline.entries, ignored, latest) : null),
+    [timeline.entries, ignored, latest, thread],
+  );
+
+  const inset = callAbove || unread ? 0 : headerInset;
 
   return (
     <TimelineContext.Provider value={context}>
       <PinnedContext.Provider value={pinned}>
         <SpoilerContext.Provider value={spoilers}>
+          {unread ? (
+            <UnreadThread
+              account={account}
+              roomId={timelineKey.room_id}
+              unread={unread}
+              inset={callAbove ? 0 : headerInset}
+            />
+          ) : null}
           <View
             style={styles.frame}
             onLayout={followEnd}

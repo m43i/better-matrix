@@ -756,6 +756,10 @@ Date: 2026-11-16
   (`roomLogOf`), each with the sender's picture, the timeline's sentence and its date and time.
   It retains the room's timeline while it shows, and "Load earlier" pages it back with
   `loadOlder` until it reaches the start.
+- **Unread threads** appear below the room header (below a compact call when present).
+  The preview opens the thread on the native stack and shares the desktop's selection and
+  read rules (ADR 0006). With a glass header the preview takes the top inset in place of
+  the timeline.
 - **Message HTML** is parsed by a small tokenizer of our own (`state/html.ts`) into a safe node
   tree: only the desktop's allowed tags become formatting, links keep `http(s)`, `mailto` and
   `ftp`, reply fallbacks and scripts are dropped, nesting is capped. Nothing renders raw HTML.

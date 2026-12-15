@@ -649,6 +649,9 @@ pub struct Message {
     pub reply_to: Option<Quote>,
     /// The thread started from this message, if it has replies.
     pub thread: Option<ThreadSummary>,
+    /// On a room preview, the root this unread reply belongs to, even outside loaded history.
+    #[cfg_attr(feature = "ffi", serde(default, skip_serializing_if = "Option::is_none"), ts(optional))]
+    pub unread_thread: Option<String>,
     /// It mentions the account (by name, `@room` or the account's keywords), as the
     /// account's push rules decide.
     #[cfg_attr(feature = "ffi", serde(default))]

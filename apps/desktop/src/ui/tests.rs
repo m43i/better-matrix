@@ -6530,6 +6530,17 @@ fn a_code_blocks_copy_button_should_copy_its_code_and_say_so_a_moment() {
 }
 
 #[test]
+fn the_unread_thread_under_the_room_header_should_open_its_replies() {
+    let mut rt = runtime(|s| s.select_room(demo::DEMO_THREAD.0));
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    let key = format!("unread-thread-{}", demo::DEMO_THREAD.1);
+    press(&mut rt, &key);
+    assert_eq!(rt.state.active_thread(), Some(demo::DEMO_THREAD.1));
+    assert!(rt.find(&key).is_none());
+}
+
+#[test]
 fn a_thread_link_should_read_out_that_a_reply_is_unread() {
     for layout in [crate::state::MessageLayout::Bubbles, crate::state::MessageLayout::default()] {
         thread_link_reads_out_unread(layout);

@@ -283,6 +283,13 @@ see who is typing there.
     composer. A message with replies shows "3 replies · last from …". Clicking the sender's
     name or picture opens their person panel instead
     ([0008](0008-people-and-rooms.md)).
+  - Both apps show an unread thread below the room header, with the sender and text of
+    its root. Pressing it opens that thread. The most recent reply leads and the count is of
+    known unread threads, excluding the one already open on desktop. When the latest room
+    preview is an unread reply and its root is outside loaded history, the reply itself
+    supplies the preview and destination (`Message::unread_thread`) while the room still has
+    unread counts. A loaded root's summary takes precedence. Reading the thread clears both
+    sources through the reply read.
   - The hover toolbar fades in through the row's hover group, and keyboard focus inside a row
     lights it too, so hovering a row never rebuilds the view; only the pointer reaching or
     leaving a toolbar does.
@@ -570,6 +577,12 @@ see who is typing there.
     dot at once when its read succeeds and the read message is no older than the root's latest
     reply (by send time, as the dot itself is judged); a failed read keeps it and is marked again,
     and a read of "the newest" without a message leaves the dot to the engine.
+    Poll ends count as unread events even though they only change an existing card. For a
+    read, `through_poll_ends` checks the cached events back to the requested position and
+    advances through trailing poll ends on the timeline being read, stopping at an unseen
+    message there. A poll belongs to the timeline of its start. Only an explicit room-list
+    read covers all timelines. Mobile marks the latest position again when another loaded
+    poll closes in place.
     Once reported, receipts target the actual viewport's last message, excluding the media
     prefetch margin, rather than new arrivals below a user reading older history.
     Scrolling receipts are coalesced at 500 ms per open timeline, with the first fully-read

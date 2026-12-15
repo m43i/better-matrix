@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use matrix_sdk::config::SyncSettings;
+use matrix_sdk::ruma::events::receipt::ReceiptThread;
 use matrix_sdk::ruma::presence::PresenceState;
 use matrix_sdk::{LoopCtrl, SessionChange};
 use tokio::sync::mpsc;
@@ -3197,8 +3198,7 @@ impl State {
                                 None => timeline.latest_event_id().await,
                             };
                             if let Some(read) = read {
-                                let along = matrix_sdk::ruma::events::receipt::ReceiptThread::Thread(thread.clone());
-                                timeline.room().send_single_receipt(receipt.clone(), along, read.clone()).await?;
+                                let read = mark_thread_read(timeline.room(), &thread, read, receipt.clone()).await?;
                                 account.reads.note(&key.room_id, Some(thread), read);
                                 // The thread is read once its receipt went; the room's catch-up is
                                 // extra, and comes again with the next thread read.
@@ -5267,7 +5267,7 @@ async fn report_room_updates(
             sink.emit(Event::MembersInvalidated { account: account.id().clone(), room_id: room_id.to_string() });
         }
         want_members(wanted_members, &room);
-        if let Some(message) = convert::latest_message(&room, &update.timeline.events).await {
+        if let Some(message) = convert::latest_message(&room, &update.timeline.events, &account.reads).await {
             sink.emit(Event::LatestMessage {
                 account: account.id().clone(),
                 room_id: room_id.to_string(),
@@ -5623,6 +5623,7 @@ async fn mark_timeline_read(
         }
     };
     let Some(event_id) = event_id else { return Ok(None) };
+    let event_id = through_poll_ends(timeline.room(), event_id, &ReceiptThread::Main).await;
     // The marker first: a read that fails after its receipt went would go unremembered.
     if fully_read {
         let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event_id.clone());
@@ -5630,6 +5631,75 @@ async fn mark_timeline_read(
     }
     timeline.send_single_receipt(receipt, event_id.clone()).await?;
     Ok(Some(event_id))
+}
+
+/// Return the exact event covered so room-wide catch-up uses the same position.
+async fn mark_thread_read(
+    room: &matrix_sdk::Room,
+    thread: &matrix_sdk::ruma::EventId,
+    read: matrix_sdk::ruma::OwnedEventId,
+    receipt: matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType,
+) -> Result<matrix_sdk::ruma::OwnedEventId, Error> {
+    let along = ReceiptThread::Thread(thread.to_owned());
+    let read = through_poll_ends(room, read, &along).await;
+    room.send_single_receipt(receipt, along, read.clone()).await?;
+    Ok(read)
+}
+
+/// Poll results update the original card in place. The SDK counts the end as another unread
+/// message but neither the viewport nor the room preview ever names it. Only advance through
+/// trailing ends when the cache connects them to the position read, with no unseen message in
+/// between on the timeline being read. Only an explicit room-wide read covers every timeline.
+pub(crate) async fn through_poll_ends(
+    room: &matrix_sdk::Room,
+    read: matrix_sdk::ruma::OwnedEventId,
+    along: &ReceiptThread,
+) -> matrix_sdk::ruma::OwnedEventId {
+    use matrix_sdk::ruma::events::MessageLikeEventType;
+    use matrix_sdk::serde_helpers::extract_thread_root;
+    let covers = |root: Option<matrix_sdk::ruma::OwnedEventId>| match along {
+        ReceiptThread::Main => root.is_none(),
+        ReceiptThread::Thread(thread) => root.as_ref() == Some(thread),
+        ReceiptThread::Unthreaded => true,
+        _ => false,
+    };
+    let Ok((cache, _handles)) = room.event_cache().await else { return read };
+    let mut ends = Vec::new();
+    let reached = cache
+        .rfind_map_event_in_memory_by(|event| {
+            let id = event.event_id()?;
+            if id == read {
+                return Some(true);
+            }
+            let raw = event.raw();
+            if matches!(
+                raw.get_field::<MessageLikeEventType>("type").ok().flatten(),
+                Some(MessageLikeEventType::PollEnd | MessageLikeEventType::UnstablePollEnd)
+            ) {
+                let (_, poll) = matrix_sdk::serde_helpers::extract_relation(raw)?;
+                ends.push((id.to_owned(), poll));
+                return None;
+            }
+            (is_message(raw) && covers(extract_thread_root(raw))).then_some(false)
+        })
+        .await;
+    if !matches!(reached, Ok(Some(true))) {
+        return read;
+    }
+    for (end, poll) in ends {
+        // An end references the poll, so the start tells us which timeline it belongs to.
+        if *along == ReceiptThread::Unthreaded
+            || cache
+                .find_event(&poll)
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|start| covers(extract_thread_root(start.raw())))
+        {
+            return end;
+        }
+    }
+    read
 }
 
 /// After a thread's read, with `reads` the room's reads sent this run (which the store holds
@@ -7032,7 +7102,9 @@ mod tests {
             account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
         let update = response.rooms.joined.values().next().expect("joined room");
         let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
-        let latest = convert::latest_message(timeline.room(), &update.timeline.events).await.expect("latest");
+        let latest = convert::latest_message(timeline.room(), &update.timeline.events, &Default::default())
+            .await
+            .expect("latest");
         let (items, _) = timeline.subscribe().await;
         let message = items
             .iter()
@@ -7069,6 +7141,179 @@ mod tests {
         let receipt = received.recv_timeout(Duration::from_secs(1)).expect("receipt request");
         assert!(receipt.contains("/receipt/m.read/$root"), "{receipt}");
         assert_eq!(body(&receipt), serde_json::json!({"thread_id":"main"}));
+    }
+
+    fn closed_poll_server(
+        change: impl Fn(&mut Vec<serde_json::Value>) + Send + 'static,
+    ) -> (crate::test_server::Server, std::sync::mpsc::Receiver<String>) {
+        use serde_json::json;
+        let (requests, received) = std::sync::mpsc::channel();
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains("/receipt/") || request.contains("/read_markers") {
+                requests.send(request.to_owned()).expect("capture read");
+            }
+            let mut response = crate::test_server::thread_response(request);
+            if request.contains("/sync?") {
+                let events = &mut response["rooms"]["join"]["!room:example.org"]["timeline"]["events"];
+                *events = json!([
+                    {"type":"org.matrix.msc3381.poll.start","event_id":"$poll","sender":"@b:example.org","origin_server_ts":1,
+                     "content":{"org.matrix.msc1767.text":"Lunch?", "org.matrix.msc3381.poll.start":{
+                        "question":{"org.matrix.msc1767.text":"Lunch?"},"kind":"org.matrix.msc3381.poll.disclosed",
+                        "max_selections":1,"answers":[{"id":"a","org.matrix.msc1767.text":"Yes"},{"id":"b","org.matrix.msc1767.text":"No"}]}}},
+                    {"type":"org.matrix.msc3381.poll.end","event_id":"$end","sender":"@b:example.org","origin_server_ts":2,
+                     "content":{"org.matrix.msc1767.text":"Closed","org.matrix.msc3381.poll.end":{},"m.relates_to":{"rel_type":"m.reference","event_id":"$poll"}}}
+                ]);
+                change(events.as_array_mut().expect("events"));
+            }
+            response
+        });
+        (server, received)
+    }
+
+    #[tokio::test]
+    async fn a_closed_poll_should_not_take_an_unseen_message_along() {
+        let (server, received) = closed_poll_server(|events| {
+            events.insert(
+                1,
+                serde_json::json!({
+                    "type":"m.room.message", "event_id":"$unseen", "sender":"@b:example.org",
+                    "origin_server_ts":2, "content":{"msgtype":"m.text", "body":"Below the viewport"}
+                }),
+            )
+        });
+        let (account, _) = synced_room(&server).await;
+        let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        mark_timeline_read(&timeline, Some("$poll"), false, ReceiptType::Read).await.expect("read poll");
+        let receipt = received.try_recv().expect("receipt");
+        assert!(receipt.contains("/receipt/m.read/$poll"));
+    }
+
+    #[tokio::test]
+    async fn a_thread_reply_before_or_after_a_poll_end_should_not_block_the_main_receipt() {
+        for index in [1, 2] {
+            let (server, received) = closed_poll_server(move |events| {
+                events.insert(index, serde_json::json!({
+                    "type":"m.room.message","event_id":"$reply","sender":"@b:example.org","origin_server_ts":2,
+                    "content":{"msgtype":"m.text","body":"Reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}
+                }));
+            });
+            let (account, _) = synced_room(&server).await;
+            let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+            mark_timeline_read(&timeline, Some("$poll"), false, ReceiptType::Read).await.expect("read poll");
+            let receipt = received.try_recv().expect("receipt");
+            assert!(receipt.contains("/receipt/m.read/$end"), "reply at {index}");
+            assert_eq!(body(&receipt), serde_json::json!({"thread_id":"main"}));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_later_thread_poll_end_should_leave_the_main_receipt_on_the_room_poll_end() {
+        let (server, received) = closed_poll_server(|events| {
+            let mut start = events[0].clone();
+            let mut end = events[1].clone();
+            start["event_id"] = "$other".into();
+            start["content"]["m.relates_to"] = serde_json::json!({"rel_type":"m.thread","event_id":"$root"});
+            end["event_id"] = "$otherEnd".into();
+            end["content"]["m.relates_to"]["event_id"] = "$other".into();
+            events.insert(0, start);
+            events.push(end);
+        });
+        let (account, _) = synced_room(&server).await;
+        let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        mark_timeline_read(&timeline, Some("$poll"), false, ReceiptType::Read).await.expect("read poll");
+        let receipt = received.try_recv().expect("receipt");
+        assert!(receipt.contains("/receipt/m.read/$end"));
+    }
+
+    fn thread_poll(events: &mut Vec<serde_json::Value>) {
+        events[0]["content"]["m.relates_to"] = serde_json::json!({"rel_type":"m.thread","event_id":"$root"});
+        events.insert(
+            0,
+            serde_json::json!({
+                "type":"m.room.message","event_id":"$root","sender":"@a:example.org","origin_server_ts":0,
+                "content":{"msgtype":"m.text","body":"Root"}
+            }),
+        );
+    }
+
+    #[tokio::test]
+    async fn reading_a_thread_poll_should_cover_its_end_in_that_thread() {
+        let (server, received) = closed_poll_server(thread_poll);
+        let (_account, room) = synced_room(&server).await;
+        let read = mark_thread_read(
+            &room,
+            matrix_sdk::ruma::event_id!("$root"),
+            matrix_sdk::ruma::event_id!("$poll").to_owned(),
+            ReceiptType::ReadPrivate,
+        )
+        .await
+        .expect("thread read");
+        let receipt = received.try_recv().expect("receipt");
+        assert!(receipt.contains("/receipt/m.read.private/$end"));
+        assert_eq!(body(&receipt), serde_json::json!({"thread_id":"$root"}));
+        assert_eq!(read.as_str(), "$end");
+    }
+
+    #[tokio::test]
+    async fn marking_the_room_read_should_cover_a_thread_poll_end() {
+        let (server, received) = closed_poll_server(|events| {
+            thread_poll(events);
+            events.insert(
+                2,
+                serde_json::json!({
+                    "type":"m.room.message","event_id":"$later","sender":"@b:example.org","origin_server_ts":2,
+                    "content":{"msgtype":"m.text","body":"Main timeline"}
+                }),
+            );
+        });
+        let (account, _) = synced_room(&server).await;
+        account.mark_room_read("!room:example.org").await.expect("read room");
+        let markers = received.try_recv().expect("markers");
+        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$end", "m.read.private":"$end"}));
+    }
+
+    #[tokio::test]
+    async fn a_thread_poll_end_should_not_take_an_unseen_reply_along() {
+        let (server, received) = closed_poll_server(|events| {
+            thread_poll(events);
+            events.insert(2, serde_json::json!({
+                "type":"m.room.message","event_id":"$later","sender":"@b:example.org","origin_server_ts":2,
+                "content":{"msgtype":"m.text","body":"Reply","m.relates_to":{"rel_type":"m.thread","event_id":"$root"}}
+            }));
+        });
+        let (_account, room) = synced_room(&server).await;
+        mark_thread_read(
+            &room,
+            matrix_sdk::ruma::event_id!("$root"),
+            matrix_sdk::ruma::event_id!("$poll").to_owned(),
+            ReceiptType::Read,
+        )
+        .await
+        .expect("thread read");
+        assert!(received.try_recv().expect("receipt").contains("/receipt/m.read/$poll"));
+    }
+
+    #[tokio::test]
+    async fn reading_a_closed_poll_should_cover_its_end() {
+        let (server, received) = closed_poll_server(|_| {});
+        let (account, room) = synced_room(&server).await;
+        assert!(room.num_unread_messages() > 0);
+        let timeline = account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
+        mark_timeline_read(&timeline, Some("$poll"), true, ReceiptType::ReadPrivate).await.expect("read poll");
+        let requests: Vec<_> = received.try_iter().collect();
+        assert_eq!(body(&requests[0]), serde_json::json!({"m.fully_read":"$end"}));
+        assert!(requests[1].contains("/receipt/m.read.private/$end"));
+        assert_eq!(body(&requests[1]), serde_json::json!({"thread_id":"main"}));
+    }
+
+    #[tokio::test]
+    async fn marking_a_room_with_a_closed_poll_read_should_cover_its_end() {
+        let (server, received) = closed_poll_server(|_| {});
+        let account = Account::for_test(&server.url()).await;
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        account.mark_room_read("!room:example.org").await.expect("read room");
+        let requests: Vec<_> = received.try_iter().collect();
+        assert_eq!(body(&requests[0]), serde_json::json!({"m.fully_read":"$end", "m.read.private":"$end"}));
     }
 
     #[tokio::test]
@@ -7175,6 +7420,25 @@ mod tests {
         account.timeline(&TimelineKey::room("!room:example.org")).await.expect("timeline");
         let room = account.client().get_room(matrix_sdk::ruma::room_id!("!room:example.org")).expect("room");
         (account, room)
+    }
+
+    #[tokio::test]
+    async fn an_unread_reply_should_identify_its_thread_in_the_room_preview_until_read() {
+        let (server, _received) = read_thread_server("$root", 1);
+        let account = Account::for_test(&server.url()).await;
+        let response =
+            account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync room");
+        let room = account.client().get_room(matrix_sdk::ruma::room_id!("!room:example.org")).expect("room");
+        let events = &response.rooms.joined.values().next().expect("update").timeline.events;
+        let preview = convert::latest_message(&room, events, &account.reads).await.expect("reply");
+        assert_eq!(preview.unread_thread.as_deref(), Some("$root"));
+        account.reads.note(
+            room.room_id().as_str(),
+            Some(matrix_sdk::ruma::event_id!("$root").to_owned()),
+            matrix_sdk::ruma::event_id!("$reply2").to_owned(),
+        );
+        let preview = convert::latest_message(&room, events, &account.reads).await.expect("reply");
+        assert_eq!(preview.unread_thread, None);
     }
 
     #[tokio::test]

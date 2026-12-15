@@ -277,9 +277,13 @@ pub(crate) async fn messages(room: &Room, events: &[TimelineEvent]) -> Vec<Messa
 }
 
 /// The last of [`messages`], converting only from the newest event back to it.
-pub(crate) async fn latest_message(room: &Room, events: &[TimelineEvent]) -> Option<Message> {
+pub(crate) async fn latest_message(
+    room: &Room,
+    events: &[TimelineEvent],
+    reads: &crate::account::SentReads,
+) -> Option<Message> {
     for event in events.iter().rev() {
-        if let Some(message) = message(room, event).await {
+        if let Some(message) = preview(room, event, reads).await {
             return Some(message);
         }
     }
@@ -287,11 +291,29 @@ pub(crate) async fn latest_message(room: &Room, events: &[TimelineEvent]) -> Opt
 }
 
 /// The room's latest event as the SDK works it out and stores it, as a message if it is one.
-pub(crate) async fn stored_latest_message(room: &Room) -> Option<Message> {
+pub(crate) async fn stored_latest_message(room: &Room, reads: &crate::account::SentReads) -> Option<Message> {
     let matrix_sdk_base::latest_event::LatestEventValue::Remote(event) = room.latest_event() else {
         return None;
     };
-    message(room, &event).await
+    preview(room, &event, reads).await
+}
+
+/// A reply may be the only trace of a thread whose root is outside the room's loaded history.
+async fn preview(room: &Room, event: &TimelineEvent, reads: &crate::account::SentReads) -> Option<Message> {
+    let mut message = message(room, event).await?;
+    if let Some(root) = matrix_sdk::serde_helpers::extract_thread_root(event.raw())
+        && crate::timeline::thread_unread(
+            room,
+            &reads.of(room.room_id().as_str()),
+            root.as_str(),
+            &message.sender_id,
+            message.timestamp_ms,
+        )
+        .await
+    {
+        message.unread_thread = Some(root.to_string());
+    }
+    Some(message)
 }
 
 /// The event as a message, if it is one ([`messages`]).
@@ -708,7 +730,7 @@ mod tests {
             event(serde_json::json!({"type":"m.reaction", "event_id":"$reaction", "sender":"@b:example.org",
             "origin_server_ts":2, "content":{"m.relates_to":{"rel_type":"m.annotation", "event_id":"$a", "key":"x"}}}));
         let events = [message("$a"), message("$b"), reaction];
-        let latest = latest_message(&room, &events).await;
+        let latest = latest_message(&room, &events, &account.reads).await;
         assert!(latest.is_some() && latest == messages(&room, &events).await.pop(), "{latest:?}");
     }
 
@@ -809,7 +831,7 @@ mod tests {
     async fn a_room_s_stored_latest_message_should_be_its_preview_before_any_sync_brings_it() {
         let (_server, _account, room) = with_stored_latest().await;
 
-        let latest = stored_latest_message(&room).await.expect("a message");
+        let latest = stored_latest_message(&room, &Default::default()).await.expect("a message");
         assert_eq!((latest.event_id.as_str(), latest.timestamp_ms), ("$latest", 7));
         assert!(matches!(latest.content, MessageContent::Text { ref body, .. } if body == "See you tomorrow"));
     }

@@ -196,7 +196,12 @@ hides it until the timeline is back near its bottom.
 : Which timeline: a room's main one, or one thread in it (`TimelineKey`).
 
 **Thread**
-: Replies to one message (its root), shown in the panel on the right with its own composer.
+: Replies to one message (its root), shown with their own composer in the panel on the right
+or on a separate screen on mobile.
+
+**Unread thread**
+: A thread with an unread reply. A preview below the room header opens the most recently
+active one and shows how many threads have unread replies.
 
 **Reply**
 : A message answering another, shown with the answered message quoted above it (`Quote`).

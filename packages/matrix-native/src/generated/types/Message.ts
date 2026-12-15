@@ -69,6 +69,10 @@ reply_to: Quote | null,
  */
 thread: ThreadSummary | null, 
 /**
+ * On a room preview, the root this unread reply belongs to, even outside loaded history.
+ */
+unread_thread?: string, 
+/**
  * It mentions the account (by name, `@room` or the account's keywords), as the
  * account's push rules decide.
  */

@@ -15,7 +15,7 @@ use super::message_text::Look;
 use super::theme::{Palette, font};
 use super::thread::thread_panel;
 use super::timeline::{Context, timeline};
-use crate::i18n::{t, tf};
+use crate::i18n::{t, tf, tp};
 use crate::state::{
     AccountData, ComposerTarget, EmojiFor, JumpButton, PaneLayout, Popover, ROOM_TIMELINE, RichText, Settings,
     SidePanel, State,
@@ -46,6 +46,7 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
             .grow(1.0)
             .min_h(0.0)
             .min_w(0.0)
+            .children(unread_thread(s, account, room, p))
             .child(timeline(&cx, account.timeline(&key), ROOM_TIMELINE, &s.near_top, Some(&s.at_bottom), p))
             // A room that was replaced takes no more messages: the way to the new one shows instead.
             .child(super::admin::successor_banner(s, room, p).unwrap_or_else(|| {
@@ -117,6 +118,36 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
         None => s.active_thread().map(|root| thread_panel(s, account, room, root, p, ui)),
     };
     pane.children(panel.zip(layout.right).map(|(panel, (which, size))| super::panes::resizable(panel, which, size, p)))
+}
+
+/// Keep the thread reachable even when its root has scrolled out of view.
+fn unread_thread(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette) -> Option<El> {
+    let (root, message, count) = account.unread_threads(room, s.active_thread())?;
+    let title = tp!("thread.unread", count);
+    let sender = s.settings.person_name(&message.sender_name);
+    let body = message.content.plain().split_whitespace().collect::<Vec<_>>().join(" ");
+    let preview = tf!("overview.preview", sender = sender, body = body);
+    let root = root.to_owned();
+    Some(
+        row()
+            .key(format!("unread-thread-{root}"))
+            .w_full()
+            .h(40.0)
+            .px(16.0)
+            .gap(10.0)
+            .center_y()
+            .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
+            .hover(p.hover)
+            .role("button")
+            .focusable(true)
+            .label(format!("{title}, {preview}"))
+            .cursor(rune::Cursor::Pointer)
+            .child(icon(&icons::THREAD, 17.0).color(p.accent))
+            .child(text(title).font(font::BODY_STRONG).color(p.accent))
+            .child(text(preview).font(font::BODY).color(p.text).grow(1.0).truncate())
+            .child(icon(&icons::CHEVRON_RIGHT, 16.0).color(p.text_muted))
+            .on_press(move |s: &mut State| s.open_thread(&root)),
+    )
 }
 
 /// The jump to newest button, over the top of the room's timeline while it is scrolled well

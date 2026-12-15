@@ -727,6 +727,8 @@
   "thread.replies.other": "{{count}} replies",
   "thread.resize": "Resize thread panel",
   "thread.title": "Thread",
+  "thread.unread.one": "Unread thread",
+  "thread.unread.other": "{{count}} unread threads",
   "timeline.history_failed": "Couldn't load earlier messages.",
   "timeline.history_failed_detail": "Try again. The last attempt failed: {{error}}",
   "timeline.loading": "Loading earlier messages…",

@@ -12,6 +12,13 @@ in side by side. Goal: every Matrix feature, calls included, in a Slack-style la
   area you touch: Rune, Rust best practices, Rust async, Turborepo, or Expo overview (which routes
   mobile work to its Expo/EAS skill). Keep skills here so desktop and mobile agents share them.
 
+## Local instructions
+
+Before starting work, check for `AGENTS.local.md` at the repository root and read it if present.
+It may contain credentials. Read the instructions with secret values redacted and load credentials
+directly from the file at runtime. Keep the file out of Git and secrets out of command arguments,
+output, screenshots and PR descriptions.
+
 ## Layout
 
 - `apps/desktop` (Cargo `better-matrix-desktop`, binary `better-matrix`): the desktop app, Rune UI.

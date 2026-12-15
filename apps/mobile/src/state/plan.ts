@@ -360,29 +360,33 @@ export function rowOf(rows: readonly Row[], eventId: string): number {
   return rows.findIndex((row) => row.kind === 'message' && row.message.event_id === eventId);
 }
 
-/**
- * The newest message the server has, which marking the timeline read reaches: once it is on
- * screen and differs from the one last marked, the timeline is marked read again.
- */
-export function newestSent(entries: readonly TimelineEntry[]): string | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const kind = entries[i]?.kind;
+/** Polls close in place, so the latest event ID alone misses a new result on an older card. */
+export function readPosition(entries: readonly TimelineEntry[]) {
+  let newest: string | null = null;
+  let endedPolls = 0;
 
-    if (kind?.type === 'Message' && !kind.data.pending && !kind.data.event_id.startsWith('local:'))
-      return kind.data.event_id;
+  for (const { kind } of entries) {
+    if (kind.type !== 'Message' || kind.data.pending || kind.data.event_id.startsWith('local:'))
+      continue;
+
+    newest = kind.data.event_id;
+
+    if (kind.data.content.type === 'Poll' && kind.data.content.data.ended) endedPolls++;
   }
 
-  return null;
+  return { newest, endedPolls };
 }
 
 /** What marking read last sent: up to which message, and whether the fully-read marker moved. */
 export interface Marked {
   eventId: string;
   fullyRead: boolean;
+  /** A poll closes in place without changing the last message ID. */
+  endedPolls?: number;
 }
 
 /**
- * Whether to mark read now: on screen at the newest, with a newer message than last marked, or
+ * Whether to mark read now: on screen at the newest, with a new message or poll result, or
  * with the fully-read marker now allowed to follow (`fullyRead`) where it wasn't last time.
  * `positioned`: the list stands where it opens, at a linked message when it opened at one; until
  * then, being "at the newest" is only where the list starts drawing, not what the reader sees.
@@ -393,11 +397,16 @@ export function shouldMarkRead(options: {
   atLatest: boolean;
   newest: string | null;
   fullyRead: boolean;
+  endedPolls?: number;
   lastMarked: Marked | null;
 }): boolean {
   const { focused, positioned, atLatest, newest, fullyRead, lastMarked } = options;
 
   if (!focused || !positioned || !atLatest || newest === null) return false;
 
-  return newest !== lastMarked?.eventId || (fullyRead && !lastMarked.fullyRead);
+  return (
+    newest !== lastMarked?.eventId ||
+    (fullyRead && !lastMarked.fullyRead) ||
+    (options.endedPolls ?? 0) > (lastMarked.endedPolls ?? 0)
+  );
 }

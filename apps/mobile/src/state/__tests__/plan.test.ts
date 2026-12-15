@@ -4,7 +4,7 @@ import {
   atStart,
   bringsHistory,
   GROUP_WINDOW_MS,
-  newestSent,
+  readPosition,
   planTimeline,
   rowOf,
   shouldMarkRead,
@@ -536,7 +536,7 @@ describe('rowOf', () => {
 
 describe('marking read', () => {
   it('should reach the newest message the server has', () => {
-    expect(newestSent([entry('a'), messageEntry('b', { pending: true })])).toBe('a');
+    expect(readPosition([entry('a'), messageEntry('b', { pending: true })]).newest).toBe('a');
   });
 
   it('should mark read when the newest is on screen and new', () => {
@@ -548,6 +548,47 @@ describe('marking read', () => {
         newest: 'b',
         fullyRead: false,
         lastMarked: marked('a'),
+      }),
+    ).toBe(true);
+  });
+
+  it('should acknowledge a poll that closed while its card was on screen', () => {
+    const current = {
+      positioned: true,
+      focused: true,
+      atLatest: true,
+      newest: '$poll',
+      fullyRead: false,
+      endedPolls: 1,
+    };
+
+    expect(shouldMarkRead({ ...current, lastMarked: marked('$poll') })).toBe(true);
+    expect(shouldMarkRead({ ...current, lastMarked: { ...marked('$poll'), endedPolls: 1 } })).toBe(
+      false,
+    );
+  });
+
+  it('should acknowledge an older poll closing after the latest one', () => {
+    const poll = (id: string, ended: boolean) =>
+      messageEntry(id, {
+        content: {
+          type: 'Poll',
+          data: { question: id, answers: [], disclosed: true, max_selections: 1, voters: 0, ended },
+        },
+      });
+
+    const latest = poll('$last', true);
+    const before = readPosition([poll('$first', false), latest]);
+    const after = readPosition([poll('$first', true), latest]);
+    expect(after.newest).toBe(before.newest);
+    expect(
+      shouldMarkRead({
+        ...after,
+        positioned: true,
+        focused: true,
+        atLatest: true,
+        fullyRead: false,
+        lastMarked: { ...marked('$last'), endedPolls: before.endedPolls },
       }),
     ).toBe(true);
   });

@@ -226,9 +226,17 @@ export function threadRead(
 ): State {
   const room = { room_id: roomId, thread: null };
 
-  const timeline = state.accounts.find((a) => a.summary.id === account)?.timelines[
-    timelineId(room)
-  ];
+  const owner = state.accounts.find((a) => a.summary.id === account);
+  const timeline = owner?.timelines[timelineId(room)];
+  const latest = owner?.latest[roomId];
+
+  if (latest?.unread_thread === root && readAt >= latest.timestamp_ms) {
+    const { unread_thread: _root, ...read } = latest;
+    state = updateAccount(state, account, (a) => ({
+      ...a,
+      latest: { ...a.latest, [roomId]: read },
+    }));
+  }
 
   const unread = timeline?.entries.some(
     (e) =>

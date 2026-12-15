@@ -1048,7 +1048,7 @@ impl Account {
             if changed.is_some_and(|changed| !changed.contains(&id)) || room.is_space() {
                 continue;
             }
-            let Some(message) = convert::stored_latest_message(&room).await else { continue };
+            let Some(message) = convert::stored_latest_message(&room, &self.reads).await else { continue };
             if cache.latest.get(&id) != Some(&message.event_id) {
                 cache.latest.insert(id.clone(), message.event_id.clone());
                 found.push((id, message));
@@ -1427,6 +1427,12 @@ impl Account {
                 return Err(Error::NothingToRead);
             };
             let event_id = event.event_id().ok_or(Error::NothingToRead)?.to_owned();
+            let event_id = crate::engine::through_poll_ends(
+                &room,
+                event_id,
+                &matrix_sdk::ruma::events::receipt::ReceiptThread::Unthreaded,
+            )
+            .await;
             room.send_multiple_receipts(read_receipts(event_id, self.read_receipt_type().await)).await?;
         }
         room.set_account_data(MarkedUnreadEventContent::new(false)).await?;

@@ -727,6 +727,8 @@
   "thread.replies.other": "{{count}} réponses",
   "thread.resize": "Redimensionner le panneau du fil",
   "thread.title": "Fil",
+  "thread.unread.one": "Fil non lu",
+  "thread.unread.other": "{{count}} fils non lus",
   "timeline.history_failed": "Impossible de charger les messages précédents.",
   "timeline.history_failed_detail": "Réessayer. La dernière tentative a échoué : {{error}}",
   "timeline.loading": "Chargement des messages précédents…",
