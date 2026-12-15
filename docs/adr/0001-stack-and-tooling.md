@@ -78,7 +78,9 @@ Date: 2026-11-14
     that icon for its caption, the taskbar and Alt+Tab, at the size it shows.
   - macOS builds use `packaging/macos/icon.sh` for both the bundle's `.icns` and the 512 px PNG
     Rune uses for the Dock and app switcher outside a bundle. Both inset the artwork by 100 px
-    per side at 1024 px to match the size of macOS system icons.
+    per side at 1024 px to match the size of macOS system icons. The executable embeds
+    `packaging/macos/Standalone.plist` with just `CFBundleName` so AppKit shows “Better Matrix”
+    in the menu bar on Cargo launches. The installed app keeps its full `Info.plist`.
 - **CI and releases** (`.github/`), kept to as little compute as gives confidence:
   - Hosted runners are pinned to current stable images: Ubuntu 26.04 for CI and release
     orchestration, macOS 26 arm64 and Windows Server 2025 for their release builds. Linux

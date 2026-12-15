@@ -58,6 +58,7 @@ use crate::i18n::t;
 use rune::{Color, Cx, El, col, el, row, text};
 
 use crate::state::{EmojiFor, Modal, Pane, Popover, Screen, Shortcut, SidePanel, State, SystemLook, WidgetPrompt};
+pub(crate) use people::TOP_BAR_HEIGHT;
 use theme::{Palette, font};
 
 const UNVERIFIED_BAR: &str = "unverified-bar";
@@ -79,7 +80,8 @@ fn system_look(cx: &Cx<State>) -> SystemLook {
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let look = system_look(cx);
     // The interface size the user picked, on top of the system's text size.
-    cx.zoom(s.settings.zoom.factor() * look.text_scale);
+    let zoom = s.settings.zoom.factor() * look.text_scale;
+    cx.zoom(zoom);
     // A popover the keyboard opens takes focus, and gives it back to its trigger when it closes
     // (`components::popover`).
     cx.focus_into_popovers();
@@ -126,6 +128,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         body = body.child(rail::rail(s, account, &p, cx));
     }
     let mut base = col().w_full().h_full().fill(p.bg);
+    #[cfg(target_os = "macos")]
+    if !room_window {
+        // Rune positions the native buttons in window points. Keep the drag region behind
+        // the search and saved messages, even when sign-in replaces the top bar.
+        cx.titlebar_height(TOP_BAR_HEIGHT * zoom);
+        base = base.child(el().key("titlebar-drag").absolute(0.0, 0.0).w_full().h(TOP_BAR_HEIGHT).window_drag());
+    }
 
     let unverified = s.screen() == Screen::Chat
         && !room_window
@@ -220,7 +229,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         let backdrop = if s.popover == Some(Popover::Search) {
             // Keep the top bar and the unverified-session banner clickable above the backdrop.
             let height = cx.layout_size("root").unwrap_or([1200.0, 760.0])[1];
-            let top = banner_height + people::TOP_BAR_HEIGHT;
+            let top = banner_height + TOP_BAR_HEIGHT;
             scrim().absolute(0.0, top).h((height - top).max(0.0))
         } else {
             scrim()

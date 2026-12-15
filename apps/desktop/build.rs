@@ -1,5 +1,5 @@
 //! Compiles the message catalogs in `i18n/` (see `src/i18n.rs`) and prepares the macOS and
-//! Windows app icons and Windows version info (ADR 0001).
+//! Windows app icons and executable metadata (ADR 0001).
 
 use std::{env, fs, io, path::Path};
 
@@ -9,13 +9,23 @@ fn main() -> io::Result<()> {
     rune_i18n::codegen::generate(Path::new("i18n"), out)?;
     println!("cargo:rerun-if-changed=build.rs");
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("macos") => macos_icon(out),
+        Ok("macos") => macos_resources(out),
         Ok("windows") => windows_resources(out),
         _ => Ok(()),
     }
 }
 
-fn macos_icon(out: &Path) -> io::Result<()> {
+fn macos_resources(out: &Path) -> io::Result<()> {
+    // Outside an .app, AppKit reads the menu bar name from the executable's Info.plist.
+    // Leave the bundle identifier and URL handlers to the installed app.
+    let plist = "../../packaging/macos/Standalone.plist";
+    println!("cargo:rerun-if-changed={plist}");
+    let plist = fs::canonicalize(plist)?;
+    println!("cargo:rustc-link-arg-bin=better-matrix=-Wl,-sectcreate,__TEXT,__info_plist");
+    // Clang splits -Wl arguments at commas, including any in the checkout path.
+    println!("cargo:rustc-link-arg-bin=better-matrix=-Xlinker");
+    println!("cargo:rustc-link-arg-bin=better-matrix={}", plist.display());
+
     let script = "../../packaging/macos/icon.sh";
     println!("cargo:rerun-if-changed={script}");
     println!("cargo:rerun-if-changed=../../packaging/icons/better-matrix-1024.png");

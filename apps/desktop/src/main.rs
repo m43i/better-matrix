@@ -1095,7 +1095,7 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
 }
 
 /// A room window (ADR 0005): the main window's view, keys and poll, over the room window's own
-/// state, which its turns swap in ([`window_turns`]).
+/// state, which its turns swap in ([`main_window`]).
 fn room_window(key: String, title: String) -> rune::SharedWindowSpec<State> {
     rune::SharedWindowSpec::new(key, title, (900.0, 720.0), ui::view)
         .min_size((420.0, 360.0))
@@ -1106,9 +1106,12 @@ fn room_window(key: String, title: String) -> rune::SharedWindowSpec<State> {
         .on_close(|s, _| s.room_window_closed())
 }
 
-/// Each window's own state moves into the shared state for its turns, and out after; the tray
-/// settles at the end of every turn.
-fn window_turns(app: App<State>) -> App<State> {
+/// The main window uses its top bar as the macOS titlebar. Each window's own state moves into
+/// the shared state for its turns, and out after. The tray settles at the end of every turn.
+fn main_window() -> App<State> {
+    let app = App::new(spec());
+    #[cfg(target_os = "macos")]
+    let app = app.titlebar(rune::Titlebar::new(ui::TOP_BAR_HEIGHT));
     app.turn_scope_with_key(State::enter_window, |s, key| {
         s.leave_window(key);
         s.settle_tray();
@@ -1174,7 +1177,7 @@ fn run_app() {
     // The taskbar button (Windows) or Dock icon (macOS) counts what wants attention; each
     // native window made shows the count again.
     let taskbar = platform::Taskbar::default();
-    let app = App::new(spec())
+    let app = main_window()
         .keymap(state::shortcuts::keymap())
         .on_focus(|s, focused, _| s.focus_changed(focused))
         .on_visibility(|s, visible, _| s.visibility_changed(visible))
@@ -1197,7 +1200,6 @@ fn run_app() {
             // Linux's default would bring the window forward a second time.
             cfg!(target_os = "linux") && requested
         });
-    let app = window_turns(app);
     // Renders, scripts and traces run on the detached demo state: no engine, no keychain, and
     // nothing they change reaches the user's saved settings.
     if rune::is_headless() {
@@ -3129,6 +3131,27 @@ mod tests {
         assert_eq!(top + height, banner_top);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_macos_titlebar_should_follow_the_top_bar_at_every_zoom() {
+        let mut rt = windowed(demo::seed);
+        for percent in state::Zoom::LEVELS {
+            rt.update(|s, _| s.set_zoom(state::Zoom::from_percent(percent)));
+            rt.frame(0.0);
+            let ([_, _, _, height], _) = rt.presented("top-bar").unwrap();
+            assert!((rt.chrome_insets().height - height * rt.zoom()).abs() < 1.0, "{percent}%");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_macos_titlebar_should_drag_from_empty_space_before_and_after_sign_in() {
+        for mut rt in [windowed(|_| {}), windowed(demo::seed)] {
+            rt.pointer_down(120.0, ui::TOP_BAR_HEIGHT / 2.0);
+            assert_eq!(rt.take_titlebar_action(), Some(rune::TitlebarAction::Drag));
+        }
+    }
+
     #[test]
     fn the_top_bar_should_clear_the_window_controls_in_a_narrow_window() {
         let mut s = State::detached();
@@ -3201,8 +3224,7 @@ mod tests {
     /// The app as it runs, headless, with `scene` set up: each window's turns swap its own state
     /// in, and room windows open beside the main one.
     fn windowed(scene: fn(&mut State)) -> Runtime<State> {
-        let mut rt =
-            window_turns(App::new(spec())).headless_runtime((1200.0, 760.0), Env { system_dark: true, scale: 1.0 });
+        let mut rt = main_window().headless_runtime((1200.0, 760.0), Env { system_dark: true, scale: 1.0 });
         scene(&mut rt.state);
         rt.frame(0.0);
         rt.frame(1.0 / 60.0);

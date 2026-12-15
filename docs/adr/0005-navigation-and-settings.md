@@ -585,6 +585,9 @@ Date: 2026-11-22
   - The system's text size (`Cx::system_text_scale`: Windows' Text size, GNOME's text scaling
     factor; always 1 on macOS) scales the interface size, since the type ramp is fixed sizes
     under one zoom; Appearance names it beside the size when it isn't 100%.
+  - On macOS the main window uses the top bar as its titlebar. Rune centres the native
+    controls in the bar's zoomed height. Empty space there drags the window, including on
+    the sign-in and restoring screens.
 - **Shortcuts** (`state::shortcuts`): one table, `Shortcut`, of window-wide commands, each with
   a command ID and its keys (Ctrl+K search, Ctrl+F search in the open chat; Command on macOS).
   Rune's `Keymap` (`App::keymap`) matches them before the focused field edits, so they work
