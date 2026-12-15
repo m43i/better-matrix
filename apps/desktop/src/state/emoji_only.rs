@@ -82,7 +82,8 @@ mod tests {
 
     #[test]
     fn every_emoji_the_picker_offers_should_count() {
-        let missed: Vec<_> = emojis::iter().filter(|emoji| !only_emoji(emoji.as_str())).collect();
+        let counts = |text: &str| emoji_only(text, rich_body(text, None).as_ref());
+        let missed: Vec<_> = emojis::iter().filter(|emoji| !counts(emoji.as_str())).collect();
         assert!(missed.is_empty(), "{missed:?}");
     }
 
