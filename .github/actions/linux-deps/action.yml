@@ -13,8 +13,9 @@ runs:
         sudo apt-get update -qq
         # Ubuntu 26.04 ships clang 21; on older releases (22.04 for the Linux release builds) the
         # distribution's clang is older than libwebrtc's libc++ needs, so it comes from LLVM's own
-        # packages, whose server is slower than the runners' mirror.
-        if ! { apt-cache show clang-21 && apt-cache show lld-21; } >/dev/null 2>&1; then
+        # packages, whose server is slower than the runners' mirror. Simulate the install to find
+        # out: `apt-cache show` also succeeds for a package that others only refer to, as on 22.04.
+        if ! apt-get install --simulate clang-21 lld-21 >/dev/null 2>&1; then
           codename=$(lsb_release -cs)
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
           echo "deb http://apt.llvm.org/$codename/ llvm-toolchain-$codename-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list >/dev/null
