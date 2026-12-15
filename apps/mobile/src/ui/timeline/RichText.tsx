@@ -8,6 +8,7 @@ import * as Clipboard from 'expo-clipboard';
 import { createContext, memo, useContext, useEffect, useState } from 'react';
 import {
   Image,
+  type ImageStyle,
   Platform,
   Pressable,
   ScrollView,
@@ -44,23 +45,28 @@ export interface MediaOwner {
 /** The message the text being drawn belongs to, for its inline pictures; none fetches nothing. */
 const MediaOwnerContext = createContext<MediaOwner | null>(null);
 
+/** Whether the text being drawn is an emoji-only message's, large. */
+const LargeContext = createContext(false);
+
 /**
  * `blocks` of the message `owner` (its event ID: a spoiler shown in it stays shown for it only).
  * `media` is the message whose media choice its inline pictures follow, given where the text
  * starts; blocks inside a quote or a list keep their message's. `place` is where these blocks
- * stand in the message, for blocks inside a quote or a list.
+ * stand in the message, for blocks inside a quote or a list. `large` draws an emoji-only message.
  */
 export const RichText = memo(function RichText({
   blocks,
   owner,
   media,
   muted = false,
+  large = false,
   place = '',
 }: {
   blocks: Block[];
   owner: string;
   media?: MediaOwner;
   muted?: boolean;
+  large?: boolean;
   place?: string;
 }) {
   const view = (
@@ -78,7 +84,9 @@ export const RichText = memo(function RichText({
   );
 
   return media ? (
-    <MediaOwnerContext.Provider value={media}>{view}</MediaOwnerContext.Provider>
+    <MediaOwnerContext.Provider value={media}>
+      <LargeContext.Provider value={large}>{view}</LargeContext.Provider>
+    </MediaOwnerContext.Provider>
   ) : (
     view
   );
@@ -92,12 +100,18 @@ interface Placed {
 
 function BlockView({ block, muted, owner, place }: { block: Block; muted: boolean } & Placed) {
   const palette = usePalette();
+  const large = useContext(LargeContext);
   const color = muted ? palette.textMuted : palette.text;
 
   switch (block.type) {
     case 'paragraph':
       return (
-        <Line style={[font.body, { color }]} inlines={block.inlines} owner={owner} place={place} />
+        <Line
+          style={[large ? font.emojiOnly : font.body, { color }]}
+          inlines={block.inlines}
+          owner={owner}
+          place={place}
+        />
       );
     case 'heading':
       return (
@@ -363,6 +377,12 @@ function MathText({ text, latex }: { text: string; latex: string }) {
 /** How tall custom emoji are drawn: the body's line. */
 const EMOTE = 20;
 
+/** The same in an emoji-only message: as big as the Unicode emoji beside it. */
+const LARGE_EMOTE = 52;
+
+/** How far below the baseline, where a picture in text stands, large Unicode emoji reach. */
+const LARGE_EMOTE_DROP = 10;
+
 /**
  * A custom emoji, as a picture in the line once fetched; its short code until then, and while
  * its message's media is held back, when a tap on the code shows the message's media.
@@ -371,6 +391,7 @@ function Emote({ url, label }: { url: string; label: string }) {
   const store = useAppStore();
   const { account, timelineKey, saveEmoji } = useTimelineContext();
   const owner = useContext(MediaOwnerContext);
+  const large = useContext(LargeContext);
 
   const media = useStore((s) =>
     owner ? inlinePicture(s, account, timelineKey.room_id, owner, url) : null,
@@ -395,27 +416,26 @@ function Emote({ url, label }: { url: string; label: string }) {
     );
   }
 
-  if (!uri) return <Text>{label}</Text>;
+  if (!uri) return <Text style={large ? font.body : null}>{label}</Text>;
 
   const description = t('mobile.conversation.custom_emoji', { code: label });
 
-  const image = (
-    <Image
-      source={{ uri }}
-      accessibilityLabel={description}
-      style={styles.emote}
-      resizeMode="contain"
-    />
+  const size = large ? styles.largeEmote : styles.emote;
+  const place = large ? [size, styles.lowered] : size;
+
+  const image = (style: StyleProp<ImageStyle>) => (
+    <Image source={{ uri }} accessibilityLabel={description} style={style} resizeMode="contain" />
   );
 
-  if (!saveEmoji || !owner || owner.pending || owner.event_id.startsWith('local:')) return image;
+  if (!saveEmoji || !owner || owner.pending || owner.event_id.startsWith('local:'))
+    return image(place);
 
   const save = () => saveEmoji(owner.event_id, url, label);
 
   return (
     <Pressable
       testID={`inline-emoji-${owner.event_id}-${url}`}
-      style={styles.emote}
+      style={place}
       accessibilityRole="imagebutton"
       accessibilityLabel={description}
       accessibilityHint={t('actions.add_to_emoji')}
@@ -424,7 +444,7 @@ function Emote({ url, label }: { url: string; label: string }) {
       onLongPress={save}
       delayLongPress={350}
     >
-      {image}
+      {image(size)}
     </Pressable>
   );
 }
@@ -527,4 +547,6 @@ const styles = StyleSheet.create({
   rule: { height: 2, borderRadius: 1, marginVertical: 6 },
   math: { fontFamily: Platform.select({ ios: 'Times New Roman', default: 'serif' }), fontSize: 17 },
   emote: { width: EMOTE, height: EMOTE },
+  largeEmote: { width: LARGE_EMOTE, height: LARGE_EMOTE },
+  lowered: { transform: [{ translateY: LARGE_EMOTE_DROP }] },
 });

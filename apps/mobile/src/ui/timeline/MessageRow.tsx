@@ -16,7 +16,7 @@ import { t } from '../../i18n';
 import { cardLink, isLocal, marksMention, prepare } from '../../state/messages';
 import { routes } from '../../routes';
 import { useStore } from '../../state/react';
-import { account as accountOf } from '../../state/selectors';
+import { account as accountOf, largeEmoji } from '../../state/selectors';
 import { Icon } from '../icons';
 import { clockTime } from '../../state/timelineText';
 import { font, identityColor } from '../../theme/palette';
@@ -71,7 +71,7 @@ const BUBBLE_PAD_X = 12;
 /** The gap between a row's picture and its message. */
 const ROW_GAP = 10;
 
-/** The kinds of content a chat bubble holds: words. */
+/** The kinds of content a chat bubble holds: words (large emoji stand without one). */
 const BUBBLED: ReadonlySet<Message['content']['type']> = new Set([
   'Text',
   'Notice',
@@ -183,7 +183,10 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
   );
 }
 
-/** What a message shows, whatever its layout: the GIF behind a link and the link with a card. */
+/**
+ * What a message shows, whatever its layout: the GIF behind a link, the link with a card, and
+ * whether its emoji draw large.
+ */
 function useShown(message: Message) {
   const item = prepare(message);
 
@@ -192,10 +195,13 @@ function useShown(message: Message) {
   );
 
   const showPreviews = useStore((s) => s.settings.showLinkPreviews);
+  const { account, timelineKey } = useTimelineContext();
+  const large = useStore((s) => largeEmoji(s, account, timelineKey.room_id, message));
 
   return {
     gif: showGifs ? item.gif : null,
     link: showPreviews ? cardLink(item, showGifs) : null,
+    large,
   };
 }
 
@@ -206,7 +212,7 @@ function useShown(message: Message) {
 function Said({
   message,
   latestCall,
-  shown: { gif, link },
+  shown: { gif, link, large },
 }: {
   message: Message;
   latestCall: boolean;
@@ -220,7 +226,7 @@ function Said({
       <LinkedGif key={gif.url} url={gif.url} message={message} />
     </>
   ) : (
-    <Body message={message} latestCall={latestCall} />
+    <Body message={message} latestCall={latestCall} large={large} />
   );
 
   return (
@@ -345,8 +351,10 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
   // Someone else's message that mentions the user keeps a warm mark, as a classic row does: a
   // tint on the row and, on a bubble of words, a warm outline.
   const mentions = marksMention(message, account);
+  // Large emoji stand bare, as in iMessage; answering a message, they share its quote's bubble.
+  const bare = shown.large && message.reply_to === null;
   // Words get a bubble; media and cards bring their own frames.
-  const bubbled = shown.gif === null && BUBBLED.has(message.content.type);
+  const bubbled = shown.gif === null && !bare && BUBBLED.has(message.content.type);
   // A bubble holds its thread's link at its foot; media and cards keep it below them.
   const threadInBubble = bubbled && message.thread !== null && inThread === null;
   // What a bubble leaves its words, for what sizes itself to them (a link's card): a share of
@@ -473,7 +481,15 @@ function ServiceLabel({ sender }: { sender: string }) {
   ) : null;
 }
 
-function Body({ message, latestCall }: { message: Message; latestCall: boolean }) {
+function Body({
+  message,
+  latestCall,
+  large,
+}: {
+  message: Message;
+  latestCall: boolean;
+  large: boolean;
+}) {
   const sender = usePersonName(message.sender_name);
   const palette = usePalette();
   const content = message.content;
@@ -486,7 +502,7 @@ function Body({ message, latestCall }: { message: Message; latestCall: boolean }
 
       if (!blocks) return null;
 
-      return <RichText blocks={blocks} owner={message.event_id} media={message} />;
+      return <RichText blocks={blocks} owner={message.event_id} media={message} large={large} />;
     }
 
     case 'Location':

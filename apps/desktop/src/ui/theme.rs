@@ -107,6 +107,8 @@ pub mod font {
     pub const HEADER: TextStyle = TextStyle::new(16.0, 700.0);
     pub const BODY: TextStyle = TextStyle::new(15.0, 400.0).lh(22.0);
     pub const BODY_STRONG: TextStyle = TextStyle::new(15.0, 700.0);
+    /// An emoji-only message: the body, three times as big.
+    pub const EMOJI_ONLY: TextStyle = TextStyle::new(45.0, 400.0).lh(54.0);
     pub const NAV: TextStyle = TextStyle::new(15.0, 400.0);
     pub const NAV_STRONG: TextStyle = TextStyle::new(15.0, 700.0);
     pub const SECTION: TextStyle = TextStyle::new(13.0, 600.0);

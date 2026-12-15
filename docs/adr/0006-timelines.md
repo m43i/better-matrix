@@ -230,6 +230,9 @@ see who is typing there.
     they are sized for, keeping to their message's side (phones: `MessageSideContext`). What a
     bubble holds sizes itself to the bubble (desktop: `message_parts`'s card width; phones:
     `ContentWidthContext`).
+  - Large emoji (below) stand bare, as iMessage and Signal draw them: no bubble, the time under
+    them on the message's side, the thread's link below as media keeps it. Answering a message
+    they keep the bubble, which holds its quote.
   - The time (with "edited" or "sending") closes the bubble in `bubble_meta`, which keeps 4.5:1
     on either bubble, as do muted words inside it (a quote, a notice; phones: `InBubble`); reactions hang below it, on its side. A thread
     closes the bubble under the time as a footer (`thread_footer`; phones: `ThreadFooter`): a hairline,
@@ -305,6 +308,15 @@ see who is typing there.
     typed, every line break kept). A body without Markdown stays the plain text it was. Both
     then take the same path (pills, then bare web addresses linked; desktop `rich_body`).
     Sending is unchanged: the composer still sends its own formatting.
+  - An emoji-only message (one to four emoji and nothing but whitespace; a custom emoji counts as
+    one) draws at three times the body's size in both layouts (`font::EMOJI_ONLY`,
+    `font.emojiOnly`). iMessage and WhatsApp stop at three; four is our own limit. One size
+    for all, as iMessage has it, rather than WhatsApp's and Signal's steps by count. Five or
+    more, any formatting, a notice or an emote stay words. An emoji is told by Unicode
+    properties, so a symbol that shows as text by itself (©, a bare ❤) isn't one. Each app reads
+    this for itself (desktop `state/emoji_only.rs`, phones `state/emojiOnly.ts`) against the
+    same cases (`emoji_only.json`). While the message's media is held back (ADR 0011), one with
+    custom emoji shows their short codes at the body's size.
   - Code in a code block with a language (`<pre><code class="language-rust">`, as the spec and
     CommonMark write it) shows in that language's colours. Rune's code blocks carry no language
     and join when they follow each other, so formatted text is a `RichText`: Rune's rich text and

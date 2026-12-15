@@ -20,6 +20,7 @@ import type {
 } from '@better-matrix/matrix-native/types';
 
 import { t } from '../i18n';
+import { emojiOnly } from './emojiOnly';
 import { type Block, blocksText, hasSpoiler, htmlBlocks, type Inline, typedBlocks } from './html';
 import { findGifLink, findPreviewLink, htmlWithoutLink, withoutLink } from './links';
 import { Lru } from './lru';
@@ -32,12 +33,14 @@ export interface Prepared {
   gif: { url: string; rest: Block[] | null } | null;
   /** The first other link, which gets a preview card. */
   link: string | null;
+  /** One to four emoji and nothing else: the timeline draws them large. */
+  emojiOnly: boolean;
 }
 
 const prepared = new WeakMap<Message, Prepared>();
 
 /** What a message that isn't text shows: none of it. */
-const NOT_TEXT: Prepared = { blocks: null, gif: null, link: null };
+const NOT_TEXT: Prepared = { blocks: null, gif: null, link: null, emojiOnly: false };
 
 /** Recent texts' parses, by `textKey`: shared by the messages that say the same. */
 const parsed = new Lru<string, Prepared>(500);
@@ -53,7 +56,8 @@ function parseText(body: string, html: string | null): Prepared {
 
   // Links are read from the plain body, which may name what a spoiler hides: a message holding
   // one fetches no preview and plays no GIF, so nothing of it shows before it is tapped.
-  if (html && hasSpoiler(html)) return { blocks: blocksOf(body, html), gif: null, link: null };
+  if (html && hasSpoiler(html))
+    return { blocks: blocksOf(body, html), gif: null, link: null, emojiOnly: false };
 
   const gifUrl = findGifLink(body);
   let gif: Prepared['gif'] = null;
@@ -64,7 +68,9 @@ function parseText(body: string, html: string | null): Prepared {
     gif = { url: gifUrl, rest: plain === '' ? null : blocksOf(plain, markup) };
   }
 
-  return { blocks: blocksOf(body, html), gif, link: findPreviewLink(body) };
+  const blocks = blocksOf(body, html);
+
+  return { blocks, gif, link: findPreviewLink(body), emojiOnly: emojiOnly(blocks) };
 }
 
 /**
@@ -104,6 +110,7 @@ export function prepare(message: Message, sender = message.sender_name): Prepare
         blocks: emoteBlocks(sender, text.blocks ?? []),
         gif: null,
         link: text.link,
+        emojiOnly: false,
       };
       parsed.set(key, result);
     }

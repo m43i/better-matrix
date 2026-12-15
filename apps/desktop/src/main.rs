@@ -228,6 +228,11 @@ fn spec() -> AppSpec<State> {
                 s.settings.message_layout = state::MessageLayout::Bubbles;
                 s.select_room(demo::DEMO_THREAD.0);
             }),
+            ("demo-emoji-only", demo::emoji_only),
+            ("demo-emoji-only-bubbles", |s| {
+                demo::emoji_only(s);
+                s.settings.message_layout = state::MessageLayout::Bubbles;
+            }),
             ("demo-bubbles-light", |s| {
                 demo::seed(s);
                 s.settings.appearance = Appearance::Light;

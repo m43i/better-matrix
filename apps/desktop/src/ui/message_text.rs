@@ -48,6 +48,8 @@ pub fn reach(text: El) -> El {
 enum Fit {
     /// Body text in `color`, wrapping.
     Wrap(Color),
+    /// An emoji-only message, large and wrapping.
+    Large(Color),
     /// One line in `style` and `color`, ending in "…" when longer than its room.
     Line(TextStyle, Color),
 }
@@ -69,6 +71,13 @@ pub fn formatted(key: &str, rich: &RichText, look: Look<'_>, p: &Palette) -> El 
 /// own: a timeline's, so a drag selects across messages.
 pub fn formatted_joined(key: &str, rich: &RichText, look: Look<'_>, p: &Palette) -> El {
     build(key, rich, look, p.text, Selection::Joined, p)
+}
+
+/// An emoji-only message with custom emoji, drawn large; joins the selection group around it as
+/// [`formatted_joined`] does. A custom emoji whose picture isn't here yet reads as its short
+/// code, at the body's size.
+pub fn large_emoji(key: &str, edit: &TextEdit, look: Look<'_>, p: &Palette) -> El {
+    inline(key, edit, 0..edit.text.len(), Block::Paragraph, Vec::new(), look, Fit::Large(p.text), p)
 }
 
 /// [`formatted`] text whose plain words take `color`. Words written in Markdown
@@ -796,6 +805,7 @@ fn inline(
                                 .push((start..end, picture.element(look.timeline, &displayed.text[start..end], start)));
                             continue;
                         }
+                        Inline::Plain if matches!(fit, Fit::Large(_)) => span.size(font::BODY.size),
                         Inline::Plain => continue,
                     }
                 }
@@ -820,6 +830,7 @@ fn inline(
             .min_h(22.0)
             // A word longer than the line (a link, say) breaks rather than runs out of the message.
             .wrap_anywhere(),
+        Fit::Large(color) => content.font(font::EMOJI_ONLY).color(color).self_start().shrink().wrap_anywhere(),
         Fit::Line(style, color) => content.font(style).color(color).min_w(0.0).truncate(),
     };
     let mut content = content
@@ -839,11 +850,13 @@ fn inline(
             picture =
                 picture.cursor(Cursor::Pointer).on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_link(&url, tx));
         }
-        let slot = InlineBox::new(EMOJI, EMOJI).baseline(EMOJI_ASCENT);
+        let (side, ascent) =
+            if matches!(fit, Fit::Large(_)) { (LARGE_EMOJI, LARGE_EMOJI_ASCENT) } else { (EMOJI, EMOJI_ASCENT) };
+        let slot = InlineBox::new(side, side).baseline(ascent);
         // Keep the replaced bytes for selection and copying, as in Markdown.
         content = content.inline(range.start, slot, picture).replace_range(range, "\u{2060}");
     }
-    if matches!(fit, Fit::Wrap(_)) {
+    if matches!(fit, Fit::Wrap(_) | Fit::Large(_)) {
         content = reach(content);
     }
     for link in links {
@@ -865,6 +878,9 @@ fn fingerprint(words: &str) -> u64 {
 const EMOJI: f32 = 21.0;
 /// How far a custom emoji stands above the baseline, the rest of it below.
 const EMOJI_ASCENT: f32 = 16.0;
+/// The same in an emoji-only message: as big as the Unicode emoji beside it.
+const LARGE_EMOJI: f32 = 52.0;
+const LARGE_EMOJI_ASCENT: f32 = 41.0;
 
 /// How a pill in a message draws.
 enum Inline {

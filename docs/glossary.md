@@ -206,6 +206,10 @@ active one and shows how many threads have unread replies.
 **Reply**
 : A message answering another, shown with the answered message quoted above it (`Quote`).
 
+**Emoji-only message**
+: A message of one to four emoji, Unicode or custom, and nothing else. It shows large, and in
+chat bubbles without a bubble unless it is a reply (`emoji_only`, `emojiOnly` in code).
+
 **Reaction**
 : An emoji added to a message; the same emoji from several people is counted on one chip.
 A custom emoji uses its Matrix image address as the reaction key.

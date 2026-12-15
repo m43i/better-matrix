@@ -1723,6 +1723,61 @@ pub fn message_features(s: &mut State) {
     demo_pack_pictures(s);
 }
 
+/// Emoji-only messages in a busy room: one to four emoji, a custom one, an answer to a message
+/// and one with a thread and reactions, beside five emoji and words, which stay as they are.
+pub fn emoji_only(s: &mut State) {
+    seed(s);
+    s.select_room(DEMO_THREAD.0);
+    let party = format!("<img data-mx-emoticon src=\"{DEMO_EMOJI}\" alt=\":party:\" height=\"32\">");
+    let people = [(GRACE, "Grace Hopper"), (ADA, "Ada Lovelace"), (ALAN, "Alan Turing")];
+    let said = [
+        (0, text("The release is out 🎉")),
+        (0, text("🎉")),
+        (1, text("🚀🔥")),
+        (2, html(":party: 👍🏽", &format!("{party} 👍🏽"))),
+        (2, text("😀👩🏽‍💻🇩🇪❤️")),
+        (1, text("👏")),
+        (2, text("🙌")),
+        (0, text("😀😃😄😁😆")),
+    ];
+    let mut messages: Vec<Message> = (0u64..)
+        .zip(said)
+        .map(|(at, (who, content))| {
+            let (sender, name) = people[who];
+            Message {
+                event_id: format!("$emoji-{at}"),
+                sender_id: sender.into(),
+                sender_name: name.into(),
+                timestamp_ms: DEMO_DAY_MS + (14 * 60 + at) * 60_000,
+                content,
+                ..Message::default()
+            }
+        })
+        .collect();
+    messages[5].reply_to = Some(Quote {
+        event_id: "$emoji-0".into(),
+        sender_name: Some("Grace Hopper".into()),
+        body: Some("The release is out 🎉".into()),
+        call: None,
+    });
+    messages[6].reactions =
+        vec![Reaction { key: "❤️".into(), count: 2, mine: true, senders: vec![ADA.into(), GRACE.into()] }];
+    messages[6].thread = Some(matrix_core::ThreadSummary { replies: 2, latest: None, latest_at: None, unread: false });
+    let entries = messages
+        .into_iter()
+        .map(|message| TimelineEntry { id: message.event_id.clone(), kind: EntryKind::Message(Box::new(message)) })
+        .collect();
+    apply(
+        s,
+        Event::TimelineChanged {
+            account: AccountId::new(ADA),
+            key: TimelineKey::room(DEMO_THREAD.0),
+            diffs: vec![TimelineDiff::Reset(entries)],
+        },
+    );
+    demo_pack_pictures(s);
+}
+
 /// The picture behind the demo's custom emoji and stickers: the app's icon.
 fn demo_pack_pictures(s: &mut State) {
     s.media.attach(std::sync::Arc::new(|| {}));

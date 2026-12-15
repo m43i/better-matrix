@@ -136,6 +136,12 @@ impl<'a> Context<'a> {
         self.data.hides_media(&self.key.room_id, message, self.revealed)
     }
 
+    /// Whether `item`'s text draws large: an emoji-only message, unless it holds custom emoji the
+    /// account keeps back, which read as their short codes.
+    fn large_emoji(&self, item: &TimelineItem) -> bool {
+        item.emoji_only && (item.emotes.is_empty() || !self.hides(&item.message))
+    }
+
     fn in_thread(&self) -> bool {
         self.key.thread.is_some()
     }
@@ -1232,7 +1238,9 @@ fn bubble_row(cx: &Context<'_>, key: &str, item: &TimelineItem, continues: bool,
     let compact = cx.content_width < BUBBLE_COMPACT;
     let (share, pad_x) = if compact { (1.0, BUBBLE_PAD_X_COMPACT) } else { (BUBBLE_SHARE, BUBBLE_PAD_X) };
     let width = (cx.content_width * share).min(BUBBLE_MAX);
-    let bubbled = in_bubble(item, cx);
+    // Large emoji stand bare, as in iMessage; answering a message, they share its quote's bubble.
+    let bare = cx.large_emoji(item) && message.reply_to.is_none();
+    let bubbled = in_bubble(item, cx) && !bare;
     // Muted words inside a bubble (a quote, a notice) take the shade that stays clear on it.
     let inside = if bubbled { Palette { text_muted: p.bubble_meta, ..*p } } else { *p };
     // A card in a bubble fits the bubble; one standing alone, the classic row's width.
@@ -1241,8 +1249,8 @@ fn bubble_row(cx: &Context<'_>, key: &str, item: &TimelineItem, continues: bool,
     let actions = interactive && !message.pending;
     // The toolbar sits on the top edge of what the message says: a bubble as wide as it was
     // laid out last frame (the widest it can be before then), or the column media and cards
-    // stand in.
-    let said_width = if bubbled {
+    // stand in. Bare emoji are measured as a bubble is.
+    let said_width = if bubbled || bare {
         rune::memo::layout_with(&format!("{key}-bubble"), |bubble| bubble[2]).map_or(width, |laid| laid.min(width))
     } else {
         cx.content_width
@@ -1291,12 +1299,12 @@ fn bubble_row(cx: &Context<'_>, key: &str, item: &TimelineItem, continues: bool,
         // Cards and media take the width a classic row gives them, which they are sized for: a
         // poll fills it, a picture keeps its size on the message's side, the time under it.
         // No wider than a classic row's content, though the user's own leave out the picture.
-        let said = said.w_full().max_w(cx.content_width);
+        let said = if bare { said.max_w(width) } else { said.w_full().max_w(cx.content_width) };
         let said = if own { said.items_end() } else { said.items_start() };
         said.children(name).children(parts.inside).child(time.color(p.text_muted))
     };
     let said = if actions {
-        let at = if own && bubbled {
+        let at = if own && (bubbled || bare) {
             ToolbarAt::OwnBubble { said: said_width }
         } else {
             ToolbarAt::TopEnd { said: said_width }
@@ -1537,8 +1545,9 @@ fn quote_block(cx: &Context<'_>, quote: &Quote, p: &Palette) -> El {
         .on_press(move |s: &mut State| s.jump_to_message(&account, &room_id, &event_id))
         .child(el().w(3.0).h_full().min_h(32.0).radius(2.0).fill(p.text_muted.alpha(0.5)))
         .child(
+            // As wide as its words, so a short reply's bubble makes room for them.
             col()
-                .grow(1.0)
+                .shrink()
                 .min_w(0.0)
                 .py(2.0)
                 .child(text(sender).font(font::META.family(rune::Family::Sans)).color(p.text).truncate())
@@ -1780,6 +1789,15 @@ fn service_badge(cx: &Context<'_>, message: &Message, p: &Palette) -> Option<El>
 fn message_body(item: &TimelineItem, cx: &Context<'_>, latest_call: bool, p: &Palette) -> El {
     let media = cx.media;
     match (&item.message.content, &item.rich) {
+        (MessageContent::Text { body, .. }, rich) if cx.large_emoji(item) => {
+            let event_id = &item.message.event_id;
+            match rich {
+                Some(rich) => {
+                    super::message_text::large_emoji(&format!("rich-{event_id}"), &rich.edit, cx.look(&item.message), p)
+                }
+                None => plain_text(event_id, body.trim(), font::EMOJI_ONLY, p),
+            }
+        }
         (MessageContent::Text { body, .. } | MessageContent::Notice { body, .. }, rich) => {
             text_body(&item.message, body, rich.as_ref(), cx, p)
         }
@@ -1881,22 +1899,27 @@ fn text_body(message: &Message, plain: &str, rich: Option<&RichText>, cx: &Conte
     let event_id = &message.event_id;
     match rich {
         Some(rich) => super::message_text::formatted_joined(&format!("rich-{event_id}"), rich, cx.look(message), p),
-        // Its own handler keeps the clicks, and those just beside it: a double-click takes a
-        // word, a triple-click the paragraph, rather than opening the thread.
-        None => super::message_text::reach(
-            text(plain.to_owned())
-                .key(format!("text-{event_id}"))
-                .font(font::BODY)
-                .color(p.text)
-                .self_start()
-                // A word longer than the line (a hash, say) breaks rather than runs out of the
-                // message.
-                .wrap_anywhere()
-                .selectable(true)
-                .cursor(rune::Cursor::Text)
-                .on_press(|_: &mut State| {}),
-        ),
+        None => plain_text(event_id, plain, font::BODY, p),
     }
+}
+
+/// Message text as it was typed, in `font`.
+fn plain_text(event_id: &str, plain: &str, font: rune::TextStyle, p: &Palette) -> El {
+    // Its own handler keeps the clicks, and those just beside it: a double-click takes a word,
+    // a triple-click the paragraph, rather than opening the thread.
+    super::message_text::reach(
+        text(plain.to_owned())
+            .key(format!("text-{event_id}"))
+            .font(font)
+            .color(p.text)
+            .self_start()
+            // A word longer than the line (a hash, say) breaks rather than runs out of the
+            // message.
+            .wrap_anywhere()
+            .selectable(true)
+            .cursor(rune::Cursor::Text)
+            .on_press(|_: &mut State| {}),
+    )
 }
 
 /// An emote: the sender's name, then what they do, in italics ("* Ada waves").

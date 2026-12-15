@@ -78,6 +78,8 @@ pub struct TimelineItem {
     pub emotes: Vec<matrix_core::MediaRef>,
     /// The hashtags its text shows as links, without `#`: what `#` offers in a composer.
     pub hashtags: Vec<String>,
+    /// Its text is one to four emoji and nothing else, which the timeline draws large.
+    pub emoji_only: bool,
 }
 
 /// One entry of a room's timeline, ready to render.
@@ -747,7 +749,11 @@ impl TimelineItem {
             .filter_map(|(_, id)| id.strip_prefix("emote:").and_then(matrix_core::MediaRef::from_mxc))
             .collect();
         let hashtags = shown().flat_map(RichText::hashtags).collect();
-        Self { message, rich, gif, link, emotes, hashtags }
+        let emoji_only = match &message.content {
+            MessageContent::Text { body, .. } => super::emoji_only::emoji_only(body, rich.as_ref()),
+            _ => false,
+        };
+        Self { message, rich, gif, link, emotes, hashtags, emoji_only }
     }
 }
 

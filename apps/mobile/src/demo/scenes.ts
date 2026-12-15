@@ -5,7 +5,7 @@
 // open, in order.
 
 import type { EngineEvent } from '@better-matrix/matrix-native/client';
-import type { TimelineDiff } from '@better-matrix/matrix-native/types';
+import type { Message, TimelineDiff, TimelineEntry } from '@better-matrix/matrix-native/types';
 import type { Href } from 'expo-router';
 
 import { routes } from '../routes';
@@ -210,6 +210,63 @@ const formatting = (store: Store) => {
   });
 };
 
+/**
+ * Emoji-only messages in #general, as the desktop's scene has them: one to four emoji, a custom
+ * one and an answer to a message, beside five emoji and words, which stay as they are.
+ */
+const emojiOnly = (store: Store) => {
+  general(store);
+  const key = roomKey(GENERAL);
+  const first = timeline(store.getState(), ADA, key).entries.find((e) => e.kind.type === 'Message');
+
+  if (first?.kind.type !== 'Message') return;
+  const { timestamp_ms } = first.kind.data;
+  const party = `<img data-mx-emoticon src="${DEMO_PACK_IMAGES.party}" alt=":party:" height="32" />`;
+
+  const said: Array<Pick<Message, 'sender_id' | 'sender_name'> & { body: string; html?: string }> =
+    [
+      { sender_id: GRACE, sender_name: 'Grace Hopper', body: 'The release is out 🎉' },
+      { sender_id: GRACE, sender_name: 'Grace Hopper', body: '🎉' },
+      { sender_id: ADA, sender_name: 'Ada Lovelace', body: '🚀🔥' },
+      { sender_id: KAI, sender_name: 'Kai', body: ':party: 👍🏽', html: `${party} 👍🏽` },
+      { sender_id: KAI, sender_name: 'Kai', body: '😀👩🏽‍💻🇩🇪❤️' },
+      { sender_id: ADA, sender_name: 'Ada Lovelace', body: '👏' },
+      { sender_id: GRACE, sender_name: 'Grace Hopper', body: '😀😃😄😁😆' },
+    ];
+
+  const entries = said.map(({ body, html = null, ...sender }, at): TimelineEntry => {
+    const message: Message = {
+      ...sender,
+      event_id: `$emoji-${at}`,
+      sender_avatar: null,
+      timestamp_ms: timestamp_ms + at * 60_000,
+      content: { type: 'Text', data: { body, html } },
+      edited: false,
+      editable: false,
+      pending: false,
+      reactions: at === 4 ? [{ key: '❤️', count: 2, mine: true, senders: [ADA, GRACE] }] : [],
+      reply_to:
+        body === '👏'
+          ? {
+              event_id: '$emoji-0',
+              sender_name: 'Grace Hopper',
+              body: 'The release is out 🎉',
+              call: null,
+            }
+          : null,
+      thread: null,
+      highlighted: false,
+    };
+
+    return { id: `emoji-${at}`, kind: { type: 'Message', data: message } };
+  });
+
+  store.engine.emit({
+    type: 'TimelineChanged',
+    data: { account: ADA, key, diffs: [{ type: 'Reset', data: entries }] },
+  });
+};
+
 /** A code block with a line longer than the screen: it wraps, under a header naming its language. */
 const CODE_BODY = [
   '```python',
@@ -352,6 +409,17 @@ export const scenes = {
     about:
       'Markdown sent without HTML, in a message (a table, a list numbered 1. throughout) and the topic',
     setup: formatting,
+    routes: [routes.room(ADA, GENERAL)],
+  },
+  'emoji-only': {
+    about: 'One to four emoji on their own, large, beside five and words',
+    setup: emojiOnly,
+    routes: [routes.room(ADA, GENERAL)],
+  },
+  'emoji-only-bubbles': {
+    about: 'Large emoji among chat bubbles: bare, except where they answer a message',
+    settings: { messageLayout: 'bubbles' },
+    setup: emojiOnly,
     routes: [routes.room(ADA, GENERAL)],
   },
   'formatting-topic': {

@@ -144,6 +144,8 @@ export const font = {
   header: { fontSize: 16, fontWeight: '700' },
   body: { fontSize: 15, fontWeight: '400', lineHeight: 22 },
   bodyStrong: { fontSize: 15, fontWeight: '700' },
+  /** An emoji-only message: the body, three times as big. */
+  emojiOnly: { fontSize: 45, fontWeight: '400', lineHeight: 54 },
   nav: { fontSize: 15, fontWeight: '400' },
   navStrong: { fontSize: 15, fontWeight: '700' },
   section: { fontSize: 13, fontWeight: '600' },

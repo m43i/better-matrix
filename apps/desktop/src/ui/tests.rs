@@ -3744,6 +3744,79 @@ fn in_bubbles_the_users_own_messages_should_sit_at_the_right_without_a_picture()
     assert!(own[0] > row[0] + row[2] / 2.0, "and sits in the timeline's right half");
 }
 
+/// [`demo::emoji_only`] in chat bubbles.
+fn emoji_room(s: &mut State) {
+    demo::emoji_only(s);
+    s.settings.message_layout = crate::state::MessageLayout::Bubbles;
+}
+
+/// Asserts the text `key` is one line of `font` tall, give or take an emoji font's own metrics.
+fn assert_one_line(rt: &Runtime<State>, key: &str, font: rune::TextStyle) {
+    let height = element_rect(rt, key)[3];
+    assert!((height - font.line_height).abs() < 2.0, "{key} is {height} points tall, not {}", font.line_height);
+}
+
+#[test]
+fn one_to_four_emoji_should_draw_large_in_either_layout() {
+    for setup in [demo::emoji_only, emoji_room] {
+        let rt = runtime(setup);
+        for key in ["text-$emoji-1", "text-$emoji-2", "rich-$emoji-3", "text-$emoji-4", "text-$emoji-5"] {
+            assert_one_line(&rt, key, super::theme::font::EMOJI_ONLY);
+        }
+    }
+}
+
+#[test]
+fn five_emoji_or_emoji_beside_words_should_keep_the_bodys_size() {
+    let rt = runtime(emoji_room);
+    for key in ["text-$emoji-0", "text-$emoji-7"] {
+        assert_one_line(&rt, key, super::theme::font::BODY);
+    }
+}
+
+/// Whether the message `key`'s words and time stand at its very edge, with no bubble around.
+fn stands_bare(rt: &Runtime<State>, key: &str) -> bool {
+    let (said, time) = (element_rect(rt, &format!("{key}-bubble")), element_rect(rt, &format!("{key}-time")));
+    (said[1] + said[3] - time[1] - time[3]).abs() < 1.0
+}
+
+#[test]
+fn in_bubbles_large_emoji_should_stand_without_one_unless_they_answer_a_message() {
+    let rt = runtime(emoji_room);
+    for id in ["1", "2", "3", "4", "6"] {
+        assert!(stands_bare(&rt, &format!("msg-$emoji-{id}")), "{id}");
+    }
+    for id in ["0", "5", "7"] {
+        assert!(!stands_bare(&rt, &format!("msg-$emoji-{id}")), "{id}");
+    }
+}
+
+#[test]
+fn in_bubbles_a_short_reply_should_make_room_for_its_quote() {
+    let rt = runtime(emoji_room);
+    let (quote, emoji) = (element_rect(&rt, "quote-$emoji-0"), element_rect(&rt, "text-$emoji-5"));
+    assert!(quote[2] > 1.5 * emoji[2], "the quote {quote:?} is cut to the width of {emoji:?}");
+}
+
+#[test]
+fn in_bubbles_the_toolbar_of_the_users_own_large_emoji_should_sit_beside_them() {
+    let rt = runtime(emoji_room);
+    let (actions, said) = (element_rect(&rt, "actions-$emoji-2"), element_rect(&rt, "msg-$emoji-2-bubble"));
+    let gap = said[0] - (actions[0] + actions[2]);
+    assert!((gap - super::timeline::TOOLBAR_BESIDE).abs() < 1.0, "{actions:?} ends {gap} left of {said:?}");
+}
+
+#[test]
+fn held_back_custom_emoji_should_read_as_their_short_codes_at_the_bodys_size() {
+    let rt = runtime(|s| {
+        emoji_room(s);
+        let safety = matrix_core::Safety { media: matrix_core::ShowMedia::Never, ..matrix_core::Safety::default() };
+        s.apply(Event::Safety { account: AccountId::new(demo::ADA), safety }, &mut rune::Tx::default());
+    });
+    assert!(!stands_bare(&rt, "msg-$emoji-3"));
+    assert!(stands_bare(&rt, "msg-$emoji-2"), "Unicode emoji hold no media");
+}
+
 #[test]
 fn pressing_a_bubble_beside_its_text_should_open_its_thread() {
     let mut rt = runtime(bubble_room);

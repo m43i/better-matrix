@@ -20,7 +20,8 @@ import type {
 } from '@better-matrix/matrix-native/types';
 
 import { galleryAround, thumbnailOf } from './gallery';
-import { findMessage, mxcMedia } from './messages';
+import { holdsEmote } from './emojiOnly';
+import { findMessage, mxcMedia, prepare } from './messages';
 import { callTitle } from './names';
 import { EMPTY_TIMELINE, mediaKey } from './reducer';
 import { type LogEntry, roomLog } from './roomLog';
@@ -374,6 +375,17 @@ export function inlinePicture(
   url: string,
 ): MediaRef | null {
   return mediaHidden(state, id, roomId, message) ? null : mxcMedia(url);
+}
+
+/**
+ * Whether a message draws as large emoji: a text of one to four emoji and nothing else, unless
+ * it holds custom emoji while its media is held back, when those read as their short codes.
+ */
+export function largeEmoji(state: State, id: AccountId, roomId: string, message: Message): boolean {
+  if (message.content.type !== 'Text') return false;
+  const { emojiOnly, blocks } = prepare(message);
+
+  return emojiOnly && !(holdsEmote(blocks ?? []) && mediaHidden(state, id, roomId, message));
 }
 
 /**

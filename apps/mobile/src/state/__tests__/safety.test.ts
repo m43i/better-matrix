@@ -1,6 +1,14 @@
 import type { Attachment, Invitation, Safety } from '@better-matrix/matrix-native/types';
 
-import { ADA, GRACE, message, messageEntry, roomSummary, summary } from '../../test/fixtures';
+import {
+  ADA,
+  GRACE,
+  message,
+  messageEntry,
+  roomSummary,
+  summary,
+  withContent,
+} from '../../test/fixtures';
 import { apply, initialState, updateAccount } from '../reducer';
 import {
   DEFAULT_SAFETY,
@@ -17,6 +25,7 @@ import {
   activeRoomList,
   galleryThumbnail,
   inlinePicture,
+  largeEmoji,
   mediaHidden,
   messageSender,
   reactionPicture,
@@ -192,6 +201,25 @@ describe('inline pictures', () => {
       inlinePicture(state, ADA, PUBLIC, message('$a'), EMOJI),
       inlinePicture(state, ADA, PRIVATE, message('$a'), EMOJI),
     ]).toEqual([null, mxcMedia(EMOJI)]);
+  });
+
+  it('emoji-only messages should draw large, but held-back custom emoji as their codes', () => {
+    const said = (body: string, html: string | null = null) =>
+      withContent('$a', { type: 'Text', data: { body, html } });
+
+    const held = signedIn({ ...DEFAULT_SAFETY, media: 'Never' });
+    const custom = said(':blobcat:', `<img data-mx-emoticon src="${EMOJI}" alt=":blobcat:">`);
+    expect([
+      largeEmoji(held, ADA, PRIVATE, said('👍')),
+      largeEmoji(held, ADA, PRIVATE, custom),
+      largeEmoji(signedIn(), ADA, PRIVATE, custom),
+      largeEmoji(held, ADA, PRIVATE, said('👍 nice')),
+    ]).toEqual([true, false, true, false]);
+  });
+
+  it('a notice of emoji should keep its size', () => {
+    const notice = withContent('$a', { type: 'Notice', data: { body: '👍', html: null } });
+    expect(largeEmoji(signedIn(), ADA, PRIVATE, notice)).toBe(false);
   });
 
   it('a message’s sender should be found in whichever timeline holds it', () => {

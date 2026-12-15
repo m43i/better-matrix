@@ -21,6 +21,7 @@ mod developer;
 pub use developer::SourceView;
 mod drafts;
 mod edit_history;
+mod emoji_only;
 mod frequent;
 pub use frequent::Visits;
 mod gifs;
