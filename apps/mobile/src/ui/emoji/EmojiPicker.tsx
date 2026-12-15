@@ -1,7 +1,7 @@
 // The emoji picker: a search over every emoji by name and shortcode, else the recently used (or
 // the quick reactions, before any was used) and every emoji by group, with a tab per group to
-// jump to it. One picker serves reactions and drafts; the route says where a pick goes. For a
-// draft, the custom emoji of the room's image packs come first (`custom`).
+// jump to it. One picker serves reactions and drafts; the route says where a pick goes. Only a
+// draft's picker offers uploads.
 
 import type { AccountId, PackImage } from '@better-matrix/matrix-native/types';
 import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
@@ -89,9 +89,9 @@ export function EmojiPicker({
 }: {
   onPick: (emoji: string) => void;
   /** Custom emoji to offer first, and what picking one does. */
-  custom?: {
+  custom: {
     account: AccountId;
-    roomId: string;
+    uploadRoomId?: string;
     images: readonly PackImage[];
     onPick: (image: PackImage) => void;
   };
@@ -116,7 +116,7 @@ export function EmojiPicker({
       label: emojiLabel(emoji) ?? emoji,
     }));
 
-    const customs = custom?.images ?? [];
+    const customs = custom.images;
 
     const sections: Array<{ section: Section; title: string; emoji: Cell[] }> = [
       ...(customs.length > 0
@@ -147,7 +147,7 @@ export function EmojiPicker({
     }
 
     return { items: all, headers: at };
-  }, [groups, recent, columns, custom?.images]);
+  }, [groups, recent, columns, custom.images]);
 
   const results = useMemo(() => {
     const code = query.trim().replace(/^:|:$/g, '');
@@ -159,16 +159,16 @@ export function EmojiPicker({
     const rank = ({ shortcode }: PackImage) =>
       shortcode === code ? 0 : shortcode.toLowerCase() === term ? 1 : 2;
 
-    const customs = (custom?.images ?? [])
+    const customs = custom.images
       .filter((image) => image.shortcode.toLowerCase().includes(term))
       .sort((a, b) => rank(a) - rank(b))
       .map(customCell);
 
     return [...customs, ...searchEmoji(code).map(labelled)];
-  }, [query, custom?.images]);
+  }, [query, custom.images]);
 
   const choose = (emoji: Cell) => {
-    if (emoji.image && custom) custom.onPick(emoji.image);
+    if (emoji.image) custom.onPick(emoji.image);
     else onPick(emoji.emoji);
   };
 
@@ -185,7 +185,7 @@ export function EmojiPicker({
         { backgroundColor: pressed ? palette.hover : 'transparent' },
       ]}
     >
-      {emoji.image && custom ? (
+      {emoji.image ? (
         <PackPicture account={custom.account} media={emoji.image.media} size={30} />
       ) : (
         <Text style={styles.glyph} allowFontScaling={false}>
@@ -218,11 +218,11 @@ export function EmojiPicker({
     }
   };
 
-  if (picture && custom) {
+  if (picture && custom.uploadRoomId) {
     return (
       <EmojiUpload
         account={custom.account}
-        roomId={custom.roomId}
+        roomId={custom.uploadRoomId}
         picture={picture}
         onClose={(code) => {
           if (code) setQuery(code);
@@ -263,7 +263,7 @@ export function EmojiPicker({
             style={[font.body, styles.searchInput, { color: palette.text }]}
           />
         </View>
-        {custom ? (
+        {custom.uploadRoomId ? (
           <IconButton
             testID="emoji-add"
             icon="plus"
@@ -292,7 +292,7 @@ export function EmojiPicker({
         <>
           <View style={[styles.tabs, { borderBottomColor: palette.divider }]}>
             {[
-              ...((custom?.images.length ?? 0) > 0 ? (['custom'] as const) : []),
+              ...(custom.images.length > 0 ? (['custom'] as const) : []),
               ...(['recent', ...GROUPS] as const),
             ].map((section) => (
               <Pressable

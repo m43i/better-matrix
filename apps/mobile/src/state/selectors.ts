@@ -338,6 +338,30 @@ export function mediaHidden(
 }
 
 /**
+ * A reaction belongs to its reactors, even on our own messages. Revealing the message
+ * doesn't reveal pictures added by others. Only Matrix media can be fetched (MSC4027).
+ */
+export function reactionPicture(
+  state: State,
+  id: AccountId,
+  roomId: string,
+  url: string,
+  mine: boolean,
+): MediaRef | null {
+  const data = account(state, id);
+
+  if (
+    !data ||
+    !showsMedia(data.safety, data.rooms.find((r) => r.room_id === roomId)?.public ?? true, mine)
+  )
+    return null;
+
+  return /^mxc:\/\/(?:[\w.-]+|\[[a-fA-F0-9:]+\])(?::\d+)?\/[a-zA-Z0-9_-]+$/.test(url)
+    ? mxcMedia(url)
+    : null;
+}
+
+/**
  * The picture to fetch for an inline image in a message's text (a custom emoji, `<img>`): none
  * while the message's media is held back (`mediaHidden`), so it shows as its short code and
  * nothing is requested until the user shows the message's media.

@@ -13,7 +13,7 @@ use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text, text_input};
 use super::components::{ButtonKind, button, dialog, divider, field_input, icon_button, labelled, popover_panel};
 use super::theme::{Palette, font};
 use crate::i18n::t;
-use crate::state::{ComposerTarget, EmojiFor, ImageStatus, State};
+use crate::state::{EmojiFor, ImageStatus, State};
 
 /// How many search results show at most.
 const RESULTS: usize = 96;
@@ -193,19 +193,20 @@ fn emoji_button(emoji: &'static str, size: f32, place: &str, chosen_for: &EmojiF
         .on_press(move |s: &mut State| s.choose_emoji(chosen_for.clone(), emoji))
 }
 
-/// A custom emoji's cell: its picture, typed into the composer `target` as a pill.
-fn custom_button(s: &State, image: &PackImage, target: ComposerTarget, p: &Palette) -> El {
+/// A custom emoji's cell in the composer or reaction picker.
+fn custom_button(s: &State, image: &PackImage, chosen_for: &EmojiFor, p: &Palette) -> El {
     let picture = el().size(24.0, 24.0);
     let picture = match s.media.image(&image.media) {
         Some(loaded) => picture.pixels_fit(loaded.pixels(), rune::SurfaceFit::Fit),
         None => picture.radius(4.0).fill(p.hover),
     };
     let chosen = image.clone();
+    let chosen_for = chosen_for.clone();
     cell(el().key(format!("emoji-custom-{}", custom_id(image))).size(CELL, CELL), p)
         .label(format!(":{}:", image.shortcode))
         .help(format!(":{}:", image.shortcode))
         .child(picture)
-        .on_press(move |s: &mut State| s.choose_custom_emoji(target, &chosen))
+        .on_press(move |s: &mut State| s.choose_custom_emoji(&chosen_for, &chosen))
 }
 
 /// An emoji's button in the picker. The arrows reach it; Tab passes it by, as there are
@@ -236,8 +237,7 @@ fn grid_row(s: &State, line: &Row, chosen_for: &EmojiFor, p: &Palette) -> El {
             emoji.iter().fold(row().w_full(), |set, emoji| set.child(emoji_button(emoji, CELL, "set", chosen_for, p)))
         }
         Row::Custom(images) => {
-            let EmojiFor::Composer(target) = chosen_for else { return el() };
-            images.iter().fold(row().w_full(), |set, image| set.child(custom_button(s, image, *target, p)))
+            images.iter().fold(row().w_full(), |set, image| set.child(custom_button(s, image, chosen_for, p)))
         }
     }
 }
@@ -270,7 +270,7 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
     let query = s.emoji_search.text.trim().trim_matches(':');
     let found = search(query);
     let custom = match (chosen_for, s.nav.account.as_ref(), s.active_room_id()) {
-        (EmojiFor::Composer(_), Some(account), Some(room_id)) => {
+        (EmojiFor::Composer(_) | EmojiFor::Reaction { .. }, Some(account), Some(room_id)) => {
             custom_matches(s.custom_emoji(account, room_id), query)
         }
         _ => Vec::new(),
@@ -288,8 +288,8 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
         .on_edit(|s: &mut State| &mut s.emoji_search)
         // Enter picks the first match.
         .on_submit(move |s: &mut State, _| {
-            if let (EmojiFor::Composer(target), Some(image)) = (&submit_for, &first_custom) {
-                s.choose_custom_emoji(*target, image);
+            if let Some(image) = &first_custom {
+                s.choose_custom_emoji(&submit_for, image);
             } else if let Some(emoji) = first {
                 s.choose_emoji(submit_for.clone(), emoji);
             }
@@ -362,12 +362,10 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
         col().key(grid_key).w_full().h(300.0).child(grid)
     } else {
         let mut grid = col().w_full().px(8.0).pb(8.0).gap(6.0);
-        if let EmojiFor::Composer(target) = chosen_for
-            && !custom.is_empty()
-        {
+        if !custom.is_empty() {
             let set = custom
                 .iter()
-                .fold(row().w_full().flex_wrap(), |set, image| set.child(custom_button(s, image, *target, p)));
+                .fold(row().w_full().flex_wrap(), |set, image| set.child(custom_button(s, image, chosen_for, p)));
             grid = grid.child(title(t!("emoji.custom"), p)).child(set);
         }
         let grid = if found.is_empty() && custom.is_empty() {
@@ -507,7 +505,7 @@ mod tests {
     fn picker_runtime() -> rune::Runtime<State> {
         super::super::tests::runtime(|s| {
             s.select_room(crate::demo::DEMO_THREAD.0);
-            s.toggle_popover(crate::state::Popover::Emoji(EmojiFor::Composer(ComposerTarget::Room)));
+            s.toggle_popover(crate::state::Popover::Emoji(EmojiFor::Composer(crate::state::ComposerTarget::Room)));
         })
     }
 

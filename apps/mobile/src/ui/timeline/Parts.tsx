@@ -26,6 +26,7 @@ import { lastReplyText, quoteText, repliesText, replyWhen } from '../../state/ti
 import { routes } from '../../routes';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
+import { ReactionImage } from '../emoji/ReactionImage';
 import { Icon } from '../icons';
 import { useMedia } from '../media';
 import { useNow } from '../shell/useNow';
@@ -108,7 +109,7 @@ export const Reactions = memo(function Reactions({
           testID={`reaction-${message.event_id}-${reaction.key}`}
           accessibilityRole="button"
           accessibilityState={{ selected: reaction.mine }}
-          accessibilityLabel={`${reaction.key} ${reaction.count}`}
+          accessibilityLabel={`${reaction.key.startsWith('mxc://') ? t('emoji.image') : reaction.key} ${reaction.count}`}
           style={[
             styles.chip,
             {
@@ -117,9 +118,18 @@ export const Reactions = memo(function Reactions({
             },
           ]}
         >
-          <Text style={[font.body, styles.chipKey]} numberOfLines={1}>
-            {reaction.key}
-          </Text>
+          {reaction.key.startsWith('mxc://') ? (
+            <ReactionImage
+              account={account}
+              roomId={timelineKey.room_id}
+              url={reaction.key}
+              mine={reaction.mine}
+            />
+          ) : (
+            <Text style={[font.body, styles.chipKey]} numberOfLines={1}>
+              {reaction.key}
+            </Text>
+          )}
           <Text style={[font.meta, { color: reaction.mine ? palette.accent : palette.textMuted }]}>
             {reaction.count}
           </Text>

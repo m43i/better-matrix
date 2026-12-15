@@ -506,7 +506,8 @@ export function react(
   eventId: string,
   emoji: string,
 ): void {
-  noteEmoji(store, emoji);
+  // Recents are plain text and shared across accounts. Pack images stay in their own section.
+  if (!emoji.startsWith('mxc://')) noteEmoji(store, emoji);
   sendTold(
     store,
     { type: 'React', data: { account, key, event_id: eventId, emoji } },

@@ -3583,7 +3583,7 @@ fn enter_on_a_custom_emoji_search_should_insert_its_picture() {
     let mut rt = runtime(|s| {
         s.select_room(demo::DEMO_THREAD.0);
         demo::image_packs(s);
-        s.open_composer_emoji(crate::state::ComposerTarget::Room);
+        s.open_emoji(crate::state::EmojiFor::Composer(crate::state::ComposerTarget::Room));
         s.emoji_search.insert(":party:");
     });
     assert!(rt.find("emoji-add").is_some());
@@ -3592,6 +3592,31 @@ fn enter_on_a_custom_emoji_search_should_insert_its_picture() {
     key_press(&mut rt, rune::Key::Enter);
     assert_eq!(rt.state.composer.edit.pills().count(), 1);
     assert!(rt.state.popover.is_none());
+}
+
+#[test]
+fn picking_a_custom_reaction_should_send_its_image_key_and_leave_the_draft_alone() {
+    let (engine, mut commands) = matrix_core::EngineHandle::detached();
+    let mut s = State::new(engine, crate::platform::Shell::headless(), crate::state::Settings::fixed_english());
+    demo::seed(&mut s);
+    let (room, event) = demo::DEMO_THREAD;
+    s.select_room(room);
+    demo::image_packs(&mut s);
+    s.composer.edit.insert("draft");
+    s.open_emoji(crate::state::EmojiFor::Reaction { key: TimelineKey::room(room), event_id: event.into() });
+    s.emoji_search.insert(":party:");
+    let mut rt = Runtime::new(s, super::view, (1200.0, 760.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    rt.settle_all();
+    assert!(rt.find("emoji-add").is_none());
+    rt.update(|_, tx| tx.focus("emoji-search", true));
+    rt.frame(1.0 / 60.0);
+    key_press(&mut rt, rune::Key::Enter);
+    assert!(std::iter::from_fn(|| commands.try_next()).any(|(_, command)| matches!(
+        command, matrix_core::Command::React { key, event_id, emoji, .. }
+            if key == TimelineKey::room(room) && event_id == event && emoji == demo::DEMO_EMOJI
+    )));
+    assert_eq!(rt.state.composer.edit.text, "draft");
 }
 
 #[test]

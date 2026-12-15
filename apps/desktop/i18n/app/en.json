@@ -952,6 +952,7 @@
   "emoji.upload_hint": "The image will be uploaded to your homeserver without encryption. Anyone with the link can see it.",
   "emoji.taken": "You already use this short code.",
   "emoji.unreadable": "Couldn’t open this image. Choose a different one.",
+  "emoji.image": "Custom emoji",
   "emoji.custom": "Custom",
   "suggest.people": "People",
   "suggest.rooms": "Rooms",

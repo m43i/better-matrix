@@ -203,6 +203,7 @@ hides it until the timeline is back near its bottom.
 
 **Reaction**
 : An emoji added to a message; the same emoji from several people is counted on one chip.
+A custom emoji uses its Matrix image address as the reaction key.
 Hovering a chip names who used it; a right click (a long press on mobile) lists them.
 
 **Reactor**
@@ -518,7 +519,7 @@ See [ADR 0007](adr/0007-composer-and-media.md).
 
 **Image pack**
 : A set of images with short codes, the user's own or a room's (MSC2545), each usable as a
-**custom emoji** in text, a **sticker** sent on its own, or both (`ImagePack`, `PackImage`). Where
+**custom emoji** in text or a reaction, a **sticker** sent on its own, or both (`ImagePack`, `PackImage`). Where
 it is kept is its **pack place** (`PackPlace`: the user's account data, or a room's state under a
 state key); a room's pack may be **used everywhere** (in all the user's rooms).
 

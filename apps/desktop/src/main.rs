@@ -444,6 +444,7 @@ fn spec() -> AppSpec<State> {
             ("demo-react", |s| {
                 demo::seed(s);
                 s.select_room(demo::DEMO_THREAD.0);
+                demo::image_packs(s);
                 s.toggle_popover(Popover::Emoji(state::EmojiFor::Reaction {
                     key: matrix_core::TimelineKey::room(demo::DEMO_THREAD.0),
                     event_id: demo::DEMO_THREAD.1.into(),

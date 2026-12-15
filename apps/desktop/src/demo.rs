@@ -1599,6 +1599,8 @@ pub fn page_update() -> crate::platform::updates::Release {
 
 /// The custom emoji the demo's messages and packs use.
 pub const DEMO_EMOJI: &str = "mxc://example.org/party";
+/// A reaction from a pack the user doesn't have.
+pub const DEMO_REACTION: &str = "mxc://example.org/cheer";
 
 /// Messages showing what the composer can send: a mention of the user and a room, an emote, a
 /// spoiler, formulas, a custom emoji, a place, and an edited reply.
@@ -1689,6 +1691,12 @@ pub fn message_features(s: &mut State) {
             ),
         ),
         Message {
+            reactions: vec![Reaction {
+                key: DEMO_REACTION.into(),
+                count: 2,
+                mine: false,
+                senders: vec![ALAN.into(), GRACE.into()],
+            }],
             edited: true,
             editable: true,
             reply_to: Some(Quote {
@@ -1719,7 +1727,7 @@ pub fn message_features(s: &mut State) {
 fn demo_pack_pictures(s: &mut State) {
     s.media.attach(std::sync::Arc::new(|| {}));
     let icon = include_bytes!("../../../packaging/icons/better-matrix-256.png");
-    for url in [DEMO_EMOJI, "mxc://example.org/wave", "mxc://example.org/ship"] {
+    for url in [DEMO_EMOJI, DEMO_REACTION, "mxc://example.org/wave", "mxc://example.org/ship"] {
         if let Some(media) = matrix_core::MediaRef::from_mxc(url) {
             s.media.loaded(media, icon.as_slice().into(), Some((256, 256)));
         }

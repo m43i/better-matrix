@@ -80,6 +80,15 @@ impl AccountData {
             .map_or(&[], |message| message.read_receipts.as_slice())
     }
 
+    /// The reaction belongs to the reactors, even on our own messages. Revealing the
+    /// message must not opt in to pictures other people add later.
+    pub fn reaction_media(&self, room_id: &str, key: &str, mine: bool) -> Option<MediaRef> {
+        if !key.starts_with("mxc://") || !self.safety.shows_media(self.room(room_id).is_none_or(|r| r.public), mine) {
+            return None;
+        }
+        MediaRef::from_mxc(key)
+    }
+
     /// Who reacted to a message with `reaction`, earliest first.
     pub fn reactors(&self, key: &TimelineKey, event_id: &str, reaction: &str) -> &[String] {
         self.timeline(key)

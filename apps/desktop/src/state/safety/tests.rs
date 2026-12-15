@@ -321,6 +321,26 @@ fn media_in_a_public_room_should_wait_for_a_press_without_loading() {
 }
 
 #[test]
+fn a_reaction_from_someone_else_on_our_message_should_respect_the_media_setting() {
+    let (mut s, mut commands) = state();
+    crate::demo::message_features(&mut s);
+    media_never(&mut s);
+    s.media = crate::state::MediaCache::default();
+    s.media.attach(std::sync::Arc::new(|| {}));
+    drain(&mut commands);
+    let image = matrix_core::MediaRef::from_mxc(crate::demo::DEMO_REACTION).unwrap();
+    let fetched = |commands: &mut DetachedCommands| {
+        drain(commands)
+            .iter()
+            .any(|(_, command)| matches!(command, Command::FetchMedia { media, .. } if media == &image))
+    };
+    s.request_timeline_media();
+    assert!(!fetched(&mut commands));
+    s.apply(Event::Safety { account: ada(), safety: Safety::default() }, &mut Tx::default());
+    assert!(fetched(&mut commands));
+}
+
+#[test]
 fn a_custom_emoji_in_held_back_media_should_not_load_until_shown() {
     let (mut s, mut commands) = state();
     crate::demo::hidden_media(&mut s);

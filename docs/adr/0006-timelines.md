@@ -262,8 +262,14 @@ see who is typing there.
     reaction's count, whether the user is among them, and who used it (`Reaction::senders`,
     sorted by the reaction's time: the SDK keeps arrival order). Keys differing only by an
     emoji variation selector (U+FE0E, U+FE0F) are one reaction, each person counted once; it
-    keeps the user's own key, so pressing it takes theirs back, else the most used. The picker offers quick
-    reactions, then emoji by group.
+    keeps the user's own key, so pressing it takes theirs back, else the most used.
+  - **Custom emoji reactions** follow [MSC4027](https://github.com/matrix-org/matrix-spec-proposals/pull/4027).
+    The picker offers emoji from personal and room packs alongside Unicode emoji. Choosing one
+    sends its existing `mxc://` URI as the reaction key. The SDK toggles and counts it just like
+    a Unicode reaction. The chip and list of reactors use the image at that URI even without
+    the pack, with a placeholder while unavailable or hidden (ADR 0011). Desktop reuses a
+    loaded image or caches the reaction thumbnail separately so an animated sticker using
+    the same URI can still load its original file.
   - Who reacted: hovering a desktop chip names the first three (the user as "You") and "+N
     others" (`AccountData::reactor_names`); a right click, or a long press on mobile
     (`app/reactors.tsx`), lists them all. The list is the readers' list, generalised: one

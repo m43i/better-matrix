@@ -897,6 +897,7 @@ enum Purpose {
     Forward,
     Logout,
     Media {
+        /// Cache key, which can differ from the source used by FetchMedia.
         media: MediaRef,
         dimensions: Option<(u32, u32)>,
     },
@@ -2108,16 +2109,15 @@ impl State {
                     timeline.history_failed(error);
                 }
             }
-            Event::MediaLoaded { request, media, bytes, .. } => match self.pending.get(&request) {
+            Event::MediaLoaded { request, bytes, .. } => match self.pending.get(&request) {
                 Some(Purpose::Preview(visit)) => {
                     let visit = *visit;
                     self.preview_loaded(visit, bytes);
                 }
                 Some(Purpose::CopyImage) => self.shell.copy_image(bytes),
                 Some(Purpose::NotificationPicture) => self.toast_picture_loaded(request, bytes),
-                Some(Purpose::Media { dimensions, .. }) => {
-                    let dimensions = *dimensions;
-                    self.media.loaded(media, bytes, dimensions);
+                Some(Purpose::Media { media, dimensions }) => {
+                    self.media.loaded(media.clone(), bytes, *dimensions);
                 }
                 _ => {}
             },
@@ -3518,6 +3518,7 @@ impl State {
 
     fn request_timeline_media_at(&mut self, now: std::time::Instant) {
         let mut seen = HashSet::new();
+        let mut reaction_sources = HashMap::new();
         let mut wanted = Vec::new();
         for ((account, key), entry) in self.entries_on_screen() {
             // Media the account's choice holds back is fetched only once shown.
@@ -3549,7 +3550,26 @@ impl State {
             // Custom emoji in its text (not while its media is kept back: they read as their
             // short codes), and the map of a place it shares.
             for media in entry.emotes().iter().filter(|_| !held) {
-                wanted.push((account.clone(), media.clone(), PACK_IMAGE_SIZE, Some((128, 128))));
+                wanted.push((account.clone(), media.clone(), PACK_IMAGE_SIZE, Some(packs::PACK_IMAGE_PIXELS)));
+            }
+            if let Some(message) = entry.message()
+                && !message.reactions.is_empty()
+                && let Some(data) = self.accounts.get(account)
+            {
+                for reaction in &message.reactions {
+                    if let Some(source) = data.reaction_media(&key.room_id, &reaction.key, reaction.mine) {
+                        // Reuse a loaded picture, but never let a reaction thumbnail stand in
+                        // for the original when the same image is later sent as a sticker.
+                        let cache_key = if self.media.image(&source).is_some() {
+                            source
+                        } else {
+                            let thumbnail = MediaRef::opaque(&reaction.key);
+                            reaction_sources.insert(thumbnail.clone(), source);
+                            thumbnail
+                        };
+                        wanted.push((account.clone(), cache_key, PACK_IMAGE_SIZE, Some(packs::PACK_IMAGE_PIXELS)));
+                    }
+                }
             }
             // A link card's image.
             if self.settings.show_link_previews
@@ -3578,7 +3598,8 @@ impl State {
         wanted.retain(|(_, media, _, _)| self.media.wants(media, now) && seen.insert(media.clone()));
         for (account, media, size, dimensions) in wanted {
             self.media.loading(media.clone());
-            let command = Command::FetchMedia { account, media: media.clone(), size };
+            let source = reaction_sources.remove(&media).unwrap_or_else(|| media.clone());
+            let command = Command::FetchMedia { account, media: source, size };
             self.dispatch(command, Purpose::Media { media, dimensions });
         }
     }

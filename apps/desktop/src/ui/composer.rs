@@ -649,7 +649,7 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
         .child(
             bar_button(&icons::SMILE, t!("composer.emoji"), picking_emoji, p)
                 .key(emoji_button(target))
-                .on_press(move |s: &mut State| s.open_composer_emoji(target)),
+                .on_press(move |s: &mut State| s.open_emoji(EmojiFor::Composer(target))),
         )
         .children((!editing).then(|| {
             bar_button(&icons::STICKER, t!("composer.stickers_gifs"), s.popover == Some(Popover::Stickers(target)), p)

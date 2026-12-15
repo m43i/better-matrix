@@ -11,7 +11,7 @@ use matrix_core::{
 };
 use rune::Tx;
 
-use super::{ComposerTarget, ImageStatus, Modal, PickFor, Popover, Purpose, State};
+use super::{ComposerTarget, EmojiFor, ImageStatus, Modal, PickFor, Popover, Purpose, State};
 use crate::i18n::t;
 
 /// Each room's packs, once listed ("" for those usable anywhere), whether the account may add
@@ -241,9 +241,9 @@ impl State {
         self.request_pack_images();
     }
 
-    /// Opens or closes the emoji picker of a composer, with the room's custom emoji.
-    pub fn open_composer_emoji(&mut self, target: ComposerTarget) {
-        self.toggle_popover(Popover::Emoji(super::EmojiFor::Composer(target)));
+    /// Opens or closes the emoji picker with the room's custom emoji.
+    pub fn open_emoji(&mut self, chosen_for: EmojiFor) {
+        self.toggle_popover(Popover::Emoji(chosen_for));
         if let (Some(account), Some(room_id)) = (self.nav.account.clone(), self.active_room_id().map(str::to_owned)) {
             self.want_image_packs(account, room_id);
         }
@@ -324,12 +324,18 @@ impl State {
         Some(upload.key.room_id)
     }
 
-    /// Puts a custom emoji where a composer's caret is, as a pill, and goes back to writing.
-    pub fn choose_custom_emoji(&mut self, target: ComposerTarget, image: &PackImage) {
-        self.popover = None;
-        let edit = &mut self.composer_mut(target).edit;
-        edit.insert_pill(format!("emote:{}", image.url), &format!(":{}:", image.shortcode));
-        edit.focused = true;
+    /// Reactions use the image URL itself as the key (MSC4027), even across different packs.
+    pub fn choose_custom_emoji(&mut self, chosen_for: &EmojiFor, image: &PackImage) {
+        match chosen_for {
+            EmojiFor::Reaction { key, event_id } => self.react(key.clone(), event_id, &image.url),
+            EmojiFor::Composer(target) => {
+                self.popover = None;
+                let edit = &mut self.composer_mut(*target).edit;
+                edit.insert_pill(format!("emote:{}", image.url), &format!(":{}:", image.shortcode));
+                edit.focused = true;
+            }
+            EmojiFor::StatusMessage => {}
+        }
     }
 
     /// Sends a sticker from a composer's room or thread, answering what its draft answers, and
@@ -345,7 +351,7 @@ impl State {
     }
 
     /// Fetches the images an open picker shows: the stickers and recent ones of the sticker
-    /// picker, the custom emoji of the emoji picker for a composer, or every pack's images in
+    /// picker, the custom emoji of the emoji picker, or every pack's images in
     /// the pack manager.
     pub(super) fn request_pack_images(&mut self) {
         if let Some(manager) = self.pack_manager.as_ref().filter(|_| matches!(self.modal, Some(super::Modal::Packs))) {
@@ -373,7 +379,7 @@ impl State {
                 .cloned()
                 .chain(self.recent_stickers_here(&account, &room_id))
                 .collect(),
-            Some(Popover::Emoji(super::EmojiFor::Composer(_))) => {
+            Some(Popover::Emoji(EmojiFor::Composer(_) | EmojiFor::Reaction { .. })) => {
                 self.custom_emoji(&account, &room_id).into_iter().cloned().collect()
             }
             _ => return,

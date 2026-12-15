@@ -271,7 +271,9 @@ Date: 2026-11-16
   `//text` sends `/text`. Each failure says what failed (`notice.invite`, `notice.join`, …).
 - **Stickers and custom emoji** come from image packs (Matrix 1.19; `ListImagePacks`, kept per room in
   `AccountData.packs`, with whether the account may add a pack there in `packsMayAdd`): the
-  emoji picker, writing (not reacting), offers the custom emoji first as pills. Its + picks one
+  emoji picker offers custom emoji first. Choosing one inserts a pill when writing or toggles
+  the image reaction on the selected message (ADR 0006). Image keys stay out of the shared
+  Unicode recents. Only the composer's picker has a + to pick one
   picture from the library. In the same sheet the user previews it and names it before uploading
   it unencrypted as a personal emoji (`AddImages`). The picker then searches for that short code,
   leaving insertion up to the user. The demo engine serves picked pictures from their local paths.
@@ -1019,7 +1021,7 @@ Date: 2026-11-16
 - Composer extras, still open: a room mention is made by room ID (`RoomSummary` carries no
   canonical alias, so `#` suggestions link `!id` without `via`); custom emoji in received HTML
   need their media handle written by the app (`mxcMedia`), which ties it to the engine's
-  `MediaRef` encoding until the engine hands handles for them; reactions don't offer custom
-  emoji; formulas are only sent inline (`$$…$$`), never as blocks.
+  `MediaRef` encoding until the engine hands handles for them. The same applies to image
+  reactions. Formulas are only sent inline (`$$…$$`), never as blocks.
 - Watch: a new boundary type needs the `ffi` derives (the build fails without them); a new event
   needs a case in the reducer (the type check fails without it).

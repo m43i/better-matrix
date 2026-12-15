@@ -952,6 +952,7 @@
   "emoji.upload_hint": "L’image sera envoyée sans chiffrement à votre serveur d’accueil. Toute personne ayant le lien pourra la voir.",
   "emoji.taken": "Vous utilisez déjà ce code court.",
   "emoji.unreadable": "Impossible d’ouvrir cette image. Choisissez-en une autre.",
+  "emoji.image": "Émoji personnalisé",
   "emoji.custom": "Personnalisés",
   "suggest.people": "Personnes",
   "suggest.rooms": "Salons",

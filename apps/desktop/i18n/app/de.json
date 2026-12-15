@@ -952,6 +952,7 @@
   "emoji.upload_hint": "Das Bild wird unverschlüsselt auf deinen Homeserver hochgeladen. Wer den Link hat, kann es sehen.",
   "emoji.taken": "Du verwendest dieses Kürzel schon.",
   "emoji.unreadable": "Das Bild lässt sich nicht öffnen. Wähle ein anderes aus.",
+  "emoji.image": "Eigenes Emoji",
   "emoji.custom": "Eigene",
   "suggest.people": "Personen",
   "suggest.rooms": "Räume",

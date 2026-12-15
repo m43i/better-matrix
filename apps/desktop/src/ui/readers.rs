@@ -88,6 +88,24 @@ pub fn indicator(
     button.on_press(move |s: &mut State| s.toggle_message_people(&target, &event_id, MessagePeople::Readers))
 }
 
+/// A reaction chip and its list of people show the same picture, even without the pack.
+pub fn reaction_picture(
+    account: &AccountData,
+    room_id: &str,
+    key: &str,
+    mine: bool,
+    media: &MediaCache,
+    p: &Palette,
+) -> El {
+    match account
+        .reaction_media(room_id, key, mine)
+        .and_then(|id| media.image(&id).or_else(|| media.image(&matrix_core::MediaRef::opaque(key))))
+    {
+        Some(image) => el().size(18.0, 18.0).pixels_fit(image.pixels(), rune::SurfaceFit::Fit),
+        None => rune::icon(&super::icons::IMAGE, 18.0).color(p.text_muted),
+    }
+}
+
 /// The list of `which` people at a message, above what opened it (the read indicator, or the
 /// reaction's chip), with the member menu beside a selected person.
 pub fn panels(
@@ -173,6 +191,20 @@ pub fn panels(
             indicator_key(key, event_id),
             Align::End,
         ),
+        MessagePeople::Reactors(reaction) if reaction.starts_with("mxc://") => {
+            let mine = people.user_ids().any(|id| id == account.summary.id.as_str());
+            (
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(reaction_picture(account, &key.room_id, reaction, mine, &s.media, p))
+                    .child(
+                        text(tp!("message.reacted_by", people.len())).font(font::BODY_STRONG).color(p.text).truncate(),
+                    ),
+                super::timeline::reaction_key(key, event_id, reaction),
+                Align::Start,
+            )
+        }
         MessagePeople::Reactors(reaction) => (
             text(format!("{reaction}  {}", tp!("message.reacted_by", people.len())))
                 .font(font::BODY_STRONG)

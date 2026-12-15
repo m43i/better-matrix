@@ -3,7 +3,7 @@
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { FlatList, StyleSheet, Text } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { tp } from '../i18n';
 import { routes } from '../routes';
@@ -15,6 +15,7 @@ import { account as accountOf } from '../state/selectors';
 import { roomKey, threadKey } from '../state/timeline';
 import { font } from '../theme/palette';
 import { Divider } from '../ui/components';
+import { ReactionImage } from '../ui/emoji/ReactionImage';
 import { PersonRow } from '../ui/people/rows';
 import { usePalette } from '../ui/theme';
 
@@ -34,6 +35,8 @@ export default function ReactorsScreen() {
   const reactors = useStore((s) => reactorsOf(s, account, key, eventId, reaction));
   const data = useStore((s) => accountOf(s, account));
 
+  const image = reaction.startsWith('mxc://');
+
   // Names, pictures and member actions come from the room's whole member list.
   useEffect(() => listAllMembers(store, account, roomId), [store, account, roomId]);
 
@@ -45,9 +48,20 @@ export default function ReactorsScreen() {
       contentContainerStyle={{ paddingBottom: 24 }}
       ItemSeparatorComponent={() => <Divider inset={68} />}
       ListHeaderComponent={
-        <Text style={[font.header, styles.title, { color: palette.text }]} numberOfLines={1}>
-          {`${reaction}  ${tp('message.reacted_by', reactors.length)}`}
-        </Text>
+        <View style={styles.title}>
+          {image && reactors.length > 0 ? (
+            <ReactionImage
+              account={account}
+              roomId={roomId}
+              url={reaction}
+              mine={reactors.includes(account)}
+            />
+          ) : null}
+          <Text style={[font.header, { color: palette.text, flexShrink: 1 }]} numberOfLines={1}>
+            {image ? '' : `${reaction}  `}
+            {tp('message.reacted_by', reactors.length)}
+          </Text>
+        </View>
       }
       renderItem={({ item: userId }) => {
         const person = readerOf(data, roomId, userId);
@@ -67,5 +81,12 @@ export default function ReactorsScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8 },
+  title: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 8,
+  },
 });

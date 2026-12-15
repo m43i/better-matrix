@@ -511,10 +511,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - One emoji picker serves reactions and drafts; `Popover::Emoji(EmojiFor)` says where a
     picked emoji goes (`State::choose_emoji`). Its search (focused when it opens) matches every
     Unicode emoji by its English name and shortcodes (the `emojis` crate), up to 96, with matching
-    custom emoji first for a composer. Enter picks
-    the first. Without a search it shows the quick reactions, a tab per group, then (after a
-    composer's room emoji) every emoji (skin tones left out) under its Unicode group, the
-    crate's order. Rune builds only the rows in and near view (`virtual_rows`); a row's key
+    custom emoji first for drafts and reactions. Enter picks the first. Only the composer
+    offers uploads. Without a search it shows the quick reactions, a tab per group, then the
+    custom emoji followed by every Unicode emoji (skin tones left out) in group order. Rune builds only the rows in and near view (`virtual_rows`); a row's key
     names what it holds (its first emoji; a room emoji by image and short code), not its
     place. Room emoji arriving while the picker is open reopen the grid at its top (its key
     changes), so they show instead of landing above the rows Rune holds in view. A tab puts

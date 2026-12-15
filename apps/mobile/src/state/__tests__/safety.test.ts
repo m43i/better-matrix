@@ -19,6 +19,7 @@ import {
   inlinePicture,
   mediaHidden,
   messageSender,
+  reactionPicture,
   roomPreviewPicture,
   shownFiles,
   shownIgnored,
@@ -160,6 +161,13 @@ describe('safety in the state', () => {
 
 describe('inline pictures', () => {
   const EMOJI = 'mxc://x/blobcat';
+
+  it('should hide other people’s image reactions in public rooms when media is private', () => {
+    const state = signedIn({ ...DEFAULT_SAFETY, media: 'Private' });
+    expect(reactionPicture(state, ADA, PUBLIC, EMOJI, false)).toBeNull();
+    expect(reactionPicture(state, ADA, PUBLIC, EMOJI, true)).toBe(mxcMedia(EMOJI));
+    expect(reactionPicture(state, ADA, PRIVATE, EMOJI, false)).toBe(mxcMedia(EMOJI));
+  });
 
   it('someone else’s inline picture should not be fetched while media shows nowhere', () => {
     const state = signedIn({ ...DEFAULT_SAFETY, media: 'Never' });

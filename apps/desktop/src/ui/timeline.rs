@@ -1468,10 +1468,7 @@ fn toolbar(cx: &Context<'_>, message: &Message, at: ToolbarAt, p: &Palette) -> E
         .cursor(rune::Cursor::Default);
     if react {
         bar = bar.child(button(&icons::SMILE, t!("actions.react"), "react").on_press(move |s: &mut State| {
-            s.toggle_popover(Popover::Emoji(EmojiFor::Reaction {
-                key: key.clone(),
-                event_id: quoted.event_id.clone(),
-            }));
+            s.open_emoji(EmojiFor::Reaction { key: key.clone(), event_id: quoted.event_id.clone() });
         }));
     }
     if reply {
@@ -1577,6 +1574,15 @@ fn reactions(cx: &Context<'_>, message: &Message, p: &Palette) -> El {
     for reaction in &message.reactions {
         let (key, event_id, emoji) = (cx.key.clone(), message.event_id.clone(), reaction.key.clone());
         let (list_key, list_event, list_emoji) = (key.clone(), event_id.clone(), emoji.clone());
+        let (symbol, label) = if reaction.key.starts_with("mxc://") {
+            (
+                super::readers::reaction_picture(cx.data, &cx.key.room_id, &reaction.key, reaction.mine, cx.media, p),
+                t!("emoji.image"),
+            )
+        } else {
+            // A long reaction is cut short, but its label keeps all of it.
+            (text(reaction.key.clone()).font(font::BODY).shrink().truncate(), reaction.key.as_str())
+        };
         let mut chip = row()
             .key(reaction_key(cx.key, &message.event_id, &reaction.key))
             .max_w(cx.content_width)
@@ -1590,10 +1596,9 @@ fn reactions(cx: &Context<'_>, message: &Message, p: &Palette) -> El {
             .hover(p.hover.alpha(p.hover.a * 2.0))
             .role("button")
             .cursor(rune::Cursor::Pointer)
-            .label(format!("{} {}", reaction.key, reaction.count))
+            .label(format!("{label} {}", reaction.count))
             .checked(reaction.mine)
-            // A long reaction (a shortcode, say) is cut short; its label keeps all of it.
-            .child(text(reaction.key.clone()).font(font::BODY).shrink().truncate())
+            .child(symbol)
             .child(text(reaction.count.to_string()).font(font::META).color(if reaction.mine {
                 p.accent
             } else {

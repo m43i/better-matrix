@@ -1,6 +1,5 @@
-// The emoji picker sheet: with `eventId` it reacts to that message (in the room's timeline, or
-// the thread's when `thread` is given) and closes; without, it puts the emoji into that
-// timeline's draft at the caret, the room's custom emoji (image packs) offered first as pills.
+// The picker offers custom emoji first. Picking one reacts to `eventId` with its Matrix
+// image address or inserts a pill at the caret in the room or thread draft.
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -24,10 +23,7 @@ export default function EmojiScreen() {
   const key = keyOf(roomId, thread);
   const packs = useStore((s) => roomPacks(s, account, roomId));
 
-  const images = useMemo(
-    () => (eventId ? [] : packImages(packs, 'emoticon').map(({ image }) => image)),
-    [packs, eventId],
-  );
+  const images = useMemo(() => packImages(packs, 'emoticon').map(({ image }) => image), [packs]);
 
   const pick = (emoji: string) => {
     if (eventId) {
@@ -43,20 +39,18 @@ export default function EmojiScreen() {
   return (
     <EmojiPicker
       onPick={pick}
-      custom={
-        eventId
-          ? undefined
-          : {
-              account,
-              roomId,
-              images,
-              onPick: (image) => {
-                const pill = emotePill(image.url, image.shortcode);
-                insertIntoDraft(store, account, key, `${pill.label} `, pill);
-                router.back();
-              },
-            }
-      }
+      custom={{
+        account,
+        uploadRoomId: eventId ? undefined : roomId,
+        images,
+        onPick: (image) => {
+          if (eventId) return pick(image.url);
+
+          const pill = emotePill(image.url, image.shortcode);
+          insertIntoDraft(store, account, key, `${pill.label} `, pill);
+          router.back();
+        },
+      }}
     />
   );
 }

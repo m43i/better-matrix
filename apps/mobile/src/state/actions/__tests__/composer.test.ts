@@ -345,6 +345,16 @@ describe('composer actions', () => {
     ]);
   });
 
+  it('should react with the image address without putting it in Unicode recents', () => {
+    const { store, commands } = setUp();
+    const emoji = 'mxc://example.org/party';
+    react(store, ADA, KEY, '$m', emoji);
+    expect(commands()).toEqual([
+      { type: 'React', data: { account: ADA, key: KEY, event_id: '$m', emoji } },
+    ]);
+    expect(store.getState().recentEmoji).toEqual([]);
+  });
+
   it('should remember an emoji used for a reaction', () => {
     const { store } = setUp();
     react(store, ADA, KEY, '$m', '🎉');
