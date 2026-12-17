@@ -77,6 +77,10 @@ Date: 2026-11-14
     `0.202610.3`, whose Windows archive also uses `/MT`. Use `bun run build:windows` for local
     and release builds. It verifies the Windows archive's checksum and uses `llvm-ar` to remove
     its SQLite object, so MapLibre and matrix-rust-sdk use the same bundled SQLite.
+    Local builds cache the prepared library by checksum. GitHub Actions uses the verified
+    files directly in a unique directory under `RUNNER_TEMP` for the job. Windows can deny a
+    directory rename while a file is open. The Windows helper job tests this preparation
+    with the pinned archive.
   - Linux releases include separate x86_64 and aarch64 `bm` archives. Build the CLI in a
     separate Cargo invocation so it uses the engine without the desktop media features
     ([0013](0013-command-line.md)); releases build it in jobs of its own, beside the desktop's.
@@ -105,9 +109,9 @@ Date: 2026-11-14
     the CLI's standalone tests) and Rust tests (`test:rust`); together they are `bun run lint`
     and `bun run test`. A pull request whose files the Cargo workspace never reads (the mobile
     app, matrix-native apart from its generated types, the push gateway, docs, agent and lint
-    configuration) skips both Rust jobs; one that leaves `.github/`, `packaging/` and the update
-    helpers alone skips their macOS and Windows checks. `main` and a release's tests run
-    everything. A newer push cancels a pull request's older run. Only `main` writes the Rust
+    configuration) skips both Rust jobs. Changes to `.github/`, `packaging/`, the update helpers
+    or the Windows build scripts trigger the macOS and Windows checks. Tests on `main` and in
+    releases run everything. A newer push cancels a pull request's older run. Only `main` writes the Rust
     caches, one per Rust job; pull requests read them. Linux builds use clang 21 (libwebrtc's
     libc++ needs it): the distribution's where it has one (Ubuntu 26.04), else LLVM's packages
     (Ubuntu 22.04), passed to Cargo through Turbo (`CC`, `CXX`, `CARGO_*` in `turbo.json`). The shared

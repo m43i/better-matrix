@@ -174,6 +174,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           bun run build:windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force target/release | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/better-matrix.exe target/release/
       # The executable is signed before packaging, so the installer and the self-update's ZIP
