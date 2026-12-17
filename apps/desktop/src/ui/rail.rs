@@ -156,7 +156,8 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette, cx: &rune::Cx
                 .key("rail-scopes")
                 .w_full()
                 .h_full()
-                .py(EDGE)
+                // The space below the plus already includes the bottom edge.
+                .pt(EDGE)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(scopes.pb(bottom)),
         )

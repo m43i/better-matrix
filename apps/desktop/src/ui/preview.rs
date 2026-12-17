@@ -63,6 +63,7 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
                     viewport_width: width,
                     viewport_height: height,
                     max_scale: 8.0,
+                    fit_bias: [0.0, 0.0],
                 };
                 zoom = Some(bounds);
                 content = content.size(width, height).child(picture(preview, image, bounds));

@@ -622,7 +622,7 @@ pub fn tagged_nav_row(
     };
     let mut r = row()
         .w_full()
-        .h(30.0)
+        .h(crate::state::ROOM_HEIGHT)
         .px(12.0)
         .gap(8.0)
         .center_y()

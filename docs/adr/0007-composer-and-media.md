@@ -705,8 +705,10 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     without them it gets a default box.
   - Only on-screen rows fetch media (rows themselves: [0006-timelines.md](0006-timelines.md)).
     `State::rows_shown` takes the visible rows plus 10 either side; only their previews, sender
-    pictures and linked GIFs are fetched (`request_timeline_media`, `request_gifs`). Before the
-    view reports, a timeline's newest 30 entries count.
+    pictures and linked GIFs are fetched. On scroll, `request_visible_media` collects images,
+    cards and GIFs in one pass across all windows. The image cache counts visible pictures
+    as recently used, and GIFs in other windows stay in the playback set. Before the view reports, a timeline's
+    newest 30 entries count.
 - **Image cache:** `MediaCache` keeps decoded images within 64 MiB, evicting the least recently
   used; what shows counts as used each time the rows on screen are fetched for
   (`MediaCache::touch`). The SDK caches downloads on disk.

@@ -12,8 +12,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use matrix_core::{AccountId, RequestId, TimelineKey};
 use rune::{TextEdit, Tx};
@@ -42,9 +40,7 @@ pub struct WindowState {
     side_loaded: Option<(AccountId, String, SidePanel)>,
     member_search: TextEdit,
     emoji_search: TextEdit,
-    near_top: Arc<AtomicBool>,
-    at_bottom: Arc<AtomicBool>,
-    thread_near_top: Arc<AtomicBool>,
+    at_bottom: bool,
     newest_jump: NewestJump,
     flash: Option<jump::Flash>,
     message_jump: Option<search::MessageJump>,
@@ -80,9 +76,7 @@ impl WindowState {
         swap(&mut self.side_loaded, &mut s.side_loaded);
         swap(&mut self.member_search, &mut s.member_search);
         swap(&mut self.emoji_search, &mut s.emoji_search);
-        swap(&mut self.near_top, &mut s.near_top);
         swap(&mut self.at_bottom, &mut s.at_bottom);
-        swap(&mut self.thread_near_top, &mut s.thread_near_top);
         swap(&mut self.newest_jump, &mut s.newest_jump);
         swap(&mut self.flash, &mut s.flash);
         swap(&mut self.message_jump, &mut s.message_jump);
@@ -412,8 +406,7 @@ impl State {
                 own.nav.threads.insert(account.clone(), root.clone());
             }
             // What this window kept of the room's timeline is for the room it shows next.
-            self.near_top.store(false, Ordering::Relaxed);
-            self.at_bottom.store(false, Ordering::Relaxed);
+            self.at_bottom = false;
             self.newest_jump.timeline_changed();
         }
         own.composer.edit.focused = true;
@@ -601,12 +594,9 @@ impl State {
     /// showing it.
     pub(super) fn at_bottom_of(&self, account: &AccountId, key: &TimelineKey) -> bool {
         if self.shown_here().first() == Some(&(account.clone(), key.clone())) {
-            return self.at_bottom.load(Ordering::Relaxed);
+            return self.at_bottom;
         }
-        self.windows
-            .others()
-            .find(|own| own.shows(account, &key.room_id))
-            .is_some_and(|own| own.at_bottom.load(Ordering::Relaxed))
+        self.windows.others().find(|own| own.shows(account, &key.room_id)).is_some_and(|own| own.at_bottom)
     }
 
     /// Whether a window on screen other than this one shows the call's stage.

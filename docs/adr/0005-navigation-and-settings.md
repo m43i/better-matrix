@@ -108,10 +108,14 @@ Date: 2026-11-22
     show the same selection and unread state. Favourites and Low priority still take precedence.
   - On desktop the room menu's Sections checklist adds or removes individual memberships.
     Remove from this section removes the clicked row. A drag moves that row alone, reordering
-    any existing copy at the destination. Each custom row, its menu anchor and its drop zone
-    are keyed by both section and room. Removing the last membership returns a chat to Rooms
+    any existing copy at the destination. Each custom row and its menu anchor are keyed by
+    both section and room. Removing the last membership returns a chat to Rooms
     or Direct messages. Renaming or deleting a section from its menu leaves other sections alone.
-  - Drag and drop uses `on_drag`; rows report rects via `on_layout_tx` with `live_only`. A press
+  - On desktop, expanded sections with more than 64 rooms use Rune's `virtual_rows` under
+    the shared sidebar viewport. Section counts and filtering still use the full room list.
+  - Drag and drop uses `on_drag`. Each section reports its rect via `on_layout_tx` with
+    `live_only`. Fixed row heights and gaps give the drop position even when earlier rooms
+    are outside the mounted rows. The insertion line occupies the gap between rows. A press
     that moves no more than 4 points stays a press. Sections reorder but never nest.
 - **Sidebar header:** the scope's name, the filter button, a new direct chat button, and "+"
   (see [0008](0008-people-and-rooms.md)).
@@ -186,7 +190,7 @@ Date: 2026-11-22
   name as it changes. The main window's own room moves there with its drafts and open thread,
   and the main window goes to the overview.
   - **Window state:** what belongs to one window (`windows::WindowState`: `Nav`, the composers,
-    the popover, the side panel, scroll flags, the newest button, flash, typing, focus; Rune
+    the popover, the side panel, the bottom position, the newest button, flash, typing, focus; Rune
     tracks hover per window itself)
     swaps into `State` for a room window's turns and the main window's back after
     (`App::turn_scope_with_key`), so every view and action runs there unchanged. Engine events

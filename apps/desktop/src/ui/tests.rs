@@ -2618,6 +2618,140 @@ fn the_account_menu_should_fit_the_smallest_window() {
 }
 
 #[test]
+fn scrolling_within_one_screen_of_the_top_should_page_room_history() {
+    let mut rt = runtime(|s| short_room(s, 100));
+    let account = AccountId::new(demo::ADA);
+    let key = room_key();
+    let loading = |rt: &Runtime<State>| rt.state.accounts.get(&account).unwrap().timeline(&key).unwrap().loading;
+    rt.update(|s, _| {
+        let room = s.accounts.timeline_mut(&account, &key).unwrap();
+        room.loading = false;
+        room.reached_start = false;
+    });
+    let height = rt.presented("timeline").unwrap().0[3];
+    rt.update(|_, tx| tx.scroll_to_instant("timeline", 0.0, height * 1.2));
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(!loading(&rt));
+    assert!(!rt.state.at_bottom);
+    rt.update(|_, tx| tx.scroll_to_instant("timeline", 0.0, height * 0.8));
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(loading(&rt));
+}
+
+#[test]
+fn short_pages_should_keep_loading_until_the_start_is_reached() {
+    let mut rt = runtime(|s| short_room(s, 2));
+    let account = AccountId::new(demo::ADA);
+    let key = room_key();
+    rt.update(|s, _| s.accounts.timeline_mut(&account, &key).unwrap().reached_start = false);
+    for reached_start in [false, false, true] {
+        rt.update(|s, tx| {
+            s.apply(Event::HistoryLoaded { account: account.clone(), key: key.clone(), reached_start }, tx);
+        });
+        for _ in 0..10 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert_eq!(rt.state.accounts.get(&account).unwrap().timeline(&key).unwrap().loading, !reached_start);
+    }
+}
+
+#[test]
+fn a_short_thread_should_page_independently_of_the_room() {
+    let mut rt = runtime(|s| {
+        short_room(s, 100);
+        s.open_thread("$short-1");
+    });
+    let account = AccountId::new(demo::ADA);
+    let thread = TimelineKey::thread(demo::DEMO_THREAD.0, "$short-1");
+    rt.update(|s, tx| {
+        // The SDK replaces the room's temporary root with a page of replies.
+        s.apply(
+            Event::TimelineChanged {
+                account: account.clone(),
+                key: thread.clone(),
+                diffs: vec![TimelineDiff::Reset(vec![short_message("reply", 101)])],
+            },
+            tx,
+        );
+        for key in [room_key(), thread.clone()] {
+            s.apply(Event::HistoryLoaded { account: account.clone(), key, reached_start: false }, tx);
+        }
+    });
+    for _ in 0..10 {
+        rt.frame(1.0 / 60.0);
+    }
+    let data = rt.state.accounts.get(&account).unwrap();
+    assert!(data.timeline(&thread).unwrap().loading);
+    assert!(!data.timeline(&room_key()).unwrap().loading);
+}
+
+#[test]
+fn tab_should_continue_through_rooms_beyond_the_initial_sidebar_window() {
+    let mut rt = runtime(demo::stress);
+    rt.update(|_, tx| tx.focus("room-!stress-0:example.org", true));
+    rt.frame(1.0 / 60.0);
+    for _ in 0..75 {
+        rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: rune::Mods::default() });
+        rt.frame(1.0 / 60.0);
+    }
+    let focus = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    assert!(focus.as_deref().is_some_and(|key| key.starts_with("room-!stress-")), "{focus:?}");
+    assert!(rt.find("room-!stress-0:example.org").is_none());
+}
+
+#[test]
+fn a_large_sidebar_should_mount_only_nearby_rooms_and_open_the_last_one() {
+    let mut rt = runtime(demo::stress);
+    let mounted = |rt: &Runtime<State>| {
+        rt.elements().iter().filter(|e| e.key.as_deref().is_some_and(|key| key.starts_with("room-!stress-"))).count()
+    };
+    assert!((1..100).contains(&mounted(&rt)));
+    let last = "room-!stress-99:example.org";
+    assert!(rt.find(last).is_none());
+    rt.update(|_, tx| tx.scroll_to_instant("room-list", 0.0, 20_000.0));
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!((1..100).contains(&mounted(&rt)));
+    assert!(rt.find("room-!stress-0:example.org").is_none());
+    room_context_menu(&mut rt, last);
+    assert!(rt.find("room-menu").is_some());
+    rt.update(|s, _| s.popover = None);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    press(&mut rt, last);
+    assert_eq!(rt.state.active_room_id(), Some("!stress-99:example.org"));
+}
+
+#[test]
+fn dragging_deep_in_a_section_should_count_the_rooms_scrolled_past() {
+    let mut rt = runtime(|s| {
+        demo::stress(s);
+        let mut layout = matrix_core::SidebarLayout::default();
+        let rooms = (0..400).map(|i| format!("!stress-{i}:example.org")).collect();
+        layout.scopes.entry("home".into()).or_default().sections.push(matrix_core::Section {
+            id: "work".into(),
+            name: "Work".into(),
+            rooms,
+        });
+        s.apply(Event::SidebarLayout { account: AccountId::new(demo::ADA), layout }, &mut rune::Tx::default());
+    });
+    rt.update(|_, tx| tx.scroll_to_instant("room-list", 0.0, 20_000.0));
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    let from = rt.find("room-work-!stress-399:example.org").unwrap();
+    let (x, y) = rt.find("room-work-!stress-395:example.org").unwrap();
+    drag(&mut rt, from, (x, y - 6.0));
+    let rooms = &rt.state.active_account().unwrap().sidebar.scopes["home"].sections[0].rooms;
+    assert_eq!(rooms[395], "!stress-399:example.org");
+}
+
+#[test]
 fn scrolling_past_messages_should_follow_reading_without_rebuilding_the_view() {
     let mut rt = runtime(demo::stress);
     rt.settle_all();

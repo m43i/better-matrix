@@ -73,7 +73,6 @@ pub use windows::WindowRequest;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use matrix_core::{
     AccountId, AccountPage, CallEnd, Command, ContactDetail, ContactKind, EngineHandle, Event, Homeserver, MediaRef,
@@ -127,8 +126,8 @@ pub use saved::{SavedIn, SavedList, SavedSince, saved_room_label, saved_rooms};
 pub use scheduled::{When, failure_reason, local_offset};
 pub use search::{LIMIT_FROM, LIMIT_OFFER, PeopleSearch, SEARCH_PAUSE, SearchFilter, SearchStatus, matches};
 pub use sections::{
-    DIRECT, FAVOURITES, INVITATIONS, LOW_PRIORITY, ROOMS, RoomFilter, SectionView, custom_sections, filtered,
-    is_builtin, note_to_self, ordered_spaces, row_key, sections,
+    DIRECT, FAVOURITES, INVITATIONS, LOW_PRIORITY, ROOM_GAP, ROOM_HEIGHT, ROOMS, RoomFilter, SECTION_HEADER,
+    SectionView, custom_sections, filtered, is_builtin, note_to_self, ordered_spaces, row_key, sections,
 };
 pub(crate) use settings::mention_name;
 pub use settings::{
@@ -1124,6 +1123,30 @@ struct ThreadRead {
     read: Option<String>,
 }
 
+/// The complete set across windows, so scrolling one timeline never pauses another's GIFs.
+#[derive(Default)]
+struct VisibleLinks {
+    cards: HashSet<link_previews::LinkKey>,
+    gifs: HashSet<String>,
+}
+
+impl VisibleLinks {
+    fn include(&mut self, s: &State, account: &AccountId, entry: &accounts::Entry, held: impl FnOnce() -> bool) {
+        let gifs = s.settings.show_link_gifs.then_some(&s.gifs);
+        if s.settings.show_link_previews
+            && let Some(url) = entry.preview_link(gifs)
+        {
+            self.cards.insert((account.clone(), url.to_owned()));
+        }
+        if gifs.is_some()
+            && let Some(url) = entry.gif_link()
+            && !held()
+        {
+            self.gifs.insert(url.to_owned());
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct State {
     pub directories: HashMap<(AccountId, String), room_discovery::Directory>,
@@ -1232,8 +1255,6 @@ pub struct State {
     pub dragging: Option<SidebarDrag>,
     /// Where the sidebar's sections are, by ID, for dropping a dragged room.
     section_zones: Vec<(String, [f32; 4])>,
-    /// Where the sidebar's room rows are, by room ID, for the place a dropped room takes.
-    row_zones: HashMap<String, [f32; 4]>,
     /// Where the rail's space tiles are, by room ID, for the place a dropped space takes.
     space_zones: HashMap<String, [f32; 4]>,
     pub media: MediaCache,
@@ -1339,15 +1360,10 @@ pub struct State {
     notice_timer: ToastStack<()>,
     /// Where a dialog's text field types when its dialog has just closed.
     scratch: TextEdit,
-    /// Set by a timeline's scroll handler when its view nears the oldest loaded message;
-    /// [`State::poll`] then loads more. Shared because scroll handlers can't change state.
-    pub near_top: Arc<AtomicBool>,
-    /// Whether the main timeline is at the bottom, as the scroll handler last reported.
-    pub at_bottom: Arc<AtomicBool>,
+    /// Whether this window's room viewport shows its bottom, for following live messages.
+    pub at_bottom: bool,
     /// The jump to newest button over the main timeline.
     pub newest_jump: NewestJump,
-    /// The same for the thread panel.
-    pub thread_near_top: Arc<AtomicBool>,
     /// The timelines the engine is following: the room on screen and its open thread.
     open_timelines: Vec<(AccountId, TimelineKey)>,
     /// Subscriptions that have delivered their first snapshot; warm UI rows can precede it.
@@ -1420,7 +1436,6 @@ impl State {
             dragging: None,
             section_zones: Vec::new(),
             space_zones: HashMap::new(),
-            row_zones: HashMap::new(),
             media: MediaCache::default(),
             upload_thumbnails: UploadThumbnails::default(),
             gifs: GifCache::default(),
@@ -1472,10 +1487,8 @@ impl State {
             open_at_login: OpenAtLogin::default(),
             notice_timer: ToastStack::default(),
             scratch: TextEdit::new(""),
-            near_top: Arc::new(AtomicBool::new(false)),
-            at_bottom: Arc::new(AtomicBool::new(false)),
+            at_bottom: false,
             newest_jump: NewestJump::default(),
-            thread_near_top: Arc::new(AtomicBool::new(false)),
             open_timelines: Vec::new(),
             timelines_ready: HashSet::new(),
             windows: windows::Windows::default(),
@@ -1957,10 +1970,10 @@ impl State {
                 if focused {
                     self.mark_timeline_read(account, key);
                 }
-                self.request_timeline_media();
                 if only_added {
-                    self.fetch_linked(std::time::Instant::now());
+                    self.request_visible_media(std::time::Instant::now());
                 } else {
+                    self.request_timeline_media();
                     self.request_gifs();
                 }
                 self.request_avatars();
@@ -2867,11 +2880,8 @@ impl State {
         for (account, key) in gone {
             let here = before.contains(&(account.clone(), key.clone()));
             if here && key.thread.is_none() {
-                self.near_top.store(false, Ordering::Relaxed);
-                self.at_bottom.store(false, Ordering::Relaxed);
+                self.at_bottom = false;
                 self.newest_jump.timeline_changed();
-            } else if here {
-                self.thread_near_top.store(false, Ordering::Relaxed);
             }
             self.accounts.timeline_closed(&account, &key);
             self.timelines_ready.remove(&(account.clone(), key.clone()));
@@ -3170,17 +3180,6 @@ impl State {
             self.clock_shown = clock;
             changed = true;
         }
-        for (flag, thread) in [(Arc::clone(&self.near_top), false), (Arc::clone(&self.thread_near_top), true)] {
-            if !flag.swap(false, Ordering::Relaxed) {
-                continue;
-            }
-            // This window's timeline: another window's are its own to load.
-            if let Some(open) = self.shown_here().into_iter().find(|(_, key)| key.thread.is_some() == thread)
-                && self.open_timelines.contains(&open)
-            {
-                changed |= self.load_older(open.0, open.1);
-            }
-        }
         self.poll_windows(tx);
         changed
     }
@@ -3188,13 +3187,13 @@ impl State {
     /// Asks for the page of history before what the open timeline `key` holds, unless one is on
     /// its way, its start is in, or the last page failed (that waits for a retry). True when it
     /// asked.
-    fn load_older(&mut self, account: AccountId, key: TimelineKey) -> bool {
+    pub fn load_older(&mut self, account: AccountId, key: TimelineKey) -> bool {
+        if !self.open_timelines.iter().any(|(a, k)| a == &account && k == &key) {
+            return false;
+        }
         // Checked before asking to change it: a change moves the revision and replans rows.
-        let idle = self
-            .accounts
-            .get(&account)
-            .and_then(|data| data.timeline(&key))
-            .is_some_and(|t| !t.loading && !t.reached_start && t.history_error.is_none());
+        let idle =
+            self.accounts.get(&account).and_then(|data| data.timeline(&key)).is_some_and(RoomTimeline::can_load_older);
         if !idle {
             return false;
         }
@@ -3219,9 +3218,7 @@ impl State {
     pub fn load_earlier_log(&mut self) {
         let (Some(account), Some(room_id)) = (self.nav.account.clone(), self.active_room_id()) else { return };
         let key = TimelineKey::room(room_id);
-        if self.open_timelines.contains(&(account.clone(), key.clone())) {
-            self.load_older(account, key);
-        }
+        self.load_older(account, key);
     }
 
     /// Moves animations driven by the clock (seconds since start, virtual when headless) on:
@@ -3336,18 +3333,11 @@ impl State {
     /// IDs: their pictures, previews and GIFs load, and nothing scrolled past does.
     pub fn rows_shown(&mut self, account: &AccountId, key: &TimelineKey, entries: std::ops::Range<usize>) {
         let Some(timeline) = self.accounts.get(account).and_then(|data| data.timeline(key)) else { return };
-        let ids: HashSet<String> =
-            timeline.entries.get(entries.clone()).unwrap_or_default().iter().map(|entry| entry.id.clone()).collect();
-        let shown = accounts::Shown { revision: timeline.revision, range: entries, ids };
         let open = (account.clone(), key.clone());
-        let same_rows = self.on_screen.get(&open).is_some_and(|known| known.ids == shown.ids);
-        self.on_screen.insert(open, shown);
-        if same_rows {
-            return;
+        let shown = self.on_screen.entry(open).or_default();
+        if shown.update(timeline, entries) {
+            self.request_visible_media(std::time::Instant::now());
         }
-        let now = std::time::Instant::now();
-        self.request_timeline_media_at(now);
-        self.fetch_linked(now);
     }
 
     /// The "New" marker itself entered the viewport, without the media prefetch margin.
@@ -3390,8 +3380,8 @@ impl State {
         }
     }
 
-    pub fn read_position_shown(&mut self, account: &AccountId, key: &TimelineKey, event_id: String) -> bool {
-        if !self.accounts.set_read_position(account, key, event_id) {
+    pub fn read_position_shown(&mut self, account: &AccountId, key: &TimelineKey, entry: usize) -> bool {
+        if !self.accounts.set_read_position(account, key, entry) {
             return false;
         }
         if self.in_front() {
@@ -3400,7 +3390,6 @@ impl State {
         true
     }
 
-    /// The entries of the open timelines on screen, with their account and timeline.
     /// The entries of the open timelines on screen, but messages from people the user ignores,
     /// which have no row and load nothing.
     fn entries_on_screen(&self) -> impl Iterator<Item = ((&AccountId, &TimelineKey), &accounts::Entry)> {
@@ -3443,18 +3432,20 @@ impl State {
     /// their cards and their GIFs. The GIFs on screen play while the window is focused; the rest
     /// hold their frame.
     fn fetch_linked(&mut self, now: std::time::Instant) {
-        self.fetch_link_previews(now);
-        let shown: HashSet<String> = if self.settings.show_link_gifs {
-            self.entries_on_screen()
-                .filter(|((account, key), entry)| {
-                    entry.message().is_none_or(|message| !self.hides_media(account, &key.room_id, message))
-                })
-                .filter_map(|(_, entry)| entry.gif_link())
-                .map(str::to_owned)
-                .collect()
-        } else {
-            HashSet::new()
-        };
+        let mut links = VisibleLinks::default();
+        for ((account, key), entry) in self.entries_on_screen() {
+            links.include(self, account, entry, || {
+                entry.message().is_some_and(|message| self.hides_media(account, &key.room_id, message))
+            });
+        }
+        self.fetch_visible_links(now, links);
+    }
+
+    fn fetch_visible_links(&mut self, now: std::time::Instant, links: VisibleLinks) {
+        if self.settings.show_link_previews {
+            self.fetch_shown_previews(now, links.cards);
+        }
+        let shown = links.gifs;
         let mut wanted: Vec<String> = shown.iter().filter(|url| self.gifs.wants(url, now)).cloned().collect();
         self.gifs.show(shown);
         wanted.sort_unstable();
@@ -3509,6 +3500,10 @@ impl State {
             .entries_on_screen()
             .filter_map(|((account, _), entry)| Some((account.clone(), entry.preview_link(gifs)?.to_owned())))
             .collect();
+        self.fetch_shown_previews(now, shown);
+    }
+
+    fn fetch_shown_previews(&mut self, now: std::time::Instant, shown: HashSet<link_previews::LinkKey>) {
         self.link_previews.trim(&shown);
         let mut wanted: Vec<_> = shown.into_iter().filter(|key| self.link_previews.wants(key, now)).collect();
         wanted.sort_unstable();
@@ -3523,18 +3518,29 @@ impl State {
     /// the pictures of senders and of the people room events name; and the previews of the
     /// preview strip's batch.
     fn request_timeline_media(&mut self) {
-        self.request_timeline_media_at(std::time::Instant::now());
+        self.request_timeline_media_at(std::time::Instant::now(), None);
     }
 
-    fn request_timeline_media_at(&mut self, now: std::time::Instant) {
+    /// A scroll or retry updates pictures, cards and playing GIFs in one pass over the
+    /// visible entries of every window. The image cache still sees every visible picture.
+    fn request_visible_media(&mut self, now: std::time::Instant) {
+        let mut links = VisibleLinks::default();
+        self.request_timeline_media_at(now, Some(&mut links));
+        self.fetch_visible_links(now, links);
+    }
+
+    fn request_timeline_media_at(&mut self, now: std::time::Instant, mut links: Option<&mut VisibleLinks>) {
         let mut seen = HashSet::new();
         let mut reaction_sources = HashMap::new();
         let mut wanted = Vec::new();
         for ((account, key), entry) in self.entries_on_screen() {
             // Media the account's choice holds back is fetched only once shown.
             let held = entry.message().is_some_and(|message| self.hides_media(account, &key.room_id, message));
+            if let Some(links) = &mut links {
+                links.include(self, account, entry, || held);
+            }
             if !held
-                && let Some(attachment) = entry.image()
+                && let Some(attachment) = entry.attachment()
                 && let Some((media, size)) = attachment.preview()
             {
                 let dimensions = media::preview_size(size, attachment.dimensions);
@@ -3622,8 +3628,7 @@ impl State {
             return;
         }
         self.retry_at = None;
-        self.request_timeline_media_at(now);
-        self.fetch_linked(now);
+        self.request_visible_media(now);
         // The lists' pictures that failed are asked for again too.
         self.avatars_listed = None;
         self.listed_pictures = None;
@@ -3942,16 +3947,6 @@ impl State {
         }
     }
 
-    /// Where a sidebar room row is drawn, for placing a dropped room among its neighbours.
-    pub fn row_zone(&mut self, key: &str, rect: [f32; 4]) {
-        match self.row_zones.get_mut(key) {
-            Some(zone) => *zone = rect,
-            None => {
-                self.row_zones.insert(key.to_owned(), rect);
-            }
-        }
-    }
-
     /// Where a space's tile is drawn on the rail, for placing a dropped space among the others.
     pub fn space_zone(&mut self, room_id: &str, rect: [f32; 4]) {
         match self.space_zones.get_mut(room_id) {
@@ -4015,7 +4010,7 @@ impl State {
             }
             // Into the section under the pointer, above the first row whose middle is below it.
             Dragged::Room { room_id, .. } => {
-                let (section, _) = self.section_zones.iter().find(|(id, [zx, zy, zw, zh])| {
+                let (section, [_, top, _, _]) = self.section_zones.iter().find(|(id, [zx, zy, zw, zh])| {
                     shown.contains(id) && x >= *zx && x <= zx + zw && y >= *zy && y <= zy + zh
                 })?;
                 let account = self.active_account()?;
@@ -4027,15 +4022,17 @@ impl State {
                     return None;
                 }
                 let view = sections(account, &account.sidebar, &self.active_scope());
-                let rooms = &view.iter().find(|s| s.id == *section)?.rooms;
-                let index = rooms
+                let destination = view.iter().find(|s| s.id == *section)?;
+                // A section reports its position after scrolling. Count even unmounted rows
+                // above the pointer, excluding an existing copy of the room being moved.
+                let first = top + SECTION_HEADER + ROOM_GAP + ROOM_HEIGHT / 2.0;
+                let index = destination
+                    .rooms
                     .iter()
-                    .filter(|room| room.room_id != *room_id)
-                    .take_while(|room| {
-                        self.row_zones
-                            .get(&row_key(&room.room_id, (!is_builtin(section)).then_some(section.as_str())))
-                            .is_some_and(|[_, ry, _, rh]| ry + rh / 2.0 < y)
-                    })
+                    .filter(|room| !destination.collapsed || self.active_room_id() == Some(&room.room_id))
+                    .enumerate()
+                    .take_while(|(i, _)| first + *i as f32 * (ROOM_HEIGHT + ROOM_GAP) < y)
+                    .filter(|(_, room)| room.room_id != *room_id)
                     .count();
                 Some(DropTarget::Room { section: section.clone(), index })
             }

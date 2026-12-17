@@ -4,8 +4,6 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use matrix_core::{
     AccountId, Attachment, AttachmentKind, CallCard, HistoryVisibility, Message, MessageContent, Person, Quote,
@@ -358,9 +356,14 @@ impl Row {
 }
 
 type Plan = Rc<Vec<(String, Row)>>;
-/// Where a plan has "New" dividers (a fading one and the current, at most).
-type Markers = Rc<[usize]>;
-/// A view's cached plan: the timeline and revision it is of, the rows and their "New" dividers.
+/// The "New" dividers (a fading one and the current, at most) and the message
+/// the jump button targets after the divider fades.
+#[derive(Clone)]
+struct Markers {
+    dividers: Rc<[usize]>,
+    first_new: Option<usize>,
+}
+
 type CachedPlan = (AccountId, TimelineKey, u64, Plan, Markers);
 
 thread_local! {
@@ -380,16 +383,22 @@ fn cached_plan(view_key: &str, cx: &Context<'_>, timeline: Option<&RoomTimeline>
             && key == cx.key
             && *planned == revision
         {
-            return (Rc::clone(plan), Rc::clone(markers));
+            return (Rc::clone(plan), markers.clone());
         }
         let plan = Rc::new(plan(cx, timeline));
-        let markers: Markers = plan
+        let dividers = plan
             .iter()
             .enumerate()
             .filter(|(_, (_, row))| matches!(row, Row::ReadMarker(_)))
             .map(|(at, _)| at)
             .collect();
-        let entry = (cx.account.clone(), cx.key.clone(), revision, Rc::clone(&plan), Rc::clone(&markers));
+        let first_new = timeline.and_then(|timeline| {
+            let reached = timeline.reached_new()?;
+            let entry = timeline.entries.iter().position(|entry| entry.id == reached)?;
+            plan.iter().position(|(_, row)| row.entries().is_some_and(|run| run.contains(&entry)))
+        });
+        let markers = Markers { dividers, first_new };
+        let entry = (cx.account.clone(), cx.key.clone(), revision, Rc::clone(&plan), markers.clone());
         plans.insert(view_key.to_owned(), entry);
         (plan, markers)
     })
@@ -586,16 +595,8 @@ fn build_row(cx: &Context<'_>, timeline: &RoomTimeline, key: &str, row: &Row, p:
     }
 }
 
-/// The scrolling list of a timeline. `view_key` names the viewport; `near_top` is raised when it
-/// is scrolled within a screen of its oldest message.
-pub fn timeline(
-    cx: &Context<'_>,
-    timeline: Option<&RoomTimeline>,
-    view_key: &str,
-    near_top: &Arc<AtomicBool>,
-    at_bottom: Option<&Arc<AtomicBool>>,
-    p: &Palette,
-) -> El {
+/// The scrolling list of a room or thread. `view_key` names its viewport.
+pub fn timeline(cx: &Context<'_>, timeline: Option<&RoomTimeline>, view_key: &str, p: &Palette) -> El {
     // Only the rows near the viewport are built, laid out and drawn: a room of thousands of
     // messages commits as fast as a short one. The plan is one pass, made again only when the
     // timeline changed; each mounted row is built from the state by its plan entry.
@@ -606,7 +607,7 @@ pub fn timeline(
     let (plan, markers) = cached_plan(view_key, cx, timeline, version);
     // The "New" divider that stays, if any: following new messages stops before it scrolls away.
     let unread = timeline.and_then(|timeline| {
-        markers.iter().find_map(|&at| match plan.get(at) {
+        markers.dividers.iter().find_map(|&at| match plan.get(at) {
             Some((key, Row::ReadMarker(id))) if !timeline.read_marker_leaving(id) => Some(key.clone()),
             _ => None,
         })
@@ -615,9 +616,10 @@ pub fn timeline(
     let (account, key, palette) = (cx.account.clone(), cx.key.clone(), *p);
     // The room's timeline (the one that reports reaching its bottom) drives the jump to
     // newest button.
-    let watch = at_bottom.is_some();
+    let watch = !cx.in_thread();
     let (seen_account, seen_key) = (account.clone(), key.clone());
-    let frame_width = rune::memo::layout_with(&format!("{view_key}-frame"), |frame| frame[2]);
+    let frame = rune::memo::layout_size(&format!("{view_key}-frame"));
+    let frame_width = frame.map(|[width, _]| width);
     let reader_faces = match frame_width {
         Some(width) if width < super::readers::NARROW_TIMELINE => super::readers::NARROW_FACES,
         _ => crate::state::READER_FACES,
@@ -668,29 +670,24 @@ pub fn timeline(
                 let last_message = shown.get(rows.clone()).unwrap_or_default().iter().rev().find_map(|(_, row)| {
                     let Row::Message { entry, .. } = row else { return None };
                     let item = timeline.entries.get(*entry)?.message()?;
-                    (!item.pending && !item.event_id.starts_with("local:")).then(|| item.event_id.clone())
+                    (!item.pending && !item.event_id.starts_with("local:")).then_some(*entry)
                 });
                 // Where the jump to newest button goes first: a "New" divider below what shows, or,
                 // once the divider was reached, the first new message it stood above.
                 let divider = || {
-                    markers.iter().filter(|&&at| at >= rows.end).find_map(|&at| match shown.get(at) {
+                    markers.dividers.iter().filter(|&&at| at >= rows.end).find_map(|&at| match shown.get(at) {
                         Some((key, Row::ReadMarker(id))) if !timeline.read_marker_leaving(id) => Some(key.clone()),
                         _ => None,
                     })
                 };
                 let first_new = || {
-                    let entry =
-                        timeline.entries.iter().position(|entry| Some(entry.id.as_str()) == timeline.reached_new())?;
-                    let below = shown.get(rows.end..)?;
-                    below
-                        .iter()
-                        .find(|(_, row)| row.entries().is_some_and(|run| run.contains(&entry)))
-                        .map(|(key, _)| key.clone())
+                    let at = markers.first_new.filter(|&at| at >= rows.end)?;
+                    shown.get(at).map(|(key, _)| key.clone())
                 };
                 let unread = if watch { divider().or_else(first_new) } else { None };
                 // Where reading got to is bookkeeping for read receipts: no view shows it.
-                if let Some(event_id) = last_message {
-                    s.read_position_shown(&seen_account, &seen_key, event_id);
+                if let Some(entry) = last_message {
+                    s.read_position_shown(&seen_account, &seen_key, entry);
                 }
                 changed |= s.read_marker_visible(&seen_account, &seen_key, marker);
                 if watch {
@@ -711,8 +708,11 @@ pub fn timeline(
         list = list.virtual_rows_version(version);
     }
 
-    let flag = Arc::clone(near_top);
-    let bottom = at_bottom.map(Arc::clone);
+    // Disarm while loading. When a short page lands still within one screen of the top,
+    // the new threshold then reports again without waiting for another wheel event.
+    let threshold =
+        if timeline.is_some_and(RoomTimeline::can_load_older) { frame.map_or(0.0, |[_, height]| height) } else { 0.0 };
+    let (history_account, history_key) = (cx.account.clone(), cx.key.clone());
     // Short timelines sit at the bottom, by the composer, as in chat apps: the frame takes the
     // space and pushes the viewport down; the viewport is as tall as its content, up to all of it.
     let mut viewport = col()
@@ -723,14 +723,8 @@ pub fn timeline(
         .scroll(ScrollSpec { stick_bottom: true })
         // Hold the reading position when older messages arrive above it.
         .scroll_anchor()
-        // Within a screen of the oldest loaded message: ask for the page before it.
-        .on_scroll_offset(move |at| {
-            if let Some(bottom) = &bottom {
-                bottom.store(at.max[1] - at.offset[1] <= 1.0, Ordering::Relaxed);
-            }
-            if at.offset[1] < at.viewport[1] {
-                flag.store(true, Ordering::Relaxed);
-            }
+        .on_near_top_if(threshold, move |s: &mut State, near| {
+            near && s.load_older(history_account.clone(), history_key.clone())
         })
         .child(list);
     // Following new messages at the bottom stops once the first unread one would scroll off
@@ -741,7 +735,12 @@ pub fn timeline(
     // More than a screen above the bottom, the jump to newest button shows. Only a change to
     // the button runs the view.
     if watch {
-        viewport = viewport.on_far_from_bottom_if(0.0, None, |s: &mut State, far| s.newest_jump.far_from_bottom(far));
+        viewport = viewport
+            .on_at_bottom_if(|s: &mut State, at| {
+                s.at_bottom = at;
+                false
+            })
+            .on_far_from_bottom_if(0.0, None, |s: &mut State, far| s.newest_jump.far_from_bottom(far));
     }
     // History lands whole, in this timeline only, and the viewport with it: a short timeline's
     // viewport easing taller would uncover the rows from the bottom. News elsewhere in the
@@ -749,7 +748,15 @@ pub fn timeline(
     if timeline.is_some_and(|t| t.landing != crate::state::Landing::Idle) {
         viewport = viewport.instant_changes();
     }
-    col().key(format!("{view_key}-frame")).w_full().grow(1.0).min_h(0.0).justify_end().child(viewport)
+    // Edge reports belong to one timeline. Switching between two rooms at the bottom
+    // must deliver the initial report for the new room too.
+    let scope = format!("{}-{}-{:?}", cx.account, cx.key.room_id, cx.key.thread);
+    col()
+        .key(format!("{view_key}-frame"))
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(col().key(scope).w_full().grow(1.0).min_h(0.0).justify_end().child(viewport))
 }
 
 /// How tall a divider is (a day's, or "New"): the day's stuck at a timeline's top takes as much

@@ -2076,10 +2076,9 @@ fn scrolled_room() -> (State, DetachedCommands) {
 }
 
 #[test]
-fn scrolling_near_the_top_should_load_older_messages() {
+fn an_open_room_should_be_able_to_load_older_messages() {
     let (mut s, mut commands) = scrolled_room();
-    s.near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::room("!one:x"));
     assert!(matches!(&open_commands(&mut commands)[..], [Command::LoadOlder { .. }]));
 }
 
@@ -2122,10 +2121,8 @@ fn the_room_logs_load_earlier_should_not_ask_twice_while_a_page_is_on_its_way() 
 #[test]
 fn a_page_in_flight_should_not_be_requested_twice() {
     let (mut s, mut commands) = scrolled_room();
-    s.near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
-    s.near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::room("!one:x"));
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::room("!one:x"));
     assert_eq!(open_commands(&mut commands).len(), 1);
 }
 
@@ -2134,23 +2131,20 @@ fn nothing_more_should_load_once_the_start_is_reached() {
     let (mut s, mut commands) = scrolled_room();
     let id = AccountId::new("@a:example.org");
     apply(&mut s, Event::HistoryLoaded { account: id, key: TimelineKey::room("!one:x"), reached_start: true });
-    s.near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::room("!one:x"));
     assert!(open_commands(&mut commands).is_empty());
 }
 
 #[test]
 fn a_failed_page_should_not_load_again_until_retried() {
     let (mut s, mut commands) = scrolled_room();
-    s.near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::room("!one:x"));
     let (request, _) = drain(&mut commands)
         .into_iter()
         .find(|(_, command)| matches!(command, Command::LoadOlder { .. }))
         .expect("a page asked for");
     apply(&mut s, Event::Finished { request, result: Err("offline".into()) });
-    s.near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::room("!one:x"));
     assert!(open_commands(&mut commands).is_empty());
     s.retry_history(&TimelineKey::room("!one:x"));
     assert!(matches!(&open_commands(&mut commands)[..], [Command::LoadOlder { .. }]));
@@ -2269,7 +2263,7 @@ fn read_thread(s: &mut State, commands: &mut DetachedCommands, id: &AccountId) -
         })
         .expect("opening read");
     apply(s, Event::Finished { request: opening, result: Ok(()) });
-    s.read_position_shown(id, &key, "$r1".into());
+    s.read_position_shown(id, &key, 0);
     let held = s.receipts.due(std::time::Instant::now() + std::time::Duration::from_secs(1));
     drain(commands)
         .into_iter()
@@ -2435,8 +2429,7 @@ fn a_thread_should_stop_loading_once_its_root_is_in() {
         Event::TimelineChanged { account: id, key, diffs: vec![matrix_core::TimelineDiff::Reset(vec![root])] },
     );
     drain(&mut commands);
-    s.thread_near_top.store(true, Ordering::Relaxed);
-    s.poll(&mut Tx::default());
+    s.load_older(AccountId::new("@a:example.org"), TimelineKey::thread("!one:x", "$root"));
     assert!(open_commands(&mut commands).is_empty());
 }
 
@@ -4388,13 +4381,20 @@ fn reading_older_history_should_target_the_last_viewport_message_instead_of_new_
     let id = AccountId::new("@a:example.org");
     with_rooms(&mut s, &id, &["!one:x"], Vec::new());
     s.select_room("!one:x");
-    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs: Vec::new() });
+    apply(
+        &mut s,
+        Event::TimelineChanged {
+            account: id.clone(),
+            key: TimelineKey::room("!one:x"),
+            diffs: vec![matrix_core::TimelineDiff::Reset(vec![message_from("$visible", "@a:x", "A", None)])],
+        },
+    );
     for (request, command) in drain(&mut commands) {
         if matches!(command, Command::MarkRead { .. }) {
             apply(&mut s, Event::Finished { request, result: Ok(()) });
         }
     }
-    s.read_position_shown(&id, &TimelineKey::room("!one:x"), "$visible".into());
+    s.read_position_shown(&id, &TimelineKey::room("!one:x"), 0);
     let mut reads = all_commands(&mut commands);
     reads.extend(s.receipts.due(std::time::Instant::now() + std::time::Duration::from_secs(1)));
     assert!(reads.iter().any(
@@ -4451,14 +4451,31 @@ fn membership_changes_should_refresh_complete_lists_and_ignore_older_requests() 
 }
 
 #[test]
+fn older_history_shifting_the_read_message_should_never_move_receipts_backwards() {
+    let (mut s, _) = scrolled_room();
+    let id = AccountId::new("@a:example.org");
+    let key = TimelineKey::room("!one:x");
+    let message = |id| message_from(id, "@grace:x", "Grace", None);
+    let room = s.accounts.timeline_mut(&id, &key).unwrap();
+    room.entries = vec![message("$first").into(), message("$read").into(), message("$next").into()];
+    assert!(s.read_position_shown(&id, &key, 1));
+    let room = s.accounts.timeline_mut(&id, &key).unwrap();
+    room.apply(vec![matrix_core::TimelineDiff::PushFront(message("$older"))]);
+    assert!(!s.read_position_shown(&id, &key, 1));
+    assert_eq!(s.accounts.get(&id).unwrap().timeline(&key).unwrap().read_up_to.as_deref(), Some("$read"));
+    assert!(s.read_position_shown(&id, &key, 3));
+}
+
+#[test]
 fn viewport_progress_should_not_invalidate_the_timeline_row_plan() {
     let (mut s, _) = state();
     let id = AccountId::new("@a:example.org");
     with_rooms(&mut s, &id, &["!one:x"], Vec::new());
     s.select_room("!one:x");
     let key = TimelineKey::room("!one:x");
+    s.accounts.timeline_mut(&id, &key).unwrap().entries.push(message_from("$visible", "@a:x", "A", None).into());
     let before = s.accounts.get(&id).unwrap().timeline(&key).unwrap().revision;
-    s.read_position_shown(&id, &key, "$visible".into());
+    s.read_position_shown(&id, &key, 0);
     assert_eq!(before, s.accounts.get(&id).unwrap().timeline(&key).unwrap().revision);
 }
 
@@ -4597,7 +4614,8 @@ fn warm_viewport_rows_should_wait_for_the_sdk_subscription_before_sending_receip
     s.select_room("!one:x");
     drain(&mut commands);
     let key = TimelineKey::room("!one:x");
-    s.read_position_shown(&id, &key, "$visible".into());
+    s.accounts.timeline_mut(&id, &key).unwrap().entries.push(message_from("$visible", "@a:x", "A", None).into());
+    s.read_position_shown(&id, &key, 0);
     assert!(all_commands(&mut commands).is_empty());
     apply(&mut s, Event::TimelineChanged { account: id, key, diffs: Vec::new() });
     assert!(all_commands(&mut commands).iter().any(
@@ -4911,6 +4929,31 @@ fn room_with_link(s: &mut State) -> AccountId {
     let reset = matrix_core::TimelineDiff::Reset(vec![link_entry("a")]);
     apply(s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs: vec![reset] });
     id
+}
+
+#[test]
+fn scrolling_should_fetch_pictures_cards_and_gifs_together_only_as_they_enter_view() {
+    let (mut s, mut commands) = scrolled_room();
+    s.media.attach(Arc::new(|| {}));
+    let id = AccountId::new("@a:example.org");
+    let key = TimelineKey::room("!one:x");
+    let room = s.accounts.timeline_mut(&id, &key).unwrap();
+    room.apply(vec![matrix_core::TimelineDiff::Reset(vec![
+        message_from("$first", "@a:x", "A", None),
+        message_from("$second", "@b:x", "B", Some("face")),
+        link_entry("card"),
+        gif_entry("animation"),
+    ])]);
+    s.rows_shown(&id, &key, 0..1);
+    assert!(all_commands(&mut commands).is_empty());
+    s.rows_shown(&id, &key, 0..4);
+    let asked = all_commands(&mut commands);
+    assert!(asked.iter().any(|c| matches!(c, Command::FetchMedia { media, .. } if *media == MediaRef::opaque("face"))));
+    assert!(asked.iter().any(|c| matches!(c, Command::PreviewLink { url, .. } if url == "https://x.org/card")));
+    assert!(asked.iter().any(|c| matches!(c, Command::FetchGif { url } if url == "https://x.org/animation.gif")));
+    s.rows_shown(&id, &key, 1..4);
+    s.rows_shown(&id, &key, 1..4);
+    assert!(all_commands(&mut commands).is_empty());
 }
 
 #[test]

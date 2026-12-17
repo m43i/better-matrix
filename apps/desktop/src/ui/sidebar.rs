@@ -1,5 +1,7 @@
 //! The room list for the active account's current scope: Home or one space.
 
+use std::rc::Rc;
+
 use crate::i18n::t;
 use matrix_core::{NotificationMode, PersonPresence, RoomKind, RoomSummary};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
@@ -8,8 +10,8 @@ use super::components::{NavEmphasis, badge, media_avatar, nav_row, nav_tag, tagg
 use super::icons;
 use super::theme::{Palette, font};
 use crate::state::{
-    AccountData, Dragged, DropTarget, FAVOURITES, LOW_PRIORITY, Popover, ROOMS, RoomFilter, Scope, SectionView, State,
-    filtered, is_builtin, row_key, sections, wants_attention,
+    AccountData, Dragged, DropTarget, FAVOURITES, LOW_PRIORITY, Popover, ROOM_GAP, ROOM_HEIGHT, ROOMS, RoomFilter,
+    SECTION_HEADER, Scope, SectionView, State, filtered, is_builtin, row_key, sections, wants_attention,
 };
 
 /// The new-chat button's key, which its search anchors to.
@@ -95,13 +97,12 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
     let mut top = col().w_full().gap(2.0);
     let mut tops = false;
     let filtering = filter != RoomFilter::All;
-    if let Some(room) = crate::state::note_to_self(account, &scope) {
-        let selected = open == Some(room.room_id.as_str());
-        if filter.lists(room, open) {
-            let row = room_row(room, None, None, selected, false, s, p);
-            top = top.child(col().key(NOTE_TO_SELF_ROW).w_full().child(row));
-            tops = true;
-        }
+    if let Some(room) = crate::state::note_to_self(account, &scope)
+        && filter.lists(room, open)
+    {
+        let row = room_row(room, None, false, s, p);
+        top = top.child(col().key(NOTE_TO_SELF_ROW).w_full().child(row));
+        tops = true;
     }
     // Drafts and invitations are not chats a filter picks: a filtered list leaves them out.
     if let Some(drafts) = drafts_row(s, account, p).filter(|_| !filtering) {
@@ -210,7 +211,7 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
     let mut header = row()
         .key(format!("section-header-{id}"))
         .w_full()
-        .h(28.0)
+        .h(SECTION_HEADER)
         .px(6.0)
         .gap(4.0)
         .center_y()
@@ -240,36 +241,65 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
         });
     let menu = id.clone();
     header = header.on_secondary_press(move |s: &mut State, _, _| s.toggle_popover(Popover::SectionMenu(menu.clone())));
-    let dragged = match s.dragging.as_ref().map(|drag| &drag.item) {
-        Some(Dragged::Room { room_id, from }) => Some((room_id.as_str(), from.as_deref())),
-        _ => None,
-    };
-    let mut block = col().key(format!("section-{id}")).w_full().gap(2.0).radius(8.0).child(header);
+    let mut block = col().key(format!("section-{id}")).w_full().gap(ROOM_GAP).radius(8.0).child(header);
     if drop_at.is_some() {
         block = block.fill(p.accent.alpha(0.12)).border(1.0, p.accent.alpha(0.6));
     }
-    // Where a dropped room goes, in the user's own sections; the built-in ones order by recency.
-    let line = || row().w_full().px(8.0).child(el().grow(1.0).h(2.0).radius(1.0).fill(p.accent));
-    let mut shown = 0;
     let section = view.name.as_ref().map(|_| id.as_str());
     let home = s.active_scope() == Scope::Home;
-    for room in &view.rooms {
-        let selected = open == Some(room.room_id.as_str());
-        if view.collapsed && !selected {
-            continue;
-        }
-        if dragged.map(|(room, _)| room) != Some(room.room_id.as_str()) {
-            if !is_builtin(&id) && drop_at == Some(shown) {
-                block = block.child(line());
+    // Keep short sections simple. A long section shares the sidebar's viewport with all
+    // its neighbours, including invitations, drafts and the other section headers.
+    if !view.collapsed && view.rooms.len() > 64 {
+        let ids: Rc<[_]> = view.rooms.iter().map(|room| room.room_id.clone()).collect();
+        let keys = Rc::clone(&ids);
+        let section = section.map(str::to_owned);
+        let prefix = section.clone();
+        let palette = *p;
+        let count = ids.len();
+        block = block.child(
+            col()
+                .w_full()
+                .gap(ROOM_GAP)
+                .growth(rune::GrowthSpec::default())
+                .virtual_rows_version((&ids, &section))
+                .virtual_rows(
+                    count,
+                    ROOM_HEIGHT,
+                    move |_: &State, i| row_key(&keys[i], prefix.as_deref()).into(),
+                    move |s: &State, i| {
+                        let Some(account) = s.active_account() else { return el() };
+                        let Some(room) = account.room(&ids[i]) else { return el() };
+                        room_row(room, section.as_deref(), home, s, &palette)
+                    },
+                )
+                .virtual_row_set_pos(move |i| Some((i + 1, Some(count)))),
+        );
+    } else {
+        for room in &view.rooms {
+            let selected = open == Some(room.room_id.as_str());
+            if view.collapsed && !selected {
+                continue;
             }
-            shown += 1;
+            block = block.child(room_row(room, section, home, s, p));
         }
-        let space = home.then(|| s.active_account().and_then(|a| added_from(a, &room.room_id))).flatten();
-        let dragging = dragged == Some((room.room_id.as_str(), section));
-        block = block.child(room_row(room, section, space, selected, dragging, s, p));
     }
-    if !is_builtin(&id) && drop_at.is_some_and(|at| at >= shown) && !view.collapsed {
-        block = block.child(line());
+    // Draw the insertion line in the gap so it never shifts the rows under the pointer.
+    if let Some(at) = drop_at.filter(|_| !is_builtin(&id) && !view.collapsed) {
+        let dragged = match s.dragging.as_ref().map(|drag| &drag.item) {
+            Some(Dragged::Room { room_id, .. }) => Some(room_id.as_str()),
+            _ => None,
+        };
+        let slot = view
+            .rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, room)| dragged != Some(room.room_id.as_str()))
+            .nth(at)
+            .map_or(view.rooms.len(), |(slot, _)| slot);
+        let y = SECTION_HEADER + slot as f32 * (ROOM_HEIGHT + ROOM_GAP);
+        block = block.child(
+            row().w_full().px(8.0).absolute(0.0, y - 1.0).child(el().grow(1.0).h(2.0).radius(1.0).fill(p.accent)),
+        );
     }
     if view.rooms.is_empty() && !view.collapsed {
         block = block.child(text(t!("sections.empty")).font(font::META).color(p.sidebar_text_muted).px(12.0).py(4.0));
@@ -320,17 +350,12 @@ fn added_from<'a>(account: &'a AccountData, room_id: &str) -> Option<&'a str> {
     account.home_space(room_id).map(|space| space.name.as_str())
 }
 
-/// A room's row, built again only when something it shows changed: the sidebar of hundreds of
-/// rooms then costs nearly nothing per commit.
-fn room_row(
-    room: &RoomSummary,
-    section: Option<&str>,
-    space: Option<&str>,
-    selected: bool,
-    dragged: bool,
-    s: &State,
-    p: &Palette,
-) -> El {
+/// A room's row, built again only when something it shows changed.
+fn room_row(room: &RoomSummary, section: Option<&str>, home: bool, s: &State, p: &Palette) -> El {
+    let selected = s.active_room_id() == Some(room.room_id.as_str());
+    let dragged = matches!(s.dragging.as_ref().map(|drag| &drag.item),
+        Some(Dragged::Room { room_id, from }) if *room_id == room.room_id && from.as_deref() == section);
+    let space = home.then(|| added_from(s.active_account()?, &room.room_id)).flatten();
     let partner = dm_partner(room).and_then(|id| s.active_account()?.presence.get(id));
     let media = &s.media;
     let name = s.settings.room_name(room);
@@ -413,13 +438,7 @@ fn build_room_row(
         return row;
     }
     let drag = Dragged::Room { room_id: room.room_id.clone(), from: section.map(str::to_owned) };
-    let zone = row_key(&room.room_id, section);
-    row.on_drag(move |s: &mut State, gesture, _| s.drag_in_sidebar(drag.clone(), gesture)).on_layout_tx(
-        move |s: &mut State, rect, tx| {
-            s.row_zone(&zone, rect);
-            tx.live_only();
-        },
-    )
+    row.on_drag(move |s: &mut State, gesture, _| s.drag_in_sidebar(drag.clone(), gesture))
 }
 
 /// A section's menu: collapse or expand it; the user's own sections can also be renamed or

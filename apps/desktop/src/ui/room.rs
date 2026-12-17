@@ -47,7 +47,7 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
             .min_h(0.0)
             .min_w(0.0)
             .children(unread_thread(s, account, room, p))
-            .child(timeline(&cx, account.timeline(&key), ROOM_TIMELINE, &s.near_top, Some(&s.at_bottom), p))
+            .child(timeline(&cx, account.timeline(&key), ROOM_TIMELINE, p))
             // A room that was replaced takes no more messages: the way to the new one shows instead.
             .child(super::admin::successor_banner(s, room, p).unwrap_or_else(|| {
                 composer(

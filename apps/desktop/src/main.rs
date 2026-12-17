@@ -1458,6 +1458,7 @@ mod tests {
             rt.frame(1.0 / 60.0);
             assert!(rt.find("jump-newest").is_none(), "no flash of the button");
         }
+        assert!(rt.state.at_bottom, "the new room should report following live even if the last one did too");
         assert_eq!(rt.scroll_at_bottom("timeline"), Some(true));
     }
 
@@ -1965,7 +1966,7 @@ mod tests {
         for _ in 0..240 {
             rt.frame(1.0 / 60.0);
         }
-        assert!(rt.state.at_bottom.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(rt.state.at_bottom);
         rt.update(incoming_boundary);
         rt.frame(1.0 / 60.0);
         assert!(rt.presented("incoming-marker").is_none(), "a live boundary should never be mounted");
@@ -1977,7 +1978,7 @@ mod tests {
         for _ in 0..240 {
             rt.frame(1.0 / 60.0);
         }
-        rt.state.at_bottom.store(false, std::sync::atomic::Ordering::Relaxed);
+        rt.state.at_bottom = false;
         rt.update(incoming_boundary);
         let account = matrix_core::AccountId::new(demo::ADA);
         let key = matrix_core::TimelineKey::room(demo::DEMO_THREAD.0);

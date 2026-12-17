@@ -10,6 +10,12 @@ use matrix_core::{RoomKind, RoomPriority, RoomSummary, ScopeLayout, Section, Sid
 use super::Scope;
 use super::accounts::AccountData;
 
+/// Sidebar geometry shared by the room list and its drop targets. Rows outside Rune's
+/// mounted window take the same space as the ones on screen.
+pub const SECTION_HEADER: f32 = 28.0;
+pub const ROOM_HEIGHT: f32 = 30.0;
+pub const ROOM_GAP: f32 = 2.0;
+
 /// The built-in sections' IDs: they can be collapsed, never removed.
 pub const ROOMS: &str = "rooms";
 /// Invitations keep this collapse key, but always precede the reorderable sections.

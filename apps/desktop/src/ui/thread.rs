@@ -50,7 +50,7 @@ pub fn thread_panel(
         .fill(p.bg)
         .border_sides([0.0, 0.0, 0.0, 1.0], p.divider)
         .child(header)
-        .child(timeline(&cx, account.timeline(&key), "thread-timeline", &s.thread_near_top, None, p))
+        .child(timeline(&cx, account.timeline(&key), "thread-timeline", p))
         // A replaced room takes no more replies either: the way to the new one shows instead.
         .child(
             super::admin::successor_banner(s, room, p)

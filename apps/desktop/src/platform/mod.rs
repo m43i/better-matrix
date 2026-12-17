@@ -6,6 +6,7 @@ mod awake;
 mod files;
 pub mod launch;
 mod notify;
+mod prefs;
 mod quit;
 mod secrets;
 pub mod sound;

@@ -45,8 +45,8 @@ Date: 2026-11-14
 - **Rune for the desktop UI:**
   - [Rune](https://github.com/anomalyco/rune), a GPU-rendered Rust UI framework; views are
     plain functions of state.
-  - One `dev` rev is pinned for `rune`, `rune-i18n`, `rune-kit` and `rune-notify`; `[patch.crates-io]`
-    mirrors Rune's own patch table at that rev.
+  - One `dev` rev is pinned for `rune`, `rune-i18n`, `rune-kit` and `rune-notify`. Rune now ships
+    its own window, GPU and text backends and needs no `[patch.crates-io]` entries.
   - Agents read Rune's docs synced at that rev (`bun run agent-tools`), never memory.
   - What Rune lacks goes behind the app's **shell** ([0002](0002-engine-and-desktop-state.md)).
 - **matrix-rust-sdk:**
@@ -61,8 +61,15 @@ Date: 2026-11-14
   - `bundled-sqlite` on every platform: all builds link the same SQLite.
   - Release builds use thin LTO and one codegen unit: a faster engine and UI for the
     desktop and the phones, for slower release builds.
-  - The desktop's `frame-profile` feature turns on Rune's frame log (`RUNE_FRAME_LOG`): each
-    drawn frame, its cost and what asked for it.
+  - The desktop's `frame-profile` feature enables Rune's frame log. To investigate scrolling,
+    quit the running app first (single instance), then run
+    `RUNE_FRAME_LOG=frames.jsonl cargo run --locked --release -p better-matrix-desktop --features frame-profile`.
+    Keep one window open and compare the same scroll in a text room and a room with media.
+    During continuous scrolling, compare successive frame start times (`t`, in nanoseconds)
+    with the display period (8.3 ms at 120 Hz, 16.7 ms at 60 Hz). Long `layout`, `text` or
+    `paint` times point to work building the frame. On macOS, check `pacing_skip.stale` for
+    rejected display ticks and `missed.slot_busy` for waits on Metal. Headless runs omit
+    native input and presentation.
   - `bun run build:windows` builds natively on Windows and cross-compiles elsewhere with
     `cargo-xwin` (clang-cl, lld-link).
   - Windows release builds use the GUI subsystem: no console window.
@@ -295,7 +302,8 @@ Date: 2026-11-14
 - One command set for every language, cached by Turborepo; its Cargo support is experimental,
   so an upgrade can change task mapping.
 - One language end to end; views test **headless** (`rune::Runtime`, `--snap`, `--tree`).
-- Rune is pre-release: a bump updates every rev, the patch table and `bun run agent-tools`.
+- On each Rune bump, update every rev, compare the upstream patch table and toolchain, then
+  run `bun run agent-tools` and `bun run third-party`.
 - Encryption and storage come from an audited codebase; an SDK upgrade touches one crate.
 - Windows builds are checked anywhere; running them needs Windows.
 - A new language is one JSON file and one `locales.json` line; new UI text is a key in all

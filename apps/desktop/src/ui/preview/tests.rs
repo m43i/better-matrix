@@ -193,7 +193,7 @@ fn the_video_slider_should_seek_to_the_end_with_the_end_key() {
 
 #[test]
 fn setting_the_video_sliders_accessible_value_should_seek_to_that_fraction() {
-    use rune::accesskit::{Action, ActionData};
+    use rune::rune_a11y::{Action, ActionData};
 
     let mut rt = runtime(demo::preview_video);
     assert!(rt.accessibility_action("preview-seek", Action::SetValue, Some(ActionData::NumericValue(0.375))));

@@ -126,6 +126,29 @@ fn the_rooms_opened_should_read_back_as_saved() {
     assert_eq!(shell.visits(), visits);
 }
 
+#[test]
+fn saving_older_preferences_should_preserve_their_json_structure() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("prefs.json");
+    let original = serde_json::json!({
+        "visits": [{"account": "@ada:x", "room_id": "!room:x", "direct": false, "score": 1000}],
+        "recent_stickers": [{"account": "@ada:x", "shortcode": "hi", "body": "Hello", "url": "mxc://x/hi",
+                             "dimensions": [32, 32], "mimetype": "image/png"}],
+        "recent_status_messages": [{"account": "@ada:x", "message": "☕ Break", "expiry": null}],
+        "themes": [{"id": u64::MAX, "name": "Night", "light": [], "dark": [["bg", "#101010"]],
+                    "light_by_hand": [], "dark_by_hand": ["bg"]}]
+    });
+    std::fs::write(&file, original.to_string()).unwrap();
+    let mut prefs = Prefs::at(&file);
+    prefs.set(VISITS, &prefs.get::<Visits>(VISITS).unwrap()).unwrap();
+    prefs.set(RECENT_STICKERS, &prefs.get::<RecentStickers>(RECENT_STICKERS).unwrap()).unwrap();
+    prefs.set(RECENT_STATUS_MESSAGES, &prefs.get::<RecentStatusMessages>(RECENT_STATUS_MESSAGES).unwrap()).unwrap();
+    prefs.set(THEMES, &prefs.get::<Vec<SavedTheme>>(THEMES).unwrap()).unwrap();
+
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(saved, original);
+}
+
 /// Waits up to two seconds for `secrets` to hold `expected` as the GIPHY key.
 fn wait_for_key(secrets: &dyn matrix_core::SecretStore, expected: Option<&str>) -> Option<String> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);

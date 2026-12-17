@@ -42,6 +42,11 @@ see who is typing there.
 - **History pages:** `HISTORY_PAGE` = 30 messages, about a screen and a half.
   - Opening loads a page if the timeline holds fewer. Scrolling within a screen of the oldest
     loaded message loads the page before it (`Command::LoadOlder`, `Event::HistoryLoaded`).
+  - Desktop room and thread viewports use Rune's `on_near_top_if` with the available frame
+    height. The threshold is zero while a page is loading, after an error or at the start.
+    Restoring it after a short page lets the next page load while the top is still in view.
+    The room reports changes at the bottom with `on_at_bottom_if`. These thresholds avoid
+    the per-offset callback that would block Rune's GPU scrolling between crossings.
   - The viewport holds the reading position as older messages arrive above it.
     Opening a thread keeps that anchor through the room's narrower layout; it does not settle
     the whole window, including when the SDK sends initial or bootstrap thread snapshots.
@@ -410,13 +415,10 @@ see who is typing there.
   the bottom (`Tx::scroll_to_bottom`), where the viewport follows new messages again. Its cross
   hides it until the timeline is back near its bottom. The distance comes from Rune's
   `on_far_from_bottom_if` (more than the viewport's height above the bottom), which reports only
-  changes and can change state, not from the scroll-offset handler, which can't. The same
-  viewport shows every room, and another room opens at its newest message: a switch hides the
-  button, counts the viewport near its bottom and sends it there on the next poll
-  (`NewestJump::poll`, `Tx::scroll_to_bottom_instant`: Rune pins a `stick_bottom` viewport only
-  while it overflows, so one that showed a short room wouldn't follow a longer room down). The
-  viewport then reports only if it stood far from the last room's bottom, and the next room's
-  rows, which report before it, never show the last room's button.
+  changes. Each viewport is scoped to its account, room and thread so the initial reports
+  also arrive when two consecutive rooms are both at the bottom. A room switch hides the old
+  button immediately and sends the new viewport to its newest message on the next poll
+  (`NewestJump::poll`, `Tx::scroll_to_bottom_instant`).
   - Following new messages at the bottom stops once the "New" divider that stays (not one
     reached and fading) would scroll off the top: Rune's `stick_bottom_stop_at` with
     `UNREAD_TOP` holds it near the top, so messages arriving while the window is away wait below
@@ -508,7 +510,8 @@ see who is typing there.
   - The virtual list reports its visible rows (`on_visible_rows`); the view maps them, plus 10
     either side (`SHOWN_MARGIN`), to a range of entries at the timeline's revision, and their IDs
     (`accounts::Shown`, `State::rows_shown`). While the revision holds, the range is read
-    directly; after a change, the IDs find the entries until the view reports again.
+    directly and only IDs crossing the edges change. After a change, the IDs find the entries
+    until the view reports again.
   - Only those entries' previews, pictures and GIFs are fetched (`request_timeline_media`,
     `request_gifs`).
   - Until the view reports, the newest 30 entries count (`SHOWN_ON_OPEN`), where it opens.
@@ -516,7 +519,8 @@ see who is typing there.
     play ([0007](0007-composer-and-media.md)). Letting go of GIFs no timeline shows (a scan of
     every open timeline) runs when what is open changes, not on scroll.
 - **Plan cache:** every `timeline_mut` gives the timeline a revision unique in the process.
-  - The view keeps each timeline view's last plan and replans only when the revision changes.
+  - Each view caches its last plan, including the divider positions and the first new row
+    after a reached divider. It replans when the timeline revision or ignored users change.
   - The revision is the list's `virtual_rows_version`, so Rune skips asking for row keys on a
     commit that left the timeline alone.
 - **Read indicators:** `Message::read_receipts` carries the SDK's read positions (user ID and
@@ -612,7 +616,9 @@ see who is typing there.
     dispatched (`Running::next_read`; other rooms don't wait, and reads can't be cancelled), as some servers (Conduwuit) let a late older fully-read
     marker overwrite a newer one. Warm rows wait for the SDK subscription's first snapshot before
     sending. Viewport progress and visible-marker metadata do not change the row-plan revision;
-    dismissing the marker does.
+    dismissing the marker does. The desktop uses the visible message's entry index and
+    checks the previous read index against its event ID. It searches for that ID again only
+    when a timeline change moved the message.
     `ReadBoundary` reports the existing fully-read event (or receipt fallback) independently of
     the rendered marker. Until its event enters applied subscription history or the user reaches
     its marker, an omitted marker remains unresolved and cannot authorize a fully-read update.

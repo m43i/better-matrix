@@ -164,10 +164,10 @@ impl Entry {
         }
     }
 
-    /// The image attachment it shows a preview of, if any.
-    pub fn image(&self) -> Option<&Attachment> {
+    /// The attachment to check for a preview, if any.
+    pub fn attachment(&self) -> Option<&Attachment> {
         match &self.message()?.content {
-            MessageContent::Attachment(attachment) if attachment.preview().is_some() => Some(attachment),
+            MessageContent::Attachment(attachment) => Some(attachment),
             _ => None,
         }
     }
@@ -241,6 +241,8 @@ pub struct RoomTimeline {
     pub visible_read_marker: Option<String>,
     /// The last actual viewport message, excluding the media prefetch margin.
     pub read_up_to: Option<String>,
+    /// Last known index of `read_up_to`. History may have shifted it since the last report.
+    read_index: Option<usize>,
     /// A page of older history is on its way.
     pub loading: bool,
     /// Nothing older exists, or this user may not see it.
@@ -275,11 +277,39 @@ type SenderIndex = std::sync::Arc<HashMap<String, matrix_core::Person>>;
 
 /// Which entries of a timeline its view shows (plus a margin), as it last reported: their
 /// range at the timeline's `revision` then, and their IDs, which outlive changes to the range.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Shown {
     pub revision: u64,
     pub range: std::ops::Range<usize>,
     pub ids: HashSet<String>,
+}
+
+impl Shown {
+    /// Keep the IDs for a later timeline diff, cloning only entries crossing the edges
+    /// while scrolling within the same revision. Returns whether the visible set changed.
+    pub fn update(&mut self, timeline: &RoomTimeline, range: std::ops::Range<usize>) -> bool {
+        let entries = &timeline.entries;
+        if self.revision == timeline.revision && self.revision != 0 {
+            if self.range == range {
+                return false;
+            }
+            let overlap = self.range.start.max(range.start)..self.range.end.min(range.end);
+            if !overlap.is_empty() && range.end <= entries.len() && self.range.end <= entries.len() {
+                for i in (self.range.start..overlap.start).chain(overlap.end..self.range.end) {
+                    self.ids.remove(&entries[i].id);
+                }
+                for i in (range.start..overlap.start).chain(overlap.end..range.end) {
+                    self.ids.insert(entries[i].id.clone());
+                }
+                self.range = range;
+                return true;
+            }
+        }
+        let ids = entries.get(range.clone()).unwrap_or_default().iter().map(|entry| entry.id.clone()).collect();
+        let changed = self.ids != ids;
+        *self = Self { revision: timeline.revision, range, ids };
+        changed
+    }
 }
 
 /// The next [`RoomTimeline::revision`], unique in the process.
@@ -289,6 +319,11 @@ fn next_revision() -> u64 {
 }
 
 impl RoomTimeline {
+    /// A failed page waits for an explicit retry.
+    pub fn can_load_older(&self) -> bool {
+        !self.loading && !self.reached_start && self.history_error.is_none()
+    }
+
     /// The fading divider and its insertion point in the current entries.
     pub fn fading_read_marker(&self) -> Option<(&str, usize)> {
         let marker = self.read_marker_fade.as_ref()?.marker();
@@ -1965,33 +2000,28 @@ impl Accounts {
     }
 
     /// Viewport metadata doesn't change the row plan or its virtual-list version.
-    pub fn set_read_position(&mut self, id: &AccountId, key: &TimelineKey, event_id: String) -> bool {
+    pub fn set_read_position(&mut self, id: &AccountId, key: &TimelineKey, entry: usize) -> bool {
         let Some(timeline) = self.get_mut(id).and_then(|account| account.timelines.get_mut(key)) else { return false };
-        if timeline.read_up_to.as_deref() == Some(event_id.as_str()) {
-            return false;
-        }
-        // Where the position read so far and the new one are, found in one pass.
+        let Some(message) = timeline.entries.get(entry).and_then(Entry::message) else { return false };
         if let Some(read) = timeline.read_up_to.as_deref() {
-            let (mut previous, mut next) = (None, None);
-            let messages = timeline.entries.iter().enumerate().filter_map(|(at, entry)| Some((at, entry.message()?)));
-            for (at, message) in messages {
-                if previous.is_none() && message.event_id == read {
-                    previous = Some(at);
-                }
-                if next.is_none() && message.event_id == event_id {
-                    next = Some(at);
-                }
-                if previous.is_some() && next.is_some() {
-                    break;
-                }
+            if message.event_id == read {
+                timeline.read_index = Some(entry);
+                return false;
             }
-            if let (Some(previous), Some(next)) = (previous, next)
-                && next < previous
-            {
+            // Ordinary scrolling already knows both indices. Only search after a diff
+            // moved the previously read message, and never move a receipt backwards.
+            let matches = |item: &Entry| item.message().is_some_and(|m| m.event_id == read);
+            let previous = timeline
+                .read_index
+                .filter(|&i| timeline.entries.get(i).is_some_and(matches))
+                .or_else(|| timeline.entries.iter().position(matches));
+            if previous.is_some_and(|at| entry < at) {
+                timeline.read_index = previous;
                 return false;
             }
         }
-        timeline.read_up_to = Some(event_id);
+        timeline.read_up_to = Some(message.event_id.clone());
+        timeline.read_index = Some(entry);
         true
     }
 
@@ -2178,6 +2208,7 @@ impl Accounts {
                 timeline.read_marker_hidden = false;
                 timeline.visible_read_marker = None;
                 timeline.read_up_to = None;
+                timeline.read_index = None;
                 timeline.revision = next_revision();
             }
         }
@@ -2909,6 +2940,24 @@ mod tests {
         timeline.apply(vec![TimelineDiff::Reset((0..40).map(|i| entry(&i.to_string())).collect())]);
         let shown: Vec<&str> = timeline.on_screen(None).map(|e| e.id.as_str()).collect();
         assert_eq!((shown.len(), shown.first().copied()), (SHOWN_ON_OPEN, Some("10")));
+    }
+
+    #[test]
+    fn scrolling_should_keep_exactly_the_visible_ids_across_overlap_jumps_and_prepends() {
+        let mut timeline = RoomTimeline { revision: next_revision(), ..Default::default() };
+        timeline.apply(vec![TimelineDiff::Reset((0..40).map(|i| entry(&i.to_string())).collect())]);
+        let mut shown = Shown::default();
+        for range in [0..10, 1..11, 0..14, 3..10, 32..40, 30..38] {
+            assert!(shown.update(&timeline, range.clone()));
+            assert!(!shown.update(&timeline, range.clone()));
+            assert_eq!(shown.ids, range.map(|i| i.to_string()).collect());
+        }
+        timeline.revision = next_revision();
+        timeline.apply(vec![TimelineDiff::PushFront(entry("older"))]);
+        assert!(!shown.update(&timeline, 31..39));
+        assert_eq!(shown.range, 31..39);
+        assert!(shown.update(&timeline, 30..38));
+        assert_eq!(shown.ids, (29..37).map(|i| i.to_string()).collect());
     }
 
     #[test]

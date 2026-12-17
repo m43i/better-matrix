@@ -62,8 +62,7 @@ impl NewestJump {
     }
 
     /// The room's timeline closed or another opened: the next room's opens at its newest
-    /// message, so near its bottom. The same viewport shows every room: once it is sent there
-    /// ([`Self::poll`]), it reports only if it stood far from the last room's bottom.
+    /// message. Hide the previous room's button until the new viewport reports its position.
     pub fn timeline_changed(&mut self) {
         self.button = JumpButton::Hidden;
         self.unread_below = None;
