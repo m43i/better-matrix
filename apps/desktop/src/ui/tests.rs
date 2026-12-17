@@ -2728,6 +2728,38 @@ fn a_large_sidebar_should_mount_only_nearby_rooms_and_open_the_last_one() {
 }
 
 #[test]
+fn scrolling_between_large_sections_should_keep_remounts_inside_the_sidebar() {
+    let mut rt = runtime(|s| {
+        demo::stress(s);
+        let mut rooms = s.active_account().unwrap().rooms.clone();
+        for room in rooms.iter_mut().take(200) {
+            room.kind = matrix_core::RoomKind::Direct;
+        }
+        s.apply(
+            Event::RoomsUpdated {
+                account: AccountId::new(demo::ADA),
+                list: matrix_core::RoomList { rooms, ..Default::default() },
+            },
+            &mut rune::Tx::default(),
+        );
+    });
+    let (x, y) = rt.find("room-list").unwrap();
+    let before = rt.stats.bounded_remounts;
+    let blocked = rt.stats.remount_blocked_multi_or_items;
+    assert!(rt.find("room-!stress-99:example.org").is_none());
+    for _ in 0..30 {
+        rt.wheel(x, y, -450.0);
+        rt.frame(1.0 / 120.0);
+    }
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("room-!stress-99:example.org").is_some());
+    assert!(rt.stats.bounded_remounts > before);
+    assert_eq!(rt.stats.remount_blocked_multi_or_items, blocked);
+}
+
+#[test]
 fn dragging_deep_in_a_section_should_count_the_rooms_scrolled_past() {
     let mut rt = runtime(|s| {
         demo::stress(s);
@@ -2746,7 +2778,18 @@ fn dragging_deep_in_a_section_should_count_the_rooms_scrolled_past() {
     }
     let from = rt.find("room-work-!stress-399:example.org").unwrap();
     let (x, y) = rt.find("room-work-!stress-395:example.org").unwrap();
-    drag(&mut rt, from, (x, y - 6.0));
+    rt.pointer_down(from.0, from.1);
+    rt.pointer_move(x, y - 6.0);
+    rt.frame(1.0 / 60.0);
+    rt.settle_all();
+    rt.frame(1.0 / 60.0);
+    let above = rt.presented("room-work-!stress-394:example.org").unwrap().0;
+    let below = rt.presented("room-work-!stress-395:example.org").unwrap().0;
+    let line = rt.presented("room-drop").unwrap().0;
+    assert_eq!(above[1] + above[3], line[1]);
+    assert_eq!(line[1] + line[3], below[1]);
+    rt.pointer_up(x, y - 6.0);
+    rt.frame(1.0 / 60.0);
     let rooms = &rt.state.active_account().unwrap().sidebar.scopes["home"].sections[0].rooms;
     assert_eq!(rooms[395], "!stress-399:example.org");
 }

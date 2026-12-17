@@ -298,7 +298,12 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
             .map_or(view.rooms.len(), |(slot, _)| slot);
         let y = SECTION_HEADER + slot as f32 * (ROOM_HEIGHT + ROOM_GAP);
         block = block.child(
-            row().w_full().px(8.0).absolute(0.0, y - 1.0).child(el().grow(1.0).h(2.0).radius(1.0).fill(p.accent)),
+            row()
+                .key("room-drop")
+                .w_full()
+                .px(8.0)
+                .absolute(0.0, y)
+                .child(el().grow(1.0).h(ROOM_GAP).radius(1.0).fill(p.accent)),
         );
     }
     if view.rooms.is_empty() && !view.collapsed {

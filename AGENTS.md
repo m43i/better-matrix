@@ -73,9 +73,10 @@ the path generally and record it in its area's ADR.
 
 ## Dependencies
 
-- Rune is pinned to one `dev` rev in `[workspace.dependencies]`; `rune-notify` and every
-  `[patch.crates-io]` entry use the same rev, and the patch table mirrors Rune's own. When
-  bumping: update every rev, compare with Rune's root `Cargo.toml`, run `bun run agent-tools`.
+- All Rune crates, including `rune-notify`, are pinned to one `dev` rev in
+  `[workspace.dependencies]`. On a bump, update every rev and compare Rune's root `Cargo.toml`.
+  Mirror `[patch.crates-io]` only when Rune has one, using the same rev for Rune patches.
+  Run `bun run agent-tools` to refresh the local docs and examples.
 - `rust-toolchain.toml` matches Rune's toolchain.
 - Linux builds need `libxkbcommon`, `wayland`, `alsa`, `glib`, `pipewire`, `gstreamer` (with
   `gst-plugins-base`, for video) and `webkit2gtk-4.1` (with `gtk3`, `libsoup3`, `javascriptcoregtk`,
