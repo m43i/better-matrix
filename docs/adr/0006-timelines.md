@@ -66,8 +66,13 @@ see who is typing there.
     `Due` waits a frame: starting with a settled Reset would land it, its row left blank until
     it closes.
   - Gaps from time offline fill in place through the same pagination.
-- **Start of history:** the server enforces history visibility; paging back returns only what
-  the user may read.
+- **Start of history:** the server enforces history visibility when paging back. An encrypted
+  event it returns may still need a room key.
+  - Desktop and mobile show the SDK's explanation (`DecryptionFailure`) in the message row.
+    Only `SentBeforeWeJoined` says the user was outside the room when the event was sent.
+    A withheld key and a backup that needs verification have their own explanations. Otherwise
+    the row says this device cannot decrypt the message. No explanation promises keys will
+    arrive. A later decryption replaces the row through the usual timeline diff.
   - At the start, the timeline shows where visible history begins. Rooms whose history
     visibility is _joined_ or _invited_ say earlier messages are hidden by the room's settings.
   - A thread starts at its root: once the root is in, `reached_start` is set. Its pagination

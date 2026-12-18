@@ -372,6 +372,7 @@ fn spec() -> AppSpec<State> {
                 demo::seed(s);
                 s.select_room("!lab:example.org");
             }),
+            ("demo-encrypted-history", demo::encrypted_history),
             ("demo-history-hidden", |s| {
                 demo::seed(s);
                 s.select_scope(Scope::Space(demo::WORK_SPACE.into()));

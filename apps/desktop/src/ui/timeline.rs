@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use matrix_core::{
-    AccountId, Attachment, AttachmentKind, CallCard, HistoryVisibility, Message, MessageContent, Person, Quote,
-    RoomChange, RoomEvent, RoomSummary, ThreadSummary, TimelineKey,
+    AccountId, Attachment, AttachmentKind, CallCard, DecryptionFailure, HistoryVisibility, Message, MessageContent,
+    Person, Quote, RoomChange, RoomEvent, RoomSummary, ThreadSummary, TimelineKey,
 };
 use rune::{Color, El, ScrollSpec, SurfaceFit, col, el, icon, row, row as row_el, text};
 
@@ -1230,7 +1230,7 @@ fn in_bubble(item: &TimelineItem, cx: &Context<'_>) -> bool {
         MessageContent::Text { .. }
             | MessageContent::Notice { .. }
             | MessageContent::Redacted
-            | MessageContent::Undecryptable
+            | MessageContent::Undecryptable(_)
     )
 }
 
@@ -1439,8 +1439,10 @@ fn toolbar(cx: &Context<'_>, message: &Message, at: ToolbarAt, p: &Palette) -> E
     let (react, thread) = (!matches!(message.content, MessageContent::Call(_)), !cx.in_thread());
     let edit = editable(message, cx.account.as_str());
     // What can be read can be saved for later, as the menu offers it.
-    let save =
-        !matches!(message.content, MessageContent::Redacted | MessageContent::Undecryptable | MessageContent::Call(_));
+    let save = !matches!(
+        message.content,
+        MessageContent::Redacted | MessageContent::Undecryptable(_) | MessageContent::Call(_)
+    );
     let wanted = 2 + usize::from(react) + usize::from(thread) + usize::from(save) + usize::from(edit);
     let roomy = toolbar_width(wanted) <= cx.content_width;
     let (react, reply, thread, save, edit) = (roomy && react, roomy, roomy && thread, roomy && save, roomy && edit);
@@ -1827,7 +1829,15 @@ fn message_body(item: &TimelineItem, cx: &Context<'_>, latest_call: bool, p: &Pa
             }
         }
         (MessageContent::Redacted, _) => notice_text(t!("message.deleted"), p),
-        (MessageContent::Undecryptable, _) => notice_text(t!("message.undecryptable"), p),
+        (MessageContent::Undecryptable(reason), _) => {
+            let label = match reason {
+                DecryptionFailure::NotMember => t!("message.not_member"),
+                DecryptionFailure::KeyNotShared => t!("message.key_not_shared"),
+                DecryptionFailure::UnverifiedSession => t!("message.verify_session"),
+                DecryptionFailure::Unknown => t!("message.undecryptable"),
+            };
+            notice_text(label, p)
+        }
         (MessageContent::Poll(poll), _) => {
             let own = item.message.sender_id == cx.account.as_str();
             super::poll::card(poll, &item.message.event_id, own, cx.key, p)

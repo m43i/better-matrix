@@ -49,7 +49,7 @@ export function historyLabel(history: HistoryVisibility): string {
     case 'WorldReadable':
       return t('mobile.people.history.world_readable');
     case 'Shared':
-      return t('mobile.people.history.shared');
+      return t('history.members_hint');
     case 'Invited':
       return t('mobile.people.history.invited');
     case 'Joined':

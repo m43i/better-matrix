@@ -1729,6 +1729,26 @@ export function demoSource(roomId: string, eventId: string): EventSource {
   };
 }
 
+/** History returned by the server that this device cannot decrypt. */
+export function encryptedHistory(): EngineEvent[] {
+  const reasons = ['NotMember', 'KeyNotShared', 'UnverifiedSession', 'Unknown'] as const;
+
+  const list = messages(
+    reasons.map((data) => [GRACE, 'Grace Hopper', { type: 'Undecryptable', data }, 1]),
+  );
+
+  return [
+    {
+      type: 'TimelineChanged',
+      data: {
+        account: ADA,
+        key: { room_id: GENERAL, thread: null },
+        diffs: [{ type: 'Reset', data: timelineEntries('general', list) }],
+      },
+    },
+  ];
+}
+
 /** Room state #general's timeline leaves out, drawn while hidden events show. */
 export function hiddenEvents(): EngineEvent[] {
   const hidden = (id: string, kind: string, sender: Person, minutes: number): TimelineEntry => ({

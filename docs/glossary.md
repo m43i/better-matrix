@@ -756,7 +756,12 @@ API, often served by the Matrix Authentication Service). See
 
 **History visibility**
 : A room setting for who may read messages from before they joined: anyone, all members, members
-from their invite, or from their join (`HistoryVisibility`). The server enforces it.
+from their invite, or from their join (`HistoryVisibility`). The server enforces it. Reading
+encrypted messages also requires the corresponding room keys.
+
+**Decryption failure**
+: The reason a device cannot read an encrypted message (`DecryptionFailure`), when known.
+The timeline can replace the explanation with the message if a key arrives later.
 
 **Push rules**
 : Server-side rules that decide which events notify. The SDK evaluates them during sync.

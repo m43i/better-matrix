@@ -13,6 +13,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
+import { messageText } from '../../state/lists';
 import { cardLink, isLocal, marksMention, prepare } from '../../state/messages';
 import { routes } from '../../routes';
 import { useStore } from '../../state/react';
@@ -512,15 +513,10 @@ function Body({
       // Keyed by message: a recycled row starts its file's state afresh.
       return <AttachmentView key={message.event_id} message={message} attachment={content.data} />;
     case 'Redacted':
-      return (
-        <Text style={[font.body, styles.notice, { color: palette.textMuted }]}>
-          {t('message.deleted')}
-        </Text>
-      );
     case 'Undecryptable':
       return (
         <Text style={[font.body, styles.notice, { color: palette.textMuted }]}>
-          {t('message.undecryptable')}
+          {messageText(message)}
         </Text>
       );
     case 'Poll':

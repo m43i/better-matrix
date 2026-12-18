@@ -36,8 +36,10 @@ pub fn menu(
         return Vec::new();
     }
     let target = if key.thread.is_some() { ComposerTarget::Thread } else { ComposerTarget::Room };
-    let readable =
-        !matches!(message.content, MessageContent::Redacted | MessageContent::Undecryptable | MessageContent::Call(_));
+    let readable = !matches!(
+        message.content,
+        MessageContent::Redacted | MessageContent::Undecryptable(_) | MessageContent::Call(_)
+    );
     let action = |glyph, label, id| menu_action(glyph, label, Tone::Normal, p).key(id);
     let mut panel = popover_panel(p).key("message-menu").w(MENU_WIDTH);
     // Held-back media offers no file actions until shown (ADR 0011).

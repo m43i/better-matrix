@@ -182,7 +182,7 @@ impl Account {
                     preview.sender_id = message.sender_id;
                     preview.sender_avatar = message.sender_avatar;
                     preview.timestamp_ms = Some(message.timestamp_ms);
-                    if !matches!(message.content, MessageContent::Redacted | MessageContent::Undecryptable) {
+                    if !matches!(message.content, MessageContent::Redacted | MessageContent::Undecryptable(_)) {
                         preview.body = Some(message.content.plain().into_owned());
                     }
                 }

@@ -913,6 +913,18 @@ fn seed_timeline(s: &mut State, account: &AccountId, key: &TimelineKey, diff: Ti
     }
 }
 
+/// History returned by the server that this device cannot decrypt.
+pub fn encrypted_history(s: &mut State) {
+    use matrix_core::DecryptionFailure::{KeyNotShared, NotMember, Unknown, UnverifiedSession};
+    seed(s);
+    s.select_room(DEMO_THREAD.0);
+    let rows = [NotMember, KeyNotShared, UnverifiedSession, Unknown]
+        .into_iter()
+        .map(|reason| (GRACE, "Grace Hopper", MessageContent::Undecryptable(reason), 1))
+        .collect();
+    seed_timeline(s, &AccountId::new(ADA), &TimelineKey::room(DEMO_THREAD.0), timeline(messages(rows)));
+}
+
 /// A whole timeline: its start, the day's divider, then the messages.
 fn timeline(messages: Vec<Message>) -> TimelineDiff {
     let day = messages.first().map_or(0, |m| m.timestamp_ms - m.timestamp_ms % 86_400_000);

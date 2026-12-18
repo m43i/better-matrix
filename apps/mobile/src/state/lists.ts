@@ -44,7 +44,17 @@ export function messageText(message: Message, sender = message.sender_name): str
     case 'Redacted':
       return t('message.deleted');
     case 'Undecryptable':
-      return t('message.undecryptable');
+      switch (content.data) {
+        case 'NotMember':
+          return t('message.not_member');
+        case 'KeyNotShared':
+          return t('message.key_not_shared');
+        case 'UnverifiedSession':
+          return t('message.verify_session');
+        default:
+          return t('message.undecryptable');
+      }
+
     case 'Call':
       return content.data.video === true
         ? t('call.card.video')

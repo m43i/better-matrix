@@ -349,7 +349,7 @@ export default function RoomInfoScreen() {
           subtitle={room.knocks > 0 ? tp('mobile.admin.requests_count', room.knocks) : undefined}
         />
         <Divider inset={52} />
-        <ListRow icon="eye" title={historyLabel(room.history)} />
+        <ListRow icon="eye" title={historyLabel(room.history)} titleLines={0} />
       </ListSection>
       <View style={styles.segments}>
         <Segments<Segment>

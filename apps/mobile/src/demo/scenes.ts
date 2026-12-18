@@ -45,6 +45,7 @@ import {
   DM_KAI,
   GENERAL,
   GRACE,
+  encryptedHistory,
   hiddenEvents,
   KAI,
   PASSWORD_SERVER,
@@ -403,6 +404,12 @@ export const scenes = {
   room: {
     about: 'The general room: replies, reactions, a poll, a thread, a link card',
     setup: general,
+    routes: [routes.room(ADA, GENERAL)],
+  },
+  'encrypted-history': {
+    about: 'Encrypted messages this device cannot read',
+    setup: general,
+    events: encryptedHistory(),
     routes: [routes.room(ADA, GENERAL)],
   },
   formatting: {

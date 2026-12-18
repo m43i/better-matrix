@@ -881,6 +881,20 @@ impl TimelineKey {
     }
 }
 
+/// What the SDK can tell us about an unavailable encrypted message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(serde::Serialize, serde::Deserialize, ts_rs::TS))]
+pub enum DecryptionFailure {
+    /// The user was outside the room when the message was sent.
+    NotMember,
+    /// The sender withheld the key or could not deliver it to this device.
+    KeyNotShared,
+    /// This session needs verification to access the key backup.
+    UnverifiedSession,
+    /// No more specific explanation is available to show.
+    Unknown,
+}
+
 /// What a message carries. New message types become new variants here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", derive(serde::Serialize, serde::Deserialize, ts_rs::TS))]
@@ -905,8 +919,8 @@ pub enum MessageContent {
     Attachment(Attachment),
     /// A message its sender or a moderator deleted.
     Redacted,
-    /// An encrypted message whose keys this device doesn't have (yet).
-    Undecryptable,
+    /// An encrypted message this device cannot read.
+    Undecryptable(DecryptionFailure),
     /// A poll (MSC3381) with its votes so far.
     Poll(Poll),
     /// A call started in the room: MatrixRTC's ring, or a one-to-one invite.
@@ -1268,7 +1282,7 @@ impl MessageContent {
             Self::Attachment(attachment) => Cow::Borrowed(&attachment.name),
             Self::Poll(poll) => Cow::Borrowed(&poll.question),
             Self::Location(location) => Cow::Borrowed(location.description.as_deref().unwrap_or(&location.geo_uri)),
-            Self::Redacted | Self::Undecryptable | Self::Call(_) => Cow::Borrowed(""),
+            Self::Redacted | Self::Undecryptable(_) | Self::Call(_) => Cow::Borrowed(""),
         }
     }
 }

@@ -35,6 +35,17 @@ function accountWith(
   return state.accounts[0]!;
 }
 
+describe('unavailable encrypted messages', () => {
+  it.each([
+    ['NotMember', 'Message unavailable. You weren’t in the room when it was sent.'],
+    ['KeyNotShared', 'The key for this message wasn’t shared with this device.'],
+    ['UnverifiedSession', 'Verify this session to access your key backup.'],
+    ['Unknown', 'This device can’t decrypt this message.'],
+  ] as const)('should explain %s without promising keys will arrive', (data, expected) => {
+    expect(messageText(withContent('$m', { type: 'Undecryptable', data }))).toBe(expected);
+  });
+});
+
 describe('messageText', () => {
   it('a text message should read as one line', () => {
     expect(messageText(message('$m', 'hello\n\nthere'))).toBe('hello there');

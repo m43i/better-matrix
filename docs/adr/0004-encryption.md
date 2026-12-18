@@ -144,7 +144,11 @@ fetches keys, so a newly verified session would stay unable to read history.
     command.
   - It is offered only as the last way out: on the Account page while unverified, and as
     "Forgot your recovery key?" in the recovery-key dialog.
-- **Room keys come from the key backup:**
+- **Encrypted history on invitation:** the SDK shares eligible room keys on a direct room
+  invitation and accepts the inviter's key bundle on joining (MSC4268). We keep its default
+  checks on identity and history visibility. Joining through a space without an invitation
+  has no inviter to supply the keys. A user's own backup cannot restore keys they never received.
+- **Room keys from the key backup:**
   - Opening a room's main timeline fetches its keys in the background
     (`Account::fetch_room_keys`), once per room per run (`Running::keys_fetched`). It does
     nothing while the session can't read the backup.

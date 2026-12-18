@@ -18,6 +18,7 @@ export type { Command } from "./Command";
 export type { ContactDetail } from "./ContactDetail";
 export type { ContactKind } from "./ContactKind";
 export type { Contacts } from "./Contacts";
+export type { DecryptionFailure } from "./DecryptionFailure";
 export type { DeviceKind } from "./DeviceKind";
 export type { DirectoryKind } from "./DirectoryKind";
 export type { Draft } from "./Draft";

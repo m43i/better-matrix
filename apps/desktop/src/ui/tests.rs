@@ -1272,6 +1272,19 @@ fn set_continued_message(rt: &mut Runtime<State>, content: MessageContent, reade
 }
 
 #[test]
+fn a_message_sent_outside_membership_should_show_why_until_it_decrypts() {
+    let mut rt = readers_runtime();
+    let content = MessageContent::Undecryptable(matrix_core::DecryptionFailure::NotMember);
+    set_continued_message(&mut rt, content, 0);
+    let explanation = crate::i18n::t!("message.not_member");
+    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some(explanation)));
+
+    set_continued_message(&mut rt, plain("Earlier message"), 0);
+    assert!(!rt.elements().iter().any(|e| e.text.as_deref() == Some(explanation)));
+    assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("Earlier message")));
+}
+
+#[test]
 fn a_read_indicator_should_not_rewrap_a_long_message() {
     let mut rt = readers_runtime();
     let body = "Ready to try. ".repeat(40);

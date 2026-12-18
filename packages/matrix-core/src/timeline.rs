@@ -9,15 +9,16 @@ use eyeball_im::VectorDiff;
 use matrix_sdk::ruma::UserId;
 use matrix_sdk::ruma::events::receipt::ReceiptThread;
 use matrix_sdk::ruma::events::room::message::MessageType;
+use matrix_sdk_base::crypto::types::events::UtdCause;
 use matrix_sdk_ui::timeline::{
-    EmbeddedEvent, EventTimelineItem, MsgLikeContent, MsgLikeKind, Profile, TimelineDetails, TimelineItem,
-    TimelineItemContent, TimelineItemKind, VirtualTimelineItem,
+    EmbeddedEvent, EncryptedMessage, EventTimelineItem, MsgLikeContent, MsgLikeKind, Profile, TimelineDetails,
+    TimelineItem, TimelineItemContent, TimelineItemKind, VirtualTimelineItem,
 };
 
 use crate::convert;
 use crate::model::{
-    CallCard, EntryKind, HiddenEvent, Message, MessageContent, Person, Quote, Reaction, RoomChange, RoomEvent,
-    ThreadSummary, TimelineDiff, TimelineEntry,
+    CallCard, DecryptionFailure, EntryKind, HiddenEvent, Message, MessageContent, Person, Quote, Reaction, RoomChange,
+    RoomEvent, ThreadSummary, TimelineDiff, TimelineEntry,
 };
 
 pub(crate) fn entry(item: &Arc<TimelineItem>, me: &UserId) -> TimelineEntry {
@@ -110,6 +111,17 @@ fn card_of(content: &TimelineItemContent) -> Option<CallCard> {
     }
 }
 
+// Membership at the event is what matters. The current room settings and the age of this
+// device cannot tell us whether the user had joined when the message was sent.
+fn decryption_failure(cause: UtdCause) -> DecryptionFailure {
+    match cause {
+        UtdCause::SentBeforeWeJoined => DecryptionFailure::NotMember,
+        UtdCause::WithheldBySender | UtdCause::WithheldForUnverifiedOrInsecureDevice => DecryptionFailure::KeyNotShared,
+        UtdCause::HistoricalMessageAndDeviceIsUnverified => DecryptionFailure::UnverifiedSession,
+        _ => DecryptionFailure::Unknown,
+    }
+}
+
 pub(crate) fn message(event: &EventTimelineItem, me: &UserId) -> Option<Message> {
     if let Some(card) = call_card(event) {
         return Some(Message { content: MessageContent::Call(card), ..base_message(event, me) });
@@ -123,7 +135,13 @@ pub(crate) fn message(event: &EventTimelineItem, me: &UserId) -> Option<Message>
         MsgLikeKind::Message(message) => (convert::content(message.msgtype()), message.is_edited()),
         MsgLikeKind::Sticker(sticker) => (convert::sticker(sticker.content()), false),
         MsgLikeKind::Redacted => (MessageContent::Redacted, false),
-        MsgLikeKind::UnableToDecrypt(_) => (MessageContent::Undecryptable, false),
+        MsgLikeKind::UnableToDecrypt(encrypted) => {
+            let failure = match encrypted {
+                EncryptedMessage::MegolmV1AesSha2 { cause, .. } => decryption_failure(*cause),
+                _ => DecryptionFailure::Unknown,
+            };
+            (MessageContent::Undecryptable(failure), false)
+        }
         MsgLikeKind::LiveLocation(live) => {
             // The SDK aggregate omits the fix sender. Resolve attributed fixes from the room cache.
             let geo_uri = String::new();
@@ -509,6 +527,36 @@ fn grouped_reactions<'a, T: Ord + Copy>(
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod decryption_tests {
+    use super::*;
+
+    #[test]
+    fn a_message_sent_before_joining_should_explain_the_missing_history() {
+        assert_eq!(decryption_failure(UtdCause::SentBeforeWeJoined), DecryptionFailure::NotMember);
+    }
+
+    #[test]
+    fn a_message_older_than_this_device_should_not_imply_the_user_was_outside_the_room() {
+        assert_eq!(decryption_failure(UtdCause::HistoricalMessageAndBackupIsDisabled), DecryptionFailure::Unknown);
+    }
+
+    #[test]
+    fn an_unverified_session_with_a_backup_should_point_to_verification() {
+        assert_eq!(
+            decryption_failure(UtdCause::HistoricalMessageAndDeviceIsUnverified),
+            DecryptionFailure::UnverifiedSession
+        );
+    }
+
+    #[test]
+    fn a_withheld_key_should_not_imply_the_user_was_outside_the_room() {
+        for cause in [UtdCause::WithheldBySender, UtdCause::WithheldForUnverifiedOrInsecureDevice] {
+            assert_eq!(decryption_failure(cause), DecryptionFailure::KeyNotShared);
+        }
+    }
 }
 
 #[cfg(test)]
