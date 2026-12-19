@@ -6,6 +6,7 @@ use rune::{Image, Pixels};
 use rune_kit::image_zoom::math::{FIT_VIEW, ZoomBounds, ZoomView, clamp_view, pan_by, zoom_at};
 
 use super::accounts::{Entry, EntryView, continues_group};
+use super::captions::{Captions, sent_with};
 use crate::platform::video;
 
 /// What a preview shows.
@@ -16,7 +17,7 @@ pub enum PreviewContent {
     /// A PDF's pages as they are rendered.
     Document { pages: Pages, status: DocumentStatus },
     /// A video, with the timeline's thumbnail as its poster while the file downloads.
-    Video { thumbnail: Option<Image>, status: VideoStatus },
+    Video { thumbnail: Option<Image>, status: VideoStatus, captions: Captions },
     /// An audio clip: it plays as the timeline's cards do, through `State::audio`.
     Audio,
     /// A picture or video the user's media choice holds back (ADR 0011): nothing loads until
@@ -62,7 +63,7 @@ impl PreviewContent {
 
 impl ImageStatus {
     /// A worker has finished decoding a local or downloaded image.
-    pub(super) fn poll(&mut self) -> bool {
+    pub fn poll(&mut self) -> bool {
         let Self::Decoding(image) = self else { return false };
         if !image.is_ready() {
             return false;
@@ -148,6 +149,8 @@ pub struct Preview {
 pub struct PreviewItem {
     pub event_id: String,
     pub attachment: Attachment,
+    /// A video's captions file, when one was posted with it ([`sent_with`]).
+    pub captions: Option<Attachment>,
 }
 
 /// What clicking an attachment does.
@@ -213,7 +216,8 @@ pub fn batch(entries: &[Entry], event_id: &str, show_room_changes: bool) -> Vec<
             Some(_) => break,
         }
     }
-    before.into_iter().rev().chain(std::iter::once(opened)).chain(after).filter_map(item).collect()
+    let run: Vec<&Message> = before.into_iter().rev().chain(std::iter::once(opened)).chain(after).collect();
+    run.iter().filter_map(|message| item(message, &run)).collect()
 }
 
 /// What an entry is to a batch: nothing (the timeline doesn't draw it), an attachment message
@@ -230,11 +234,17 @@ fn attachment(entry: &Entry, show_room_changes: bool) -> Option<Result<&Message,
     }
 }
 
-/// A message's attachment as a batch item, when the preview shows it.
-fn item(message: &Message) -> Option<PreviewItem> {
+/// A message's attachment as a batch item, when the preview shows it. `run`: the messages posted
+/// together with it.
+fn item(message: &Message, run: &[&Message]) -> Option<PreviewItem> {
     match &message.content {
         MessageContent::Attachment(attachment) if Opens::previews(attachment) => {
-            Some(PreviewItem { event_id: message.event_id.clone(), attachment: attachment.clone() })
+            let files = run.iter().filter_map(|message| match &message.content {
+                MessageContent::Attachment(file) => Some(file),
+                _ => None,
+            });
+            let captions = sent_with(attachment, files).cloned();
+            Some(PreviewItem { event_id: message.event_id.clone(), attachment: attachment.clone(), captions })
         }
         _ => None,
     }

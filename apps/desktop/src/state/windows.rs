@@ -50,7 +50,7 @@ pub struct WindowState {
     window_visible: bool,
     typing: typing::Typing,
     log_shown: Range<usize>,
-    clock_shown: Option<(Option<u64>, Option<u64>, Option<u64>)>,
+    clock_shown: Option<super::Clock>,
 }
 
 impl WindowState {

@@ -3273,13 +3273,68 @@ fn a_video_sharing_an_upload_with_a_clip_saving_it_should_play_once_it_is_saved(
     ));
 }
 
+/// The batch's video posted with a captions file of its name, opened: the captions' fetch.
+fn captioned_video() -> (State, RequestId) {
+    let (mut s, mut commands) = state();
+    let mut files = crate::demo::batch_attachments();
+    let video = files[1].clone();
+    let stem = video.name.rsplit_once('.').unwrap().0;
+    let (name, media) = (format!("{stem}.vtt"), Some(MediaRef::opaque("captions")));
+    files.push(matrix_core::Attachment {
+        kind: matrix_core::AttachmentKind::File,
+        name,
+        media: media.clone(),
+        ..video.clone()
+    });
+    files.last_mut().unwrap().size = Some(400);
+    crate::demo::post_batch(&mut s, files);
+    drain(&mut commands);
+    s.open_attachment(&TimelineKey::room(crate::demo::DEMO_THREAD.0), "$batch-1", &video, &mut rune::Tx::default());
+    let fetch = drain(&mut commands).into_iter().find_map(|(request, command)| {
+        matches!(&command, Command::FetchMedia { media: asked, .. } if Some(asked) == media.as_ref()).then_some(request)
+    });
+    (s, fetch.expect("the captions are fetched with the video"))
+}
+
+fn previewed_captions(s: &State) -> &crate::state::Captions {
+    match &s.preview {
+        Some(Preview { content: PreviewContent::Video { captions, .. }, .. }) => captions,
+        _ => panic!("a video shows"),
+    }
+}
+
+fn captions_loaded(request: RequestId) -> Event {
+    let bytes = b"WEBVTT\n\n00:00.000 --> 00:02.000\nHello\n".as_slice().into();
+    Event::MediaLoaded { request, media: MediaRef::opaque("captions"), size: MediaSize::Original, bytes }
+}
+
+#[test]
+fn captions_posted_with_a_video_should_show_over_it() {
+    let (mut s, request) = captioned_video();
+    apply(&mut s, captions_loaded(request));
+    assert_eq!(previewed_captions(&s).shown(1.0).as_deref(), Some("Hello"));
+}
+
+#[test]
+fn captions_that_come_once_another_file_shows_should_be_dropped() {
+    let (mut s, request) = captioned_video();
+    s.step_preview(1);
+    s.step_preview(-1);
+    apply(&mut s, captions_loaded(request));
+    assert_eq!(previewed_captions(&s), &crate::state::Captions::None);
+}
+
 #[test]
 fn a_video_player_opened_for_an_earlier_showing_should_be_dropped() {
     use crate::platform::video;
     let (mut s, _) = batch_preview(1);
     let opening = |s: &mut State| {
         let preview = s.preview.as_mut().unwrap();
-        preview.content = PreviewContent::Video { thumbnail: None, status: VideoStatus::Opening };
+        preview.content = PreviewContent::Video {
+            thumbnail: None,
+            status: VideoStatus::Opening,
+            captions: crate::state::Captions::None,
+        };
         preview.visit
     };
     let earlier = opening(&mut s);

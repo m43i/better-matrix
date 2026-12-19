@@ -13,7 +13,9 @@ use super::theme::{Palette, font};
 use super::timeline::{Clips, audio_player, minutes};
 use crate::i18n::{t, tf};
 use crate::platform::video::{self, Playback};
-use crate::state::{DocumentStatus, ImageStatus, Opens, Popover, Preview, PreviewContent, State, VideoStatus};
+use crate::state::{
+    Captions, DocumentStatus, ImageStatus, Opens, Popover, Preview, PreviewContent, State, VideoStatus,
+};
 
 /// The widest a PDF page draws, in points.
 const PAGE_WIDTH: f32 = 820.0;
@@ -112,8 +114,8 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(list)
         }
-        PreviewContent::Video { thumbnail, status: state } => {
-            video_view(&preview.attachment, thumbnail.as_ref(), state, (width, height - CONTROLS), p)
+        PreviewContent::Video { thumbnail, status: state, captions } => {
+            video_view(&preview.attachment, thumbnail.as_ref(), state, captions, (width, height - CONTROLS), p)
         }
         // Held back by the media choice: nothing loaded until Show (ADR 0011).
         // A card of its own, so the timeline's placeholder behind the dimmed backdrop doesn't
@@ -339,6 +341,7 @@ fn video_view(
     attachment: &Attachment,
     poster: Option<&rune::Image>,
     state: &VideoStatus,
+    captions: &Captions,
     room: (f32, f32),
     p: &Palette,
 ) -> El {
@@ -371,6 +374,7 @@ fn video_view(
         frame = frame.child(
             player.show(el().key("preview-video-frame").absolute(0.0, 0.0).size(width, height), SurfaceFit::Fit),
         );
+        frame = frame.children(captions.shown(player.time()).map(|words| caption(&words, width, height)));
     }
     let message = match state {
         VideoStatus::Failed(error) => Some(tf!("preview.failed", error = error)),
@@ -383,13 +387,32 @@ fn video_view(
     };
     let below = match message {
         Some(message) => row().h(CONTROLS).center().child(status(&message)),
-        None => controls(player, width, p),
+        None => controls(player, captions, width, p),
     };
     col().items_center().child(frame).child(below)
 }
 
-/// Play or pause (replay once ended), the time, the scrubber and the sound, under the video.
-fn controls(player: Option<&video::Player>, width: f32, p: &Palette) -> El {
+/// What is said now, along the bottom of the video.
+fn caption(words: &str, width: f32, height: f32) -> El {
+    let size = (height * 0.045).clamp(14.0, 28.0);
+    col().absolute(0.0, 0.0).size(width, height).justify_end().items_center().pb(size).px(size).child(
+        text(words.to_owned())
+            .key("preview-caption")
+            .font(rune::TextStyle::new(size, 500.0))
+            .color(Color::WHITE)
+            .align(rune::Align::Center)
+            .wrap()
+            .max_w(width - 2.0 * size)
+            .px(size * 0.5)
+            .py(size * 0.2)
+            .radius(6.0)
+            .fill(Color::BLACK.alpha(0.7)),
+    )
+}
+
+/// Play or pause (replay once ended), the time, the scrubber, the captions and the sound, under
+/// the video.
+fn controls(player: Option<&video::Player>, captions: &Captions, width: f32, p: &Palette) -> El {
     let Some(player) = player else { return el().h(CONTROLS) };
     let playback = player.playback();
     let (glyph, label) = match playback {
@@ -407,10 +430,15 @@ fn controls(player: Option<&video::Player>, width: f32, p: &Palette) -> El {
     } else {
         (&icons::SPEAKER, t!("preview.mute"))
     };
+    let (words, words_label) = match captions {
+        Captions::None => (&icons::CAPTIONS, t!("preview.captions_add")),
+        Captions::On(_) => (&icons::CAPTIONS_ON, t!("preview.captions_off")),
+        Captions::Off(_) => (&icons::CAPTIONS, t!("preview.captions_on")),
+    };
     let width = width.max(320.0);
     let scrubber_width = rune::memo::layout_with("preview-seek-space", |rect| rect[2]).unwrap_or_else(|| {
         let time_width = rune::text::measure(&time, &[], font::META, None).0;
-        width - 2.0 * ACTION - 3.0 * CONTROLS_GAP - time_width
+        width - 3.0 * ACTION - 4.0 * CONTROLS_GAP - time_width
     });
     let time_label = text(time.clone()).key("preview-time").font(font::META).color(Color::WHITE.alpha(0.85));
 
@@ -446,6 +474,7 @@ fn controls(player: Option<&video::Player>, width: f32, p: &Palette) -> El {
         .child(action(glyph, label, "preview-play").on_press(State::toggle_preview_playback))
         .child(time_label)
         .child(row().key("preview-seek-space").grow(1.0).min_w(12.0).center_y().child(slider.shrink()))
+        .child(action(words, words_label, "preview-captions").help(words_label).on_press(State::toggle_captions))
         .child(action(sound, sound_label, "preview-sound").on_press(State::toggle_video_sound))
 }
 

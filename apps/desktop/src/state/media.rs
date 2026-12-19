@@ -249,6 +249,15 @@ impl MediaCache {
         Some(self.decoder.as_ref()?.file_scaled(path, 96.0, 2.0))
     }
 
+    /// The picture of an upload, upright, read and fitted into `side` points on a worker.
+    pub(super) fn upload_preview(&self, upload: &Upload, side: f32) -> Option<Image> {
+        let decoder = self.decoder.as_ref()?;
+        Some(match upload {
+            Upload::Path(path) => decoder.file_scaled(path, side, 2.0),
+            Upload::Bytes { bytes, .. } => decoder.load_scaled(std::sync::Arc::clone(bytes), side, 2.0),
+        })
+    }
+
     /// Stream large animations in both the timeline and the full preview. Without streaming
     /// the decoder can fall back to a still, which also loses the animation on copy.
     pub fn decode(&self, encoded: std::sync::Arc<[u8]>) -> Option<Image> {
@@ -330,8 +339,8 @@ pub fn is_image(upload: &Upload) -> bool {
     upload.mime().type_() == "image"
 }
 
-/// The largest file read for a thumbnail: a bigger one shows as a file.
-const THUMBNAIL_READ: u64 = 64 << 20;
+/// The largest picture read for a thumbnail, or to crop: a bigger one shows as a file.
+pub const MAX_PICTURE: u64 = 64 << 20;
 
 /// The composers' upload thumbnails: one small picture per image upload waiting to be sent,
 /// let go once the upload is sent, removed or set aside with its draft. Photos are read,
@@ -391,23 +400,25 @@ enum Made {
     Svg(Vec<u8>),
 }
 
-/// A file's bytes, read only if it is a regular file up to [`THUMBNAIL_READ`]: it is looked at
-/// before it is opened, as opening a pipe would block the worker for good.
-fn read(path: &std::path::Path) -> Option<Vec<u8>> {
-    let metadata = std::fs::metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() > THUMBNAIL_READ {
-        return None;
+/// A file's bytes, read only if it is a regular file up to `limit` bytes: it is looked at before
+/// it is opened, as opening a pipe would block the worker for good.
+pub fn read_file(path: &std::path::Path, limit: u64) -> std::io::Result<Vec<u8>> {
+    let metadata = std::fs::metadata(path)?;
+    if !metadata.is_file() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    if metadata.len() > limit {
+        return Err(std::io::ErrorKind::FileTooLarge.into());
     }
     let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(std::fs::File::open(path).ok()?, THUMBNAIL_READ), &mut bytes)
-        .ok()?;
-    Some(bytes)
+    std::io::Read::read_to_end(&mut std::io::Read::take(std::fs::File::open(path)?, limit), &mut bytes)?;
+    Ok(bytes)
 }
 
 /// An upload's thumbnail, made on the worker; `None` if it can't be read or decoded.
 fn make(upload: &Upload) -> Option<Made> {
     let bytes: std::borrow::Cow<'_, [u8]> = match upload {
-        Upload::Path(path) => read(path)?.into(),
+        Upload::Path(path) => read_file(path, MAX_PICTURE).ok()?.into(),
         Upload::Bytes { bytes, .. } => bytes.as_ref().into(),
     };
     if upload.mime().essence_str() == "image/svg+xml" {
@@ -619,7 +630,7 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_regular_one_should_not_be_read() {
-        assert!(read(&std::env::temp_dir()).is_none());
+        assert!(read_file(&std::env::temp_dir(), MAX_PICTURE).is_err());
     }
 
     #[cfg(unix)]
@@ -631,9 +642,9 @@ mod tests {
         let made = std::process::Command::new("mkfifo").arg(&pipe).status().expect("mkfifo runs");
         assert!(made.success());
         // Opening a pipe no one writes to would block here for good.
-        let read = read(&pipe);
+        let read = read_file(&pipe, MAX_PICTURE);
         let _ = std::fs::remove_dir_all(&dir);
-        assert!(read.is_none());
+        assert!(read.is_err());
     }
 
     #[test]

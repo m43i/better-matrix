@@ -26,6 +26,9 @@ use std::sync::{Arc, Mutex};
 use rune::AppHandle;
 use rune::prefs::Prefs;
 
+#[cfg(test)]
+pub use attachments::PathUse;
+pub use attachments::QUICK_LOOK;
 pub(crate) use attachments::{GIF_FORMAT, square_thumbnail};
 #[cfg(test)]
 pub use notify::Recorded;
@@ -90,7 +93,7 @@ pub struct Shell {
     /// Whether the app opens at login, headless: the system's stand-in.
     login_item: Mutex<bool>,
     /// The files asked to be opened or shown in their folder, kept headless only.
-    path_requests: Mutex<Vec<rune::PathRequest>>,
+    path_requests: Mutex<Vec<(std::path::PathBuf, attachments::PathUse)>>,
 }
 
 /// How long after a try the tray icon is tried again while it isn't up.

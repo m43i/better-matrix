@@ -807,8 +807,7 @@ fn a_downloaded_files_menu_should_show_it_in_its_folder() {
     let mut rt = runtime(demo::attachment_downloaded);
     press(&mut rt, "attachment-reveal");
     let requests = rt.state.shell_path_requests();
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].action, rune::PathAction::Reveal);
+    assert_eq!(requests.iter().map(|(_, used)| *used).collect::<Vec<_>>(), [crate::platform::PathUse::Reveal]);
 }
 
 #[test]
@@ -1724,9 +1723,14 @@ fn every_demo_dialog_should_close_on_escape_even_when_a_field_is_focused() {
         if state.modal.is_none() {
             continue;
         }
-        // One press closes one layer: the theme editor goes back to the themes it opened over.
-        let back_to = matches!(state.modal, Some(crate::state::Modal::Theme(_)))
-            .then_some(crate::state::Modal::Settings(SettingsSection::Appearance));
+        // One press closes one layer: the theme editor and cropping a profile picture go back to the
+        // settings they opened over.
+        let back_to = match state.modal {
+            Some(crate::state::Modal::Theme(_)) => Some(SettingsSection::Appearance),
+            Some(crate::state::Modal::Crop) if *name == "demo-crop-avatar" => Some(SettingsSection::Profile),
+            _ => None,
+        };
+        let back_to = back_to.map(crate::state::Modal::Settings);
         state.popover = None;
         state.preview = None;
         // A menu the dialog holds itself closes on the first Escape (tested on its own).
@@ -3649,6 +3653,23 @@ fn a_picture_waiting_to_be_sent_should_show_as_its_thumbnail() {
     let rt = runtime(demo::upload_thumbnails);
     assert!(rt.find("attachment-0-remove").is_some(), "the pasted picture's remove button over it");
     assert!(rt.find("attachment-2-remove").is_none(), "the PDF is a chip, its button inside");
+}
+
+#[test]
+fn pressing_a_picture_waiting_to_be_sent_should_crop_it() {
+    let mut rt = runtime(demo::upload_thumbnails);
+    press(&mut rt, "attachment-1");
+    assert!(rt.find("crop").is_some() && rt.find("crop-original").is_none());
+}
+
+#[test]
+fn zooming_in_the_crop_dialog_should_enlarge_the_picture_in_its_frame() {
+    let mut rt = runtime(demo::crop_avatar);
+    let (frame, before) = (rt.presented("crop-frame").unwrap().0, rt.presented("crop-picture").unwrap().0);
+    press(&mut rt, "crop-zoom-in");
+    rt.settle_all();
+    assert_eq!(rt.presented("crop-frame").unwrap().0, frame);
+    assert!(rt.presented("crop-picture").unwrap().0[2] > before[2]);
 }
 
 #[test]

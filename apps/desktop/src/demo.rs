@@ -249,6 +249,17 @@ pub fn preview_video(s: &mut State) {
     }
 }
 
+/// [`preview_video`] with captions, one of them being said.
+pub fn preview_captions(s: &mut State) {
+    preview_video(s);
+    let visit = s.preview.as_ref().map_or(0, |preview| preview.visit);
+    let file =
+        "WEBVTT\n\n00:30.000 --> 00:34.000\n<v Grace>The release goes out on Thursday,\nonce the notes are done.\n";
+    if let Some(cues) = crate::state::read_captions(file.as_bytes()) {
+        s.captions_read(visit, Ok(cues));
+    }
+}
+
 /// The batch's recording, ready to play.
 pub fn preview_audio(s: &mut State) {
     open_batch(s, 2);
@@ -1964,6 +1975,40 @@ pub fn upload_thumbnails(s: &mut State) {
     composer.attach([std::path::PathBuf::from(icon), std::path::PathBuf::from("Release notes.pdf")]);
     s.upload_thumbnails.sync(&s.media, s.composer.attachments.iter());
     s.upload_thumbnails.wait(&s.media);
+}
+
+/// Waits until the picture in the crop dialog is here.
+fn crop_decoded(s: &mut State) {
+    if let Some(crop) = &mut s.crop {
+        if let crate::state::ImageStatus::Decoding(image) = &crop.picture {
+            crate::state::wait_for_image(image);
+        }
+        crop.picture.poll();
+    }
+}
+
+/// A new profile picture being cropped, over Settings, zoomed in a little.
+pub fn crop_avatar(s: &mut State) {
+    seed(s);
+    s.media.attach(std::sync::Arc::new(|| {}));
+    s.show_settings_section(crate::state::SettingsSection::Profile);
+    let picture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/desktop.png");
+    s.files_picked(crate::state::PickFor::Avatar(AccountId::new(ADA)), &[picture]);
+    crop_decoded(s);
+    if let Some(crop) = &mut s.crop
+        && let Some(bounds) = crop.bounds()
+    {
+        crop.view.zoom(1.5, [0.0; 2], &bounds);
+    }
+}
+
+/// A picture waiting in the composer being cropped.
+pub fn crop_upload(s: &mut State) {
+    typing(s, "Look at this");
+    s.media.attach(std::sync::Arc::new(|| {}));
+    s.composer.attach([std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/desktop.png")]);
+    s.crop_upload(crate::state::ComposerTarget::Room, 0);
+    crop_decoded(s);
 }
 
 /// A draft holding a mention, a spoiler and a formula as pills.

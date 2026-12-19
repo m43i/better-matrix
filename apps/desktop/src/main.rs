@@ -51,6 +51,7 @@ fn spec() -> AppSpec<State> {
             ("demo-attachment-downloaded", demo::attachment_downloaded),
             ("demo-preview-batch", demo::preview_batch),
             ("demo-preview-video", demo::preview_video),
+            ("demo-preview-captions", demo::preview_captions),
             ("demo-preview-audio", demo::preview_audio),
             ("demo-preview-held", demo::preview_held),
             ("demo-pinned-message", |s| {
@@ -498,6 +499,8 @@ fn spec() -> AppSpec<State> {
                 s.toggle_popover(Popover::Emoji(state::EmojiFor::Composer(state::ComposerTarget::Room)));
             }),
             ("demo-new-emoji", demo::new_emoji),
+            ("demo-crop-avatar", demo::crop_avatar),
+            ("demo-crop-upload", demo::crop_upload),
             ("demo-emoji-search", |s| {
                 demo::seed(s);
                 s.select_room(demo::DEMO_THREAD.0);

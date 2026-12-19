@@ -26,10 +26,14 @@ impl Shell {
             PickFor::Emoji { .. } => (t!("emoji.add"), true, Dialog::Open),
             PickFor::PackImages { .. } => (t!("dialog.pack_images_title"), true, Dialog::OpenMany),
             PickFor::KeyFile(_) => (t!("dialog.key_file_title"), false, Dialog::Open),
+            PickFor::Captions { .. } => (t!("dialog.captions_title"), false, Dialog::Open),
         };
         let mut options = FileDialogOptions { title: title.into(), ..FileDialogOptions::default() };
         if images {
             options = options.filter(t!("dialog.images"), &IMAGE_EXTENSIONS);
+        }
+        if matches!(picked_for, PickFor::Captions { .. }) {
+            options = options.filter("WebVTT", &["vtt"]);
         }
         self.request_file_dialog(tx, dialog, options, move |s, paths| s.files_picked(picked_for, &paths));
     }

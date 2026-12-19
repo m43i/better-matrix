@@ -51,6 +51,7 @@ pub fn dialog_for(modal: &Modal, p: &Palette) -> Option<El> {
         | Modal::Location
         | Modal::LocationMap(_)
         | Modal::AddEmoji
+        | Modal::Crop
         | Modal::Packs
         | Modal::EditHistory(_)
         | Modal::Report(_)

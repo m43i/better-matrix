@@ -10,7 +10,7 @@ use crate::state::{AttachmentAction, State, can_open_attachment};
 
 /// `message`: the room and event the file was sent in, when offered from its message; the
 /// actions then refuse while its media is held back (ADR 0011). `downloaded`: the user saved the
-/// file this run, so it can be shown in its folder.
+/// file this run, so it can be shown in its folder or moved to the trash.
 pub fn actions(
     account: &AccountId,
     file: &Attachment,
@@ -25,6 +25,14 @@ pub fn actions(
         vec![(AttachmentAction::Download, &icons::DOWNLOAD, t!("preview.download"), "attachment-download")];
     if downloaded {
         actions.push((AttachmentAction::Reveal, &icons::FOLDER, t!("attachment.reveal"), "attachment-reveal"));
+        let trash = if cfg!(target_os = "windows") { t!("attachment.recycle") } else { t!("attachment.trash") };
+        actions.push((AttachmentAction::Trash, &icons::TRASH, trash, "attachment-trash"));
+    }
+    if crate::platform::QUICK_LOOK {
+        actions.insert(
+            0,
+            (AttachmentAction::QuickLook, &icons::EYE, t!("attachment.quick_look"), "attachment-quick-look"),
+        );
     }
     if can_open_attachment(file) {
         actions.insert(0, (AttachmentAction::Open, &icons::EXTERNAL, t!("attachment.open"), "attachment-open"));

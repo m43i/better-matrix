@@ -395,6 +395,10 @@ name, and the engine saves the original where the other app asked once the drop 
 : A picture waiting in the composer, shown as a small square of itself with a remove button
 instead of a file chip (`UploadThumbnails`). See [ADR 0007](adr/0007-composer-and-media.md).
 
+**Crop**
+: Choosing the part of a picture to use as a profile or room picture, or to send (`PictureCrop`).
+See [ADR 0007](adr/0007-composer-and-media.md).
+
 **Warm timeline**
 : A timeline closed lately and kept built in the engine, so opening it again is instant; an open
 that finishes after its close lands here too. See
@@ -583,6 +587,10 @@ other in an encrypted room (`ScheduledMessage`).
 
 **Attachment**
 : A file sent with a message: an image, video, audio clip or other file.
+
+**Captions**
+: What is said in a previewed video, shown over it from a WebVTT file; each stretch of words with
+its times is a **cue** (`Captions`, `Cue`). See [ADR 0007](adr/0007-composer-and-media.md).
 
 **Preview**
 : The inline image shown for an image attachment (the original for GIFs and stickers,

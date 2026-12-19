@@ -67,7 +67,7 @@ tao = "0.38.0"
 tempfile = "3"
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 wry = "0.58.1"
-rune = { workspace = true, features = ["native-file-dialog"] }
+rune = { workspace = true, features = ["jpeg-encode", "native-file-dialog"] }
 rune-i18n.workspace = true
 rune-kit = { workspace = true, features = ["markdown"] }
 rune-notify.workspace = true

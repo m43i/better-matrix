@@ -516,7 +516,8 @@ fn attachments(s: &State, target: ComposerTarget, p: &Palette) -> El {
     for (index, upload) in s.composer(target).attachments.iter().enumerate() {
         let name = upload.name();
         if let Some(image) = s.upload_thumbnails.get(upload) {
-            chips = chips.child(upload_thumbnail(target, index, &name, image, p));
+            let crops = crate::state::can_crop(upload);
+            chips = chips.child(upload_thumbnail(target, index, &name, image, crops, p));
             continue;
         }
         chips = chips.child(
@@ -543,8 +544,15 @@ fn attachments(s: &State, target: ComposerTarget, p: &Palette) -> El {
 }
 
 /// An image upload as its picture, cropped square, with its remove button over its corner.
-/// Empty while the thumbnail is being made (`image` `None`).
-fn upload_thumbnail(target: ComposerTarget, index: usize, name: &str, image: Option<&rune::Image>, p: &Palette) -> El {
+/// Empty while the thumbnail is being made (`image` `None`). `crops`: pressing it crops it.
+fn upload_thumbnail(
+    target: ComposerTarget,
+    index: usize,
+    name: &str,
+    image: Option<&rune::Image>,
+    crops: bool,
+    p: &Palette,
+) -> El {
     const SIZE: f32 = crate::state::THUMBNAIL_SIZE;
     const REMOVE: f32 = 22.0;
     let tile = el().key(key(target, &format!("attachment-{index}"))).size(SIZE, SIZE).radius(8.0).help(name.to_owned());
@@ -552,6 +560,15 @@ fn upload_thumbnail(target: ComposerTarget, index: usize, name: &str, image: Opt
     let tile = match image {
         Some(image) => tile.pixels_fit(image.pixels(), rune::SurfaceFit::Fill),
         None => tile.fill(p.surface),
+    };
+    let tile = if crops {
+        tile.role("button")
+            .label(tf!("crop.open", name = name))
+            .focusable(true)
+            .cursor(rune::Cursor::Pointer)
+            .on_press(move |s: &mut State| s.crop_upload(target, index))
+    } else {
+        tile
     };
     tile.child(
         icon_button(&icons::CLOSE, &tf!("composer.remove", name = name), false, p.text, p)

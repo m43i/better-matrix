@@ -875,6 +875,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     progress passes each of 120 steps, like a clip. A video whose sender uploaded a thumbnail
     shows it in the timeline with a play button (`Attachment::preview`; servers don't make
     video thumbnails); without one it keeps its file card.
+  - **Captions** show over the video from a WebVTT file: one posted with it under its name
+    (`talk.vtt` or `talk.en.vtt` for `talk.mp4`, found in the same batch, `captions::sent_with`), or
+    one the user picks with the captions button, which otherwise turns them off and on. Rune's text
+    tracks belong to its own player, which Linux doesn't use, and its parser isn't public, so
+    `state/captions.rs` reads the cues and the preview draws them at the player's time on every
+    platform. Cue positions, styles and speakers' names are left out; a file past 1 MiB isn't read.
   - Right-click opens the same file actions used by attachment messages: Copy image for
     images, Download and Open in the default application. The preview and its context menu
     each trap input above the background; Escape closes the menu before the preview.
@@ -908,6 +914,21 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   Edits made to an opened scratch copy are temporary too: Download is the path for keeping a
   file and edits to it. Download uses the save dialog. Fetch, conversion and open failures
   become notices.
+  **Quick Look** (macOS only) saves the same kind of scratch copy and hands it to Rune's
+  `quick_look_path`; it offers every file, as it shows one without running it.
+  **Move to Trash** (Recycle Bin on Windows) shows beside Show in folder for a file the user
+  downloaded this run (`State::downloads`) and goes through `Tx::trash_paths`, off the UI thread. It
+  asks nothing first, as the file can be put back, and Rune never deletes instead. Once moved, the
+  menu offers neither; a failure becomes a notice and the file stays listed.
+- **Cropping pictures** (desktop, `state/crop.rs`, `Modal::Crop`): a picked profile or room picture
+  opens a dialog with a square frame to drag and zoom it in, over the settings it came from, where
+  it returns. Pressing a JPEG or PNG waiting in the composer opens the same dialog in the picture's
+  own shape, and the result takes its place in the draft. `Shell::cut_picture` reads, crops, scales
+  (1024 pixels a side, 2048 for an upload) and encodes on a worker with Rune's `crop_and_encode`:
+  upright, without the original's metadata, a JPEG as JPEG and anything else as PNG. It saves to the
+  scratch folder under the picture's name, as the engine uploads files. Use original uploads the
+  picked file untouched, so an animated GIF stays animated; an upload is sent untouched unless the
+  user crops it.
 - **Dragging attachments out:** an image or video preview in the timeline, a file's card and
   the preview's fitted picture drag out to another app (`El::drag_out`) as a promised file
   (`State::drag_attachment`, Rune's `PromisedFile`) under the attachment's name; a press

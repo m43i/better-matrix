@@ -276,3 +276,48 @@ fn leaving_a_picture_should_reset_zoom_and_hide_the_controls_for_other_files() {
     assert!(rt.find("preview-zoom-in").is_none());
     assert_eq!(rt.state.preview.as_ref().unwrap().picture.shown(&ZoomBounds::default()).scale, 1.0);
 }
+
+/// What the previewed video's caption says, if it shows one once an earlier one faded out.
+fn caption(rt: &mut Runtime<State>) -> Option<String> {
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    rt.elements().into_iter().find(|element| element.key.as_deref() == Some("preview-caption"))?.text
+}
+
+#[test]
+fn a_captioned_video_should_show_what_is_said_now() {
+    let mut rt = runtime(demo::preview_captions);
+    assert_eq!(caption(&mut rt).as_deref(), Some("The release goes out on Thursday,\nonce the notes are done."));
+    rt.update(|s, _| s.seek_video(0.9));
+    assert_eq!(caption(&mut rt), None);
+}
+
+#[test]
+fn the_captions_button_should_hide_them_and_show_them_again() {
+    let mut rt = runtime(demo::preview_captions);
+    press(&mut rt, "preview-captions");
+    assert_eq!(caption(&mut rt), None);
+    press(&mut rt, "preview-captions");
+    assert!(caption(&mut rt).is_some());
+}
+
+#[test]
+fn the_captions_button_should_ask_for_a_file_when_there_are_none() {
+    let mut rt = runtime(demo::preview_video);
+    press(&mut rt, "preview-captions");
+    assert!(matches!(rt.file_dialog(), Some((rune::FileDialogKind::Open, _))));
+    let path = std::env::temp_dir().join(format!("better-matrix-{}.vtt", std::process::id()));
+    std::fs::write(&path, "WEBVTT\n\n00:00.000 --> 01:00.000\nFrom the file\n").unwrap();
+    rt.resolve_file_dialog(Some(path)).unwrap();
+    assert_eq!(caption(&mut rt).as_deref(), Some("From the file"));
+}
+
+#[test]
+fn a_file_that_holds_no_captions_should_say_so() {
+    let mut rt = runtime(demo::preview_video);
+    press(&mut rt, "preview-captions");
+    rt.resolve_file_dialog(Some(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").into())).unwrap();
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.notice.is_some() && caption(&mut rt).is_none());
+}

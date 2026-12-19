@@ -1,5 +1,5 @@
 use super::*;
-use crate::platform::Shell;
+use crate::platform::{PathUse, Shell};
 use crate::state::Settings;
 use matrix_core::{DetachedCommands, EngineHandle, Event, MediaRef};
 
@@ -136,7 +136,7 @@ fn an_opened_file_should_go_to_the_system_once_saved() {
     let (request, command) = commands.try_next().unwrap();
     let Command::SaveMedia { path, .. } = command else { panic!("download original") };
     s.apply(Event::Finished { request, result: Ok(()) }, &mut rune::Tx::default());
-    assert_eq!(s.shell.path_requests(), [rune::PathRequest { path, action: rune::PathAction::Open }]);
+    assert_eq!(s.shell.path_requests(), [(path, PathUse::Open)]);
 }
 
 /// Saves `image()` to `path`, as the save dialog's answer does, and has it finish.
@@ -166,7 +166,7 @@ fn a_downloaded_file_should_be_shown_in_the_folder_it_was_saved_in() {
     );
     let path = std::path::PathBuf::from("/home/ada/Downloads/photo.png");
     assert_eq!(s.downloaded(&image()), Some(path.as_path()));
-    assert_eq!(s.shell.path_requests(), [rune::PathRequest { path, action: rune::PathAction::Reveal }]);
+    assert_eq!(s.shell.path_requests(), [(path, PathUse::Reveal)]);
 }
 
 #[test]
@@ -249,4 +249,57 @@ fn answers_to_the_apps_own_commands_should_pass_the_drops_by() {
     let (s, _) = state();
     let answer = Event::Finished { request: RequestId(7), result: Ok(()) };
     assert!(s.media_drops.claim(answer).is_some());
+}
+
+/// A window on `photo.png`'s download with its trash request, not yet answered.
+fn trashing() -> (rune::Runtime<State>, u64) {
+    let (mut s, mut commands) = state();
+    download(&mut s, &mut commands, "/home/ada/Downloads/photo.png");
+    let mut rt = rune::Runtime::new(s, crate::ui::view, (1200.0, 760.0), rune::Env::new(true, 1.0));
+    let account = AccountId::new("@ada:example.org");
+    rt.update(|s, tx| s.act_on_attachment(account, &image(), AttachmentAction::Trash, tx));
+    rt.frame(0.0);
+    let asked = rt.take_trash_requests();
+    let [request] = &asked[..] else { panic!("one request: {asked:?}") };
+    assert_eq!(request.paths, [PathBuf::from("/home/ada/Downloads/photo.png")]);
+    let id = request.id;
+    (rt, id)
+}
+
+#[test]
+fn a_trashed_download_should_have_no_folder_to_show() {
+    let (mut rt, request) = trashing();
+    assert!(rt.state.downloaded(&image()).is_some(), "it is there until the system moved it");
+    assert!(rt.complete_trash(request, Ok(())));
+    rt.frame(0.1);
+    assert_eq!(rt.state.downloaded(&image()), None);
+}
+
+#[test]
+fn a_download_that_cant_be_trashed_should_stay_and_say_why() {
+    let (mut rt, request) = trashing();
+    assert!(rt.complete_trash(request, Err(rune::TrashError::Failed("read-only".into()))));
+    rt.frame(0.1);
+    assert!(rt.state.downloaded(&image()).is_some() && rt.state.notice.is_some());
+}
+
+#[test]
+fn a_file_not_downloaded_should_have_nothing_to_trash() {
+    let (s, _) = state();
+    let mut rt = rune::Runtime::new(s, crate::ui::view, (1200.0, 760.0), rune::Env::new(true, 1.0));
+    let account = AccountId::new("@ada:example.org");
+    rt.update(|s, tx| s.act_on_attachment(account, &image(), AttachmentAction::Trash, tx));
+    rt.frame(0.0);
+    assert!(rt.take_trash_requests().is_empty());
+}
+
+#[test]
+fn a_file_should_go_to_quick_look_once_saved() {
+    let (mut s, mut commands) = state();
+    let account = AccountId::new("@ada:example.org");
+    s.act_on_attachment(account, &image(), AttachmentAction::QuickLook, &mut rune::Tx::default());
+    let (request, command) = commands.try_next().unwrap();
+    let Command::SaveMedia { path, .. } = command else { panic!("download original") };
+    s.apply(Event::Finished { request, result: Ok(()) }, &mut rune::Tx::default());
+    assert_eq!(s.shell.path_requests(), [(path, PathUse::QuickLook)]);
 }

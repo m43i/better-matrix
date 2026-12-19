@@ -16,7 +16,9 @@ pub mod breath;
 mod call;
 mod call_glow;
 mod call_layout;
+mod captions;
 mod composer;
+mod crop;
 mod developer;
 pub use developer::SourceView;
 mod drafts;
@@ -77,7 +79,7 @@ use std::sync::Arc;
 use matrix_core::{
     AccountId, AccountPage, CallEnd, Command, ContactDetail, ContactKind, EngineHandle, Event, Homeserver, MediaRef,
     MediaSize, MediaToggle, Message, MessageContent, NotificationMode, Password, PendingContact, RequestId,
-    SignInInput, TimelineKey, VerificationStep,
+    SignInInput, TimelineKey, Upload, VerificationStep,
 };
 use rune::{TextEdit, Tx};
 use rune_kit::headless::toast::{ToastEffect, ToastEvent, ToastStack};
@@ -97,7 +99,9 @@ pub use admin::{
 pub use attachments::{AttachmentAction, MediaDrops, can_open_attachment};
 pub use call::Call;
 pub use call_layout::{CallLayout, CallTile, Corner, SelfView};
+pub use captions::{Captions, Cue, MAX_BYTES as MAX_CAPTIONS, read as read_captions};
 pub use composer::{Composer, EditTarget, Format, ReplyTarget, VoiceMemo, markdown_styles};
+pub use crop::{CropFor, Cutting, Part, PictureCrop, can_crop};
 pub use edit_history::EditHistory;
 pub use gifs::GifCache;
 pub use link_previews::LinkPreviews;
@@ -105,7 +109,7 @@ pub use links::{LinkDialog, LinkStep};
 pub use location::{Camera, LocationForm, MAP_ZOOMS, MapFrame, MapPin, MapViewer};
 pub use login_item::OpenAtLogin;
 pub(crate) use media::wait_for_image;
-pub use media::{MediaCache, THUMBNAIL_SIZE, UploadThumbnails};
+pub use media::{MAX_PICTURE, MediaCache, THUMBNAIL_SIZE, UploadThumbnails, read_file};
 #[cfg(test)]
 pub use message_actions::CODE_COPIED_FOR;
 pub use navigation::{navigate, navigate_now};
@@ -356,6 +360,8 @@ pub enum PickFor {
     Emoji { target: ComposerTarget, account: AccountId, key: TimelineKey },
     /// Pictures to add to an image pack, from the sticker manager.
     PackImages { account: AccountId, pack: matrix_core::PackPlace },
+    /// Captions for the video in the preview, as its showing `visit`.
+    Captions { visit: u64 },
 }
 
 /// Something dragged in the sidebar or on the rail: a room, a whole section, or a space.
@@ -458,6 +464,10 @@ const DECODED_AUDIO: usize = 64;
 /// How many steps a playing clip's progress shows in: the view rebuilds as it passes each, so
 /// the bars fill and the scrubber moves without redrawing at every frame.
 pub const PROGRESS_STEPS: f64 = 120.0;
+
+/// What [`State::clock`] counts: a voice memo's second, a clip's step, and a video's with its
+/// captions'.
+type Clock = (Option<u64>, Option<u64>, Option<(u64, u64)>);
 /// How far one arrow key moves a clip along, as a share of its length.
 pub const AUDIO_STEP: f64 = 0.05;
 
@@ -583,6 +593,8 @@ pub enum Modal {
     LocationMap(Box<location::MapViewer>),
     /// Previewing and naming one personal emoji (`State::packs`).
     AddEmoji,
+    /// Choosing the part of a picture to use (`State::crop`).
+    Crop,
     /// The sticker manager (`State::pack_manager`).
     Packs,
     /// The versions an edited message went through.
@@ -977,6 +989,10 @@ enum Purpose {
     CopyImage,
     /// Saving an attachment in scratch before opening it with the default application.
     OpenFile(PathBuf),
+    /// Saving an attachment in scratch before previewing it in Quick Look.
+    QuickLook(PathBuf),
+    /// Fetching the captions sent with the previewed video, for its showing of this number.
+    Captions(u64),
     /// Saving an attachment in scratch before handing it to the system's share sheet.
     ShareFile(ShareSheet),
     /// Reading a room's members.
@@ -1213,6 +1229,8 @@ pub struct State {
     /// Where each file the user downloaded this run was saved, so its menu can show it in its
     /// folder ([`AttachmentAction::Reveal`]).
     downloads: HashMap<MediaRef, PathBuf>,
+    /// The picture being cropped (`Modal::Crop`).
+    pub crop: Option<PictureCrop>,
     /// The [`AudioClip::id`] of the clip picked last.
     last_audio_id: u64,
     /// The [`Preview::visit`] of the item shown last.
@@ -1226,7 +1244,7 @@ pub struct State {
     /// When places on screen end (a live share runs out, a place leaves the map viewer): the view
     /// wakes then to show it.
     pub(crate) location_expiries: std::collections::BTreeSet<u64>,
-    clock_shown: Option<(Option<u64>, Option<u64>, Option<u64>)>,
+    clock_shown: Option<Clock>,
     /// The entries of each open timeline its view shows, by ID; one not reported yet counts
     /// its newest entries.
     on_screen: HashMap<(AccountId, TimelineKey), accounts::Shown>,
@@ -1416,6 +1434,7 @@ impl State {
             scratch_files: HashMap::new(),
             share_sheet: None,
             downloads: HashMap::new(),
+            crop: None,
             last_audio_id: 0,
             preview_visits: 0,
             visits: shell.visits(),
@@ -2137,6 +2156,13 @@ impl State {
                     let visit = *visit;
                     self.preview_loaded(visit, bytes);
                 }
+                Some(Purpose::Captions(visit)) => {
+                    // Sent with the video: those that can't be read are just not offered.
+                    if let Some(cues) = captions::read(&bytes) {
+                        let visit = *visit;
+                        self.captions_read(visit, Ok(cues));
+                    }
+                }
                 Some(Purpose::CopyImage) => self.shell.copy_image(bytes),
                 Some(Purpose::NotificationPicture) => self.toast_picture_loaded(request, bytes),
                 Some(Purpose::Media { media, dimensions }) => {
@@ -2570,6 +2596,11 @@ impl State {
                         self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error)));
                     }
                 }
+                Purpose::QuickLook(path) => {
+                    if let Err(error) = self.shell.quick_look(path) {
+                        self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error)));
+                    }
+                }
                 Purpose::Save { media, path } => {
                     let (media, path) = (media.clone(), path.clone());
                     self.download_saved(media, path);
@@ -2749,10 +2780,14 @@ impl State {
             }
             Purpose::Save { .. } => self.notice = Some(Notice::problem(tf!("notice.save", error = error))),
             Purpose::CopyImage => self.notice = Some(Notice::problem(tf!("notice.copy_image", error = error))),
-            Purpose::OpenFile(_) => self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error))),
+            Purpose::OpenFile(_) | Purpose::QuickLook(_) => {
+                self.notice = Some(Notice::problem(tf!("notice.open_attachment", error = error)));
+            }
             Purpose::ShareFile(_) => self.notice = Some(Notice::problem(tf!("notice.share", error = error))),
             Purpose::RecoveryKey | Purpose::Security => self.notice = Some(Notice::problem(error)),
             Purpose::Verification => self.verification_failed(request, error),
+            // The video plays without the captions sent with it; the user can pick a file.
+            Purpose::Captions(_) => {}
             Purpose::Identity | Purpose::Resync => {}
             Purpose::KeyFile => self.key_file_failed(request, error),
             Purpose::LinkDevice => {
@@ -3146,6 +3181,7 @@ impl State {
         self.upload_thumbnails = thumbnails;
         changed |= self.packs.upload.as_mut().is_some_and(|upload| upload.preview.poll());
         changed |= self.preview.as_mut().is_some_and(|preview| preview.content.poll());
+        changed |= self.crop.as_mut().is_some_and(|crop| crop.picture.poll());
         // However the preview moved (a key, an arrow, a thumbnail, opening), its thumbnail shows.
         if self.preview_here().is_some()
             && std::mem::take(&mut self.reveal_thumbnail)
@@ -4455,7 +4491,8 @@ impl State {
         let index = match batch.iter().position(|item| item.event_id == event_id) {
             Some(index) => index,
             None => {
-                batch = vec![PreviewItem { event_id: event_id.to_owned(), attachment: attachment.clone() }];
+                batch =
+                    vec![PreviewItem { event_id: event_id.to_owned(), attachment: attachment.clone(), captions: None }];
                 0
             }
         };
@@ -4524,7 +4561,11 @@ impl State {
         match Opens::of(attachment) {
             Opens::Image => PreviewContent::Image { thumbnail: thumbnail(), status: ImageStatus::Downloading },
             Opens::Document => PreviewContent::Document { pages: Vec::new(), status: DocumentStatus::Downloading },
-            Opens::Video => PreviewContent::Video { thumbnail: thumbnail(), status: VideoStatus::Downloading },
+            Opens::Video => PreviewContent::Video {
+                thumbnail: thumbnail(),
+                status: VideoStatus::Downloading,
+                captions: Captions::None,
+            },
             Opens::Audio | Opens::Download => PreviewContent::Audio,
         }
     }
@@ -4539,16 +4580,24 @@ impl State {
                 let command = Command::FetchMedia { account, media, size: MediaSize::Original };
                 self.dispatch(command, Purpose::Preview(visit));
             }
-            PreviewContent::Video { .. } => match self.scratch_files.get(&media).cloned() {
-                Some(ScratchFile::Saved(path)) => self.open_video(&media, path),
-                Some(ScratchFile::Downloading) => {}
-                None => {
-                    let path = self.scratch_path(attachment, &media, "video");
-                    self.scratch_files.insert(media.clone(), ScratchFile::Downloading);
-                    let command = Command::SaveMedia { account, media: media.clone(), path: path.clone() };
-                    self.dispatch(command, Purpose::Video { media, path });
+            PreviewContent::Video { .. } => {
+                let captions = preview.batch.get(preview.index).and_then(|item| item.captions.as_ref()?.media.clone());
+                match self.scratch_files.get(&media).cloned() {
+                    Some(ScratchFile::Saved(path)) => self.open_video(&media, path),
+                    Some(ScratchFile::Downloading) => {}
+                    None => {
+                        let path = self.scratch_path(attachment, &media, "video");
+                        self.scratch_files.insert(media.clone(), ScratchFile::Downloading);
+                        let (account, media) = (account.clone(), media.clone());
+                        let command = Command::SaveMedia { account, media: media.clone(), path: path.clone() };
+                        self.dispatch(command, Purpose::Video { media, path });
+                    }
                 }
-            },
+                if let Some(media) = captions {
+                    let command = Command::FetchMedia { account, media, size: MediaSize::Original };
+                    self.dispatch(command, Purpose::Captions(visit));
+                }
+            }
             PreviewContent::Audio | PreviewContent::Held => {}
         }
     }
@@ -4743,6 +4792,27 @@ impl State {
     pub fn toggle_video_sound(&mut self) {
         if let Some(player) = self.preview_video() {
             player.set_muted(!player.muted());
+        }
+    }
+
+    /// Turns the previewed video's captions off or on again, or asks for a file of them when it
+    /// has none.
+    pub fn toggle_captions(&mut self, tx: &mut Tx) {
+        let Some(preview) = &mut self.preview else { return };
+        let PreviewContent::Video { captions, .. } = &mut preview.content else { return };
+        match captions {
+            Captions::None => self.shell.pick_files(tx, PickFor::Captions { visit: preview.visit }),
+            captions => captions.toggle(),
+        }
+    }
+
+    /// Captions for the preview's showing `visit` of a video were read, or couldn't be.
+    pub fn captions_read(&mut self, visit: u64, read: Result<Vec<Cue>, String>) {
+        let Some(preview) = self.preview.as_mut().filter(|preview| preview.visit == visit) else { return };
+        let PreviewContent::Video { captions, .. } = &mut preview.content else { return };
+        match read {
+            Ok(cues) => *captions = Captions::On(cues),
+            Err(error) => self.notice = Some(Notice::problem(tf!("notice.captions", error = error))),
         }
     }
 
@@ -5876,6 +5946,7 @@ impl State {
                 }
             }
             Some(Modal::AddEmoji) => self.packs.upload = None,
+            Some(Modal::Crop) => self.crop_closed(),
             Some(Modal::Packs) => self.pack_manager = None,
             // A theme left unsaved goes back to the themes it was made among.
             Some(Modal::Theme(_)) => self.modal = Some(Modal::Settings(SettingsSection::Appearance)),
@@ -6434,8 +6505,9 @@ impl State {
     }
 
     /// The second a voice memo's timer shows, and a playing clip's and previewed video's second
-    /// and progress step, while any is counting: the view rebuilds when it changes.
-    fn clock(&self) -> Option<(Option<u64>, Option<u64>, Option<u64>)> {
+    /// and progress step with its captions' ([`Captions::step`]), while any is counting: the view
+    /// rebuilds when it changes.
+    fn clock(&self) -> Option<Clock> {
         let recording = [&self.composer, &self.thread_composer]
             .iter()
             .filter_map(|composer| composer.voice.as_ref())
@@ -6448,7 +6520,14 @@ impl State {
             let player = clip.player.as_ref().filter(|player| player.is_playing())?;
             Some(step(player.time(), clip.progress()))
         };
-        let video = self.preview_video().filter(|player| player.is_playing()).map(|p| step(p.time(), p.progress()));
+        let video = || {
+            let preview = self.preview.as_ref()?;
+            let PreviewContent::Video { status: VideoStatus::Open(player), captions, .. } = &preview.content else {
+                return None;
+            };
+            player.is_playing().then(|| (step(player.time(), player.progress()), captions.step(player.time())))
+        };
+        let video = video();
         let playing = playing();
         (recording.is_some() || playing.is_some() || video.is_some()).then_some((recording, playing, video))
     }
@@ -6482,7 +6561,7 @@ impl State {
                 if let Some(path) = paths.first()
                     && self.file_account_is_active(&account)
                 {
-                    self.set_avatar(Some(path.clone()));
+                    self.crop_picture(CropFor::Avatar(account), Upload::Path(path.clone()));
                 }
             }
             PickFor::KeyFile(account) => {
@@ -6494,8 +6573,7 @@ impl State {
             }
             PickFor::RoomAvatar { account, room_id } => {
                 if let Some(path) = paths.first() {
-                    let setting = matrix_core::RoomSetting::Avatar(Some(path.clone()));
-                    self.dispatch(Command::ChangeRoom { account, room_id, setting }, Purpose::RoomSettings);
+                    self.crop_picture(CropFor::RoomAvatar { account, room_id }, Upload::Path(path.clone()));
                 }
             }
             PickFor::Emoji { target, account, key } => {
@@ -6513,6 +6591,12 @@ impl State {
                     self.preview_emoji(account, target, key, path.clone());
                 } else {
                     self.file_destination_changed();
+                }
+            }
+            PickFor::Captions { visit } => {
+                let read = paths.first().and_then(|path| self.shell.read_captions(path.clone(), visit));
+                if let Some(read) = read {
+                    self.captions_read(visit, read);
                 }
             }
             PickFor::PackImages { account, pack } => {

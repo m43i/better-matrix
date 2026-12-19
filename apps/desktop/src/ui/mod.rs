@@ -10,6 +10,7 @@ mod call;
 mod components;
 mod composer;
 mod confirm;
+mod crop;
 mod developer;
 mod drafts;
 mod edit_history;
@@ -273,6 +274,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
         Some(Modal::Location) => Some(location::dialog_for(s, &p)),
         Some(Modal::AddEmoji) => emoji::upload_dialog(s, &p),
+        Some(Modal::Crop) => crop::dialog_for(s, &p),
         Some(Modal::Packs) => pack_manager::dialog_for(s, &p),
         Some(Modal::EditHistory(history)) => Some(edit_history::dialog_for(s, history, &p)),
         Some(Modal::Link(dialog)) => Some(link::link_dialog(s, dialog, &p)),
