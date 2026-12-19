@@ -150,7 +150,9 @@ impl State {
             }
             return;
         };
-        let over = self.modal.take();
+        // An upload is cropped in its own window: settings open then are another window's, which
+        // it replaces as any dialog does.
+        let over = self.modal.take().filter(|_| !matches!(crop_for, CropFor::Upload { .. }));
         let alone = over.is_none();
         self.crop = Some(PictureCrop {
             crop_for,

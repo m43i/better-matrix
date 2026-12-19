@@ -924,12 +924,13 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
 - **Cropping pictures** (desktop, `state/crop.rs`, `Modal::Crop`): a picked profile or room picture
   opens a dialog with a square frame to drag and zoom it in, over the settings it came from and in
   their window, where it returns; a room's settings are read again then. Pressing a JPEG or PNG
-  waiting in the composer opens the same dialog in the picture's own shape, and the result takes its
-  place in the draft. `Shell::cut_picture` reads, crops, scales (1024 pixels a side, 2048 for an
-  upload) and encodes on a worker with Rune's `crop_and_encode`: upright, without the original's
-  metadata, a JPEG as JPEG and anything else as PNG. It saves to the scratch folder under the
-  picture's name, as the engine uploads files. Use original uploads the picked file untouched, so an
-  animated GIF stays animated; an upload is sent untouched unless the user crops it.
+  waiting in the composer opens the same dialog in the picture's own shape, in the composer's
+  window, and the result takes its place in the draft. `Shell::cut_picture` reads, crops, scales
+  (1024 pixels a side, 2048 for an upload) and encodes on a worker with Rune's `crop_and_encode`:
+  upright, without the original's metadata, a JPEG as JPEG and anything else as PNG. It saves to the
+  scratch folder under the picture's name, as the engine uploads files. Use original uploads the
+  picked file untouched, so an animated GIF stays animated; an upload is sent untouched unless the
+  user crops it.
 - **Dragging attachments out:** an image or video preview in the timeline, a file's card and
   the preview's fitted picture drag out to another app (`El::drag_out`) as a promised file
   (`State::drag_attachment`, Rune's `PromisedFile`) under the attachment's name; a press

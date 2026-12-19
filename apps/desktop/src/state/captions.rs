@@ -7,6 +7,10 @@ use matrix_core::{Attachment, AttachmentKind};
 /// The largest captions file read: hours of speech are a few hundred kilobytes.
 pub const MAX_BYTES: u64 = 1 << 20;
 
+/// The most characters shown at once, far more than anyone reads in a cue's time: a file can put
+/// all it holds in one.
+const MAX_SHOWN: usize = 1000;
+
 /// What is said from `start` until `end`, in seconds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cue {
@@ -31,7 +35,7 @@ impl Captions {
         let Self::On(cues) = self else { return None };
         let said: Vec<&str> =
             cues.iter().filter(|cue| cue.start <= time && time < cue.end).map(|cue| cue.text.as_str()).collect();
-        (!said.is_empty()).then(|| said.join("\n"))
+        (!said.is_empty()).then(|| said.join("\n").chars().take(MAX_SHOWN).collect())
     }
 
     /// How many cues have started and ended `time` seconds in: it changes when the words do.
@@ -162,6 +166,12 @@ mod tests {
         let file = "\u{feff}WEBVTT - talk\r\nKind: captions\r\n\r\nNOTE for --> us\r\n\r\nSTYLE\r\n::cue { color: red }\r\n\r\n\
                     intro\r\n00:01.000 --> 00:02.000 align:start line:0\r\n<v Ada>Fish &amp; <i>chips</i> &lt;3\r\n";
         assert_eq!(on(file).shown(1.0).as_deref(), Some("Fish & chips <3"));
+    }
+
+    #[test]
+    fn a_cue_too_long_to_read_should_be_cut_short() {
+        let captions = on(&format!("WEBVTT\n\n00:01.000 --> 00:02.000\n{}\n", "é".repeat(5000)));
+        assert_eq!(captions.shown(1.0).map(|text| text.chars().count()), Some(MAX_SHOWN));
     }
 
     #[test]

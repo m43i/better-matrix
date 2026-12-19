@@ -214,6 +214,47 @@ fn a_room_picture_should_be_cropped_in_the_window_of_its_rooms_settings() {
     assert!(in_window(&mut s, |s| matches!(s.modal_here(), Some(Modal::RoomSettings(_)))));
 }
 
+/// A picture waiting in the composer of the window `crops` (`None` for the main one) is
+/// cropped while the window `settings` shows a room's settings.
+fn crop_beside_settings(s: &mut State, crops: Option<&str>, settings: Option<&str>) {
+    let picture =
+        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/icons/better-matrix-256.png"));
+    s.media.attach(std::sync::Arc::new(|| {}));
+    s.enter_window(settings);
+    s.open_room_settings("!one:x");
+    s.leave_window(settings);
+    s.enter_window(crops);
+    s.composer.attach([picture]);
+    s.crop_upload(crate::state::ComposerTarget::Room, 0);
+    s.leave_window(crops);
+    s.enter_window(crops);
+    assert!(matches!(s.modal_here(), Some(Modal::Crop)), "it shows where it was asked for");
+    s.leave_window(crops);
+    s.crop.as_mut().unwrap().cutting = crate::state::Cutting::Running(7);
+    s.enter_window(None);
+    s.picture_cut(7, Ok("/cut/icon.png".into()));
+    s.leave_window(None);
+    s.enter_window(crops);
+    assert_eq!(s.composer.attachments, [matrix_core::Upload::Path("/cut/icon.png".into())]);
+    s.leave_window(crops);
+    assert!(s.modal.is_none());
+}
+
+#[test]
+fn an_upload_should_be_cropped_in_its_room_window_beside_the_main_windows_settings() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    crop_beside_settings(&mut s, Some(WINDOW), None);
+}
+
+#[test]
+fn an_upload_should_be_cropped_in_the_main_window_beside_a_room_windows_settings() {
+    let (mut s, _) = state();
+    s.open_room_window("!one:x");
+    s.select_room("!two:x");
+    crop_beside_settings(&mut s, None, Some(WINDOW));
+}
+
 #[test]
 fn a_room_window_in_front_should_be_where_the_user_is_looking() {
     let (mut s, _) = state();
