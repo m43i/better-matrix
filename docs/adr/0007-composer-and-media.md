@@ -174,6 +174,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     gets each break (`markdown::rules`) as an empty code block in a marked language, which
     `code_frame` draws as the line; the fence's second line repeats the break's quote marks and
     list indent, so the block stays where the break was. A diagram's code card works the same way.
+  - **Words in brackets** stay words. The sender's `[note]` reads back as `\[note\]`, which
+    rune-kit draws as a formula, so the renderer gets the opening bracket as `&#91;`
+    (`markdown::bracket_escapes`). A `\[` alone on its line still opens a formula.
   - A pasted lone web address goes into the draft as a link, and pasted over a selection links
     the selection (`Composer::paste_link`, one undo step); text typed after it is plain.
   - `Format` lists every toolbar action; the toolbar renders the list. Spoiler and Formula

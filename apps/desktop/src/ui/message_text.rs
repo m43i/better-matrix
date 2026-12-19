@@ -274,7 +274,8 @@ fn markdown(
 ) -> El {
     let style = markdown_style(color, p);
     let (me, palette, frame_key) = (look.me.to_owned(), *p, key.to_owned());
-    let source = rules_as_code(diagrams_as_code(hashtags_as_links(named_mentions(source, look.names))));
+    let source =
+        rules_as_code(diagrams_as_code(brackets_as_words(hashtags_as_links(named_mentions(source, look.names)))));
     // Blocks keyed by where they start, as the classic layout keys its lines.
     let blocks: Vec<_> =
         matrix_core::markdown::block_starts(&source).into_iter().map(|at| (at, format!("{key}-{at}"))).collect();
@@ -387,6 +388,21 @@ fn hashtags_as_links(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, 
     }
     out.push_str(&source[at..]);
     std::borrow::Cow::Owned(out)
+}
+
+/// `source` with each escaped `[` that something follows on its line as a character reference: the
+/// renderer takes `\[…\]` on one line for a formula, while here it's words in brackets, as
+/// Markdown has it. Goes after [`hashtags_as_links`], which would read the reference's `#91`.
+fn brackets_as_words(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, str> {
+    let brackets = matrix_core::markdown::bracket_escapes(&source);
+    if brackets.is_empty() {
+        return source;
+    }
+    let mut written = source.into_owned();
+    for at in brackets.into_iter().rev() {
+        written.replace_range(at..at + 2, "&#91;");
+    }
+    std::borrow::Cow::Owned(written)
 }
 
 /// What marks a diagram's language ([`diagrams_as_code`]): a zero-width space.
@@ -1146,6 +1162,55 @@ mod tests {
     fn diff_block(s: &State, _: &mut rune::Cx<State>) -> El {
         let rich = crate::state::rich_body("```diff\n-a\n+b\n```", None).unwrap_or_default();
         formatted("message", &rich, test_look(s), &super::super::theme::palette(true))
+    }
+
+    thread_local! {
+        /// What [`given`] draws: a runtime's view is a plain function.
+        static GIVEN: std::cell::RefCell<RichText> = std::cell::RefCell::default();
+    }
+
+    fn given(s: &State, _: &mut rune::Cx<State>) -> El {
+        GIVEN.with_borrow(|rich| formatted("message", rich, test_look(s), &super::super::theme::palette(true)))
+    }
+
+    /// The words a message drawn from `rich` shows, and whether it drew a code card.
+    fn shown(rich: RichText) -> (Vec<String>, bool) {
+        GIVEN.set(rich);
+        let mut rt = Runtime::new(State::detached(), given, (500.0, 300.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        // Without the marks the renderer keeps a run's reading direction with.
+        let words =
+            rt.elements().into_iter().filter_map(|e| e.text).map(|text| text.replace(['\u{2066}', '\u{2069}'], ""));
+        (words.collect(), !copy_buttons(&rt).is_empty())
+    }
+
+    #[test]
+    fn words_in_brackets_should_show_as_written_rather_than_as_a_formula() {
+        for (html, words) in [
+            ("<p>[note]</p>", "[note]"),
+            ("<p>see [note] and <em>bold</em> [1]</p>", "see [note] and bold [1]"),
+            ("<h2>[WIP] plan</h2>", "[WIP] plan"),
+            ("<blockquote>[quoted]</blockquote>", "[quoted]"),
+            ("<ul><li>[item]</li></ul>", "[item]"),
+            ("<p><a href=\"https://x.org\">[link]</a></p>", "[link]"),
+        ] {
+            let (texts, card) = shown(RichText::from_html(html));
+            assert!(texts.iter().any(|text| text == words), "{html}: {texts:?}");
+            assert!(!card, "{html}");
+        }
+    }
+
+    #[test]
+    fn brackets_escaped_in_a_plain_body_should_show_as_words() {
+        let (texts, card) = shown(crate::state::rich_body(r"**a** \[b\]", None).unwrap_or_default());
+        assert!(texts.iter().any(|text| text == "a [b]") && !card, "{texts:?}");
+    }
+
+    #[test]
+    fn a_mentions_name_in_brackets_should_show_as_written() {
+        let (texts, _) =
+            shown(RichText::from_html("<p>hi <a href=\"https://matrix.to/#/@ada:x.org\">Ada [Ops]</a></p>"));
+        assert!(texts.iter().any(|text| text.contains("Ada [Ops]")), "{texts:?}");
     }
 
     #[test]

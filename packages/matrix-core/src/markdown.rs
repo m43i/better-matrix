@@ -186,6 +186,39 @@ pub fn rules(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// Where `text` escapes an opening bracket that something follows on its line (`\[note\]`): the
+/// byte offset of each backslash. Renderers that read TeX take such a pair for a formula. None in
+/// code, and none for a bracket alone on its line, which opens a formula on purpose.
+///
+/// ```
+/// use matrix_core::markdown::bracket_escapes;
+/// assert_eq!(bracket_escapes(r"see \[note\] and `\[code\]`"), [4]);
+/// assert!(bracket_escapes("\\[\nx^2\n\\]").is_empty());
+/// ```
+pub fn bracket_escapes(text: &str) -> Vec<usize> {
+    if !text.contains("\\[") {
+        return Vec::new();
+    }
+    let mut code = false;
+    let mut found = Vec::new();
+    for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => code = true,
+            Event::End(TagEnd::CodeBlock) => code = false,
+            // An escaped character starts its own run of words, right after its backslash.
+            Event::Text(_) if !code && text[range.start..].starts_with('[') => {
+                let before = text[..range.start].bytes().rev().take_while(|byte| *byte == b'\\').count();
+                let rest = text[range.start + 1..].split(['\n', '\r']).next().unwrap_or_default();
+                if before % 2 == 1 && !rest.trim().is_empty() {
+                    found.push(range.start - 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
 /// Each person or room `text`'s links mention (`[words](https://matrix.to/#/@id)`, written
 /// inline; a link to a message is no mention): the byte range of the link's words in `text`, and
 /// the person's ID or the room's ID or alias. Links in code aren't links.
