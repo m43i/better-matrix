@@ -733,6 +733,7 @@
   "thread.unread.one": "Ungelesener Thread",
   "thread.unread.other": "{{count}} ungelesene Threads",
   "timeline.history_failed": "Ältere Nachrichten konnten nicht geladen werden.",
+  "timeline.row_failed": "Diese Nachricht kann nicht angezeigt werden.",
   "timeline.history_failed_detail": "Erneut versuchen. Der letzte Versuch scheiterte: {{error}}",
   "timeline.loading": "Ältere Nachrichten werden geladen …",
   "timeline.new": "Neu",

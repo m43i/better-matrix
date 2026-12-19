@@ -5744,6 +5744,49 @@ fn a_silenced_ring_should_still_show_the_ringing_call() {
     assert!(!s.settings.ring_sound && s.rings.len() == 1);
 }
 
+#[test]
+fn a_call_should_ring_aloud_only_outside_do_not_disturb() {
+    let (mut s, posted) = recording_state();
+    let id = AccountId::new("@a:example.org");
+    posted.lock().unwrap().do_not_disturb = true;
+    apply(&mut s, Event::IncomingCall(Box::new(ring(&id, "!one:x"))));
+    assert!(!s.rings_aloud() && s.rings.len() == 1, "the call shows, without a sound");
+    posted.lock().unwrap().do_not_disturb = false;
+    assert!(s.rings_aloud());
+}
+
+/// How often the devices were asked for in the commands sent since last drained.
+fn device_listings(commands: &mut DetachedCommands) -> usize {
+    std::iter::from_fn(|| commands.try_next())
+        .filter(|(_, command)| matches!(command, Command::ListCallDevices))
+        .count()
+}
+
+#[test]
+fn a_headset_plugged_in_should_list_the_devices_again() {
+    let fake = rune::FakeAudioDevices::new();
+    let _installed = fake.install();
+    let (mut s, mut commands) = state();
+    s.list_devices();
+    assert_eq!(device_listings(&mut commands), 1);
+    // A headset is a speaker and, with it, a new default.
+    fake.add_output(rune::AudioOutputDevice::new("headset", "Headset", true, 2, 48_000));
+    s.audio_devices_changed();
+    s.audio_devices_changed();
+    assert_eq!(device_listings(&mut commands), 1, "once for all that changed");
+}
+
+#[test]
+fn a_headset_plugged_in_before_any_list_was_wanted_should_ask_for_none() {
+    let fake = rune::FakeAudioDevices::new();
+    let _installed = fake.install();
+    let (mut s, mut commands) = state();
+    drain(&mut commands);
+    fake.add_output(rune::AudioOutputDevice::new("headset", "Headset", true, 2, 48_000));
+    s.audio_devices_changed();
+    assert_eq!(device_listings(&mut commands), 0);
+}
+
 // ----- side panels, members, polls ----------------------------------------------------------
 
 #[test]

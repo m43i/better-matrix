@@ -595,6 +595,19 @@ fn build_row(cx: &Context<'_>, timeline: &RoomTimeline, key: &str, row: &Row, p:
     }
 }
 
+/// The row `build` makes or, should it panic, a line in its place saying so, until the timeline
+/// changes (`version`). `name` tells the row apart from every other in the window.
+fn guarded(name: &str, key: &str, version: u64, build: impl FnOnce() -> El, p: &Palette) -> El {
+    rune::panic_boundary(name, version, build, |_| {
+        row_el()
+            .key(key.to_owned())
+            .w_full()
+            .px(MESSAGE_PAD_X)
+            .py(8.0)
+            .child(text(t!("timeline.row_failed")).font(font::META).color(p.text_muted))
+    })
+}
+
 /// The scrolling list of a room or thread. `view_key` names its viewport.
 pub fn timeline(cx: &Context<'_>, timeline: Option<&RoomTimeline>, view_key: &str, p: &Palette) -> El {
     // Only the rows near the viewport are built, laid out and drawn: a room of thousands of
@@ -614,6 +627,7 @@ pub fn timeline(cx: &Context<'_>, timeline: Option<&RoomTimeline>, view_key: &st
     });
     let (keys, shown) = (Rc::clone(&plan), Rc::clone(&plan));
     let (account, key, palette) = (cx.account.clone(), cx.key.clone(), *p);
+    let guard = format!("{view_key}-row");
     // The room's timeline (the one that reports reaching its bottom) drives the jump to
     // newest button.
     let watch = !cx.in_thread();
@@ -648,7 +662,9 @@ pub fn timeline(cx: &Context<'_>, timeline: Option<&RoomTimeline>, view_key: &st
                         cx.reader_faces = reader_faces;
                         cx.readers_column = readers_column;
                         cx.content_width = content_width;
-                        build_row(&cx, timeline, row_key, row, &palette)
+                        // One message the app can't draw takes only its own row with it.
+                        let name = format!("{guard}-{row_key}");
+                        guarded(&name, row_key, version, || build_row(&cx, timeline, row_key, row, &palette), &palette)
                     }
                     None => el().key(row_key.clone()),
                 }
@@ -2609,6 +2625,49 @@ pub fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// The timeline's version, and whether its second message can't be drawn.
+        static BROKEN: std::cell::Cell<(u64, bool)> = const { std::cell::Cell::new((1, true)) };
+    }
+
+    fn rows_with_a_broken_one(_: &State, _: &mut rune::Cx<State>) -> El {
+        let (version, broken) = BROKEN.get();
+        let p = super::super::theme::palette(true);
+        let row = |key: &'static str, breaks: bool| {
+            let build = move || {
+                assert!(!breaks, "a message the app can't draw");
+                text(format!("words of {key}")).key(key)
+            };
+            guarded(&format!("main-{key}"), key, version, build, &p)
+        };
+        col().child(row("first", false)).child(row("second", broken)).child(row("third", false))
+    }
+
+    fn words(rt: &rune::Runtime<State>) -> Vec<String> {
+        rt.elements().into_iter().filter_map(|element| element.text).collect()
+    }
+
+    #[test]
+    fn a_message_the_app_cant_draw_should_leave_the_others_showing() {
+        let mut rt = rune::Runtime::new(State::detached(), rows_with_a_broken_one, (400.0, 300.0), Default::default());
+        rt.frame(0.0);
+        assert_eq!(words(&rt), ["words of first", t!("timeline.row_failed"), "words of third"]);
+        assert!(rt.find("second").is_some(), "the line keeps the row's key");
+    }
+
+    #[test]
+    fn a_message_that_can_be_drawn_again_should_show_once_the_timeline_changes() {
+        let mut rt = rune::Runtime::new(State::detached(), rows_with_a_broken_one, (400.0, 300.0), Default::default());
+        rt.frame(0.0);
+        BROKEN.set((2, false));
+        rt.update(|_, _| {});
+        // Long enough for the line to fade out.
+        for step in 1..=20 {
+            rt.frame(f64::from(step) * 0.1);
+        }
+        assert_eq!(words(&rt), ["words of first", "words of second", "words of third"]);
+    }
 
     /// The keys of the rows #general plans with the changes of its setup (`demo::room_changes`).
     fn planned(show_room_changes: bool) -> Vec<String> {

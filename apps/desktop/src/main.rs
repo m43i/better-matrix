@@ -1166,6 +1166,16 @@ fn main() -> std::process::ExitCode {
     std::process::ExitCode::SUCCESS
 }
 
+/// How long one turn of the UI thread may take before it counts as a stall.
+const STALL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// What stderr says of a stalled UI thread, or of one that came back: which step of which window
+/// held it up, and for how long. `None` for Rune's other diagnostics, which it prints itself.
+fn stall_line(diagnostic: &rune::Diagnostic) -> Option<&str> {
+    use rune::DiagnosticCode::{UiResumed, UiStalled};
+    matches!(diagnostic.code(), UiStalled | UiResumed).then(|| diagnostic.message())
+}
+
 /// The app itself.
 fn run_app() {
     // The window reports this id (Wayland `app_id`, X11 `WM_CLASS`), so the desktop matches it
@@ -1206,6 +1216,12 @@ fn run_app() {
     if rune::is_headless() {
         return app.run();
     }
+    let app = app.stall_watchdog(STALL);
+    rune::on_diagnostic(|diagnostic| {
+        if let Some(line) = stall_line(diagnostic) {
+            eprintln!("better-matrix: {line}");
+        }
+    });
     // Quit must drop the shell and let the engine release its stores and leave any active call.
     rune::orderly_exit();
     // Cargo launches a bare binary on macOS, so the Dock has no bundle icon to load.

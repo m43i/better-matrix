@@ -2404,12 +2404,16 @@ impl State {
         self.dispatch(Command::SetCallMedia(MediaToggle::Screen(on)), Purpose::Call);
     }
 
-    /// Rings aloud while a call rings (and the user wants the sound), silent otherwise; the
-    /// taskbar button flashes while it rings, either way.
+    /// Whether a call rings aloud: the user wants the sound, and isn't in Do Not Disturb.
+    fn rings_aloud(&self) -> bool {
+        self.settings.ring_sound && !self.rings.is_empty() && self.shell.may_interrupt()
+    }
+
+    /// Rings aloud while a call rings ([`Self::rings_aloud`]), silent otherwise; the taskbar
+    /// button flashes while it rings, either way.
     fn sound_ring(&mut self) {
         self.shell.show_ringing(!self.rings.is_empty());
-        let wanted = self.settings.ring_sound && !self.rings.is_empty();
-        if !wanted {
+        if !self.rings_aloud() {
             self.ring_sound = None;
         } else if self.ring_sound.is_none() {
             self.ring_sound = self.shell.ring(self.settings.devices.speaker.clone());
@@ -2430,9 +2434,25 @@ impl State {
         self.toggle_popover(Popover::CallDevices(kind));
     }
 
-    /// Asks which microphones, speakers and cameras there are.
+    /// Asks which microphones, speakers and cameras there are, and again whenever a microphone
+    /// or speaker comes or goes.
     pub fn list_devices(&mut self) {
+        self.shell.watch_devices();
         self.dispatch(Command::ListCallDevices, Purpose::CallVideo);
+    }
+
+    /// The system watches the audio devices for us, or can't. What changed meanwhile counts.
+    pub fn devices_watched(&mut self, opened: Result<rune::AudioDeviceWatcher, rune::AudioOutputError>) {
+        self.shell.devices_watched(opened);
+        self.audio_devices_changed();
+    }
+
+    /// A microphone or speaker came, went or became the system's default: the lists follow.
+    /// Several changes at once ask once.
+    pub fn audio_devices_changed(&mut self) {
+        if self.shell.devices_changed() {
+            self.list_devices();
+        }
     }
 
     /// Picks a microphone, speaker or camera (`None`: the system's default) for calls and voice

@@ -165,6 +165,9 @@ Date: 2026-11-14
   - `Shell::headless()` and `Shell::recording()` replace it in tests.
   - Played audio and voice memos go to a private scratch folder under the cache, emptied at
     launch and exit.
+- **A stalled UI thread says so** (desktop): a turn past a second prints a line to stderr naming the
+  step and window that hold it, while it's stuck, and another with the time it took
+  (`App::stall_watchdog`, `STALL`). It costs a parked thread.
 - **Headless runs** (`--snap`, `--tree`, scripts) use `State::detached`: no engine, no keychain,
   no saved settings, so a render never changes the user's data.
 - **Views** compose shared components (`ui/components.rs`) and read semantic colours from

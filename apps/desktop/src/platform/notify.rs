@@ -120,6 +120,11 @@ pub trait Notifier: Send + Sync {
     fn shows_pictures(&self) -> bool {
         false
     }
+    /// Whether the user takes interruptions now: no while they turned on Do Not Disturb, and yes
+    /// where the system doesn't say.
+    fn may_interrupt(&self) -> bool {
+        true
+    }
 }
 
 /// Posts nothing: headless runs and platforms without a notification service.
@@ -137,6 +142,8 @@ pub struct Recorded {
     pub posted: Vec<Toast>,
     /// The ids withdrawn.
     pub withdrawn: Vec<String>,
+    /// Whether Do Not Disturb stands in as on.
+    pub do_not_disturb: bool,
 }
 
 /// Keeps what it would post and withdraw, for tests; shows pictures.
@@ -159,6 +166,10 @@ impl Notifier for Recording {
 
     fn shows_pictures(&self) -> bool {
         true
+    }
+
+    fn may_interrupt(&self) -> bool {
+        self.0.lock().is_ok_and(|recorded| !recorded.do_not_disturb)
     }
 }
 
@@ -246,6 +257,12 @@ impl Notifier for Notifications {
     fn shows_pictures(&self) -> bool {
         true
     }
+
+    /// Windows answers a different question: no while the screen is locked too, when a call must
+    /// still ring, and nothing about Do Not Disturb.
+    fn may_interrupt(&self) -> bool {
+        cfg!(target_os = "windows") || rune_notify::interruptions_allowed() != Some(false)
+    }
 }
 
 /// A notification picture: RGBA rows, 8 bits a channel.
@@ -277,6 +294,8 @@ mod freedesktop;
 #[cfg(any(unix, target_os = "windows"))]
 pub fn system(app: AppHandle<State>) -> Box<dyn Notifier> {
     let (requests, queue) = std::sync::mpsc::channel();
+    // Linux: asks for Do Not Disturb off the UI thread, and hears it change.
+    rune_notify::prepare();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let serve = {
         let _ = rune_notify::register(&rune_notify::Identity::new(crate::APP_ID, "Better Matrix"));

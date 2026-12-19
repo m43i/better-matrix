@@ -219,7 +219,11 @@ Date: 2026-11-16
   while the window is in the background (Answer, Answer with video for a video call, and
   Decline; taken back with `Notifier::withdraw` when the ring ends, is answered or declined), and
   rings a soft chime on the picked speaker
-  (`platform::sound::Ring`) unless the user made rings silent. A ring expires after its
+  (`platform::sound::Ring`) unless the user made rings silent or is in Do Not Disturb
+  (`Notifier::may_interrupt`, Rune's `interruptions_allowed`): the card shows either way. That is
+  asked where the system answers: Linux servers with an `Inhibited` property (KDE's), and macOS once
+  the user let the app read their Focus, which it doesn't ask for. Windows isn't asked, as its answer
+  leaves out Do Not Disturb and says no on a locked screen. A ring expires after its
   lifetime, at most 2 minutes; each ring is numbered so a lapse ends only its own, and its card
   shows (after the caller's name is looked up) only if that ring still rings; its lapse is timed
   from when it came, not from the lookup. A MatrixRTC ring
@@ -245,7 +249,10 @@ Date: 2026-11-16
   renegotiates). No pick, or a picked device that's gone, means the system's default (the
   device module's first). A pick switches only that device (a switch restarts it). Cameras are
   listed once by name, the first node of each (Linux webcams have a metadata node by the same
-  name). A screen share whose system picker is cancelled just goes, without a notice. Hanging
+  name). From the first listing on, the desktop watches the sound server
+  (`Shell::watch_devices`, opened on a worker, as the server may take seconds to answer) and lists
+  again when a microphone or speaker is plugged in or out; cameras follow only then. A screen share
+  whose system picker is cancelled just goes, without a notice. Hanging
   up stops the microphone, speaker and cameras before (or while) the leave goes out. The call
   controls have a chevron beside the microphone (microphones and
   speakers) and the camera.

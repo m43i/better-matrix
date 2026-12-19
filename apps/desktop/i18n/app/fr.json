@@ -733,6 +733,7 @@
   "thread.unread.one": "Fil non lu",
   "thread.unread.other": "{{count}} fils non lus",
   "timeline.history_failed": "Impossible de charger les messages précédents.",
+  "timeline.row_failed": "Ce message ne peut pas être affiché.",
   "timeline.history_failed_detail": "Réessayer. La dernière tentative a échoué : {{error}}",
   "timeline.loading": "Chargement des messages précédents…",
   "timeline.new": "Nouveau",

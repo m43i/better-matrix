@@ -70,6 +70,7 @@ wry = "0.58.1"
 rune = { workspace = true, features = ["native-file-dialog"] }
 rune-i18n.workspace = true
 rune-kit = { workspace = true, features = ["markdown"] }
+rune-notify.workspace = true
 # Sound the app plays and records itself (voice messages, audio files, the ring), on the device
 # the user picked: decoders in pure Rust, cpal for the device.
 cpal = "0.18"
@@ -94,9 +95,6 @@ symphonia = { version = "0.5.5", default-features = false, features = [
 rune-i18n = { workspace = true, features = ["codegen"] }
 # The Windows executable's icon and version resources (build.rs).
 embed-resource = "3"
-
-[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-rune-notify.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"

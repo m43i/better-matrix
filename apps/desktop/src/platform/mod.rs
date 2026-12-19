@@ -3,6 +3,7 @@
 
 mod attachments;
 mod awake;
+mod devices;
 mod files;
 pub mod launch;
 mod notify;
@@ -84,6 +85,8 @@ pub struct Shell {
     tray_stub: bool,
     /// The computer kept awake during a call.
     awake: awake::Awake,
+    /// Hears microphones and speakers come and go.
+    device_watch: devices::DeviceWatch,
     /// Whether the app opens at login, headless: the system's stand-in.
     login_item: Mutex<bool>,
     /// The files asked to be opened or shown in their folder, kept headless only.
@@ -158,6 +161,7 @@ impl Shell {
             #[cfg(test)]
             tray_stub: false,
             awake: awake::Awake::default(),
+            device_watch: devices::DeviceWatch::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
             app: Some(app),
@@ -208,6 +212,7 @@ impl Shell {
             #[cfg(test)]
             tray_stub: false,
             awake: awake::Awake::default(),
+            device_watch: devices::DeviceWatch::default(),
             login_item: Mutex::default(),
             path_requests: Mutex::default(),
         }
@@ -244,6 +249,7 @@ impl Shell {
                 #[cfg(test)]
                 tray_stub: false,
                 awake: awake::Awake::default(),
+                device_watch: devices::DeviceWatch::default(),
                 login_item: Mutex::default(),
                 path_requests: Mutex::default(),
             },
@@ -623,6 +629,11 @@ impl Shell {
     /// The ring of an incoming call on the picked speaker, until dropped; none headless.
     pub fn ring(&self, speaker: Option<String>) -> Option<sound::Ring> {
         self.app.is_some().then(|| sound::Ring::start(speaker))
+    }
+
+    /// Whether a sound of ours may interrupt the user now, as far as the system says.
+    pub fn may_interrupt(&self) -> bool {
+        self.notifier.may_interrupt()
     }
 
     /// The widget windows: running widgets' pages, beside the app.
