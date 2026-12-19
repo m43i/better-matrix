@@ -2,7 +2,7 @@ use matrix_core::{AccountSummary, DetachedCommands, EngineHandle, Event, Request
 
 use super::*;
 use crate::platform::Shell;
-use crate::state::{Command, Modal, Purpose, Settings};
+use crate::state::{Command, Modal, PickFor, Purpose, Settings};
 
 const ACCOUNT: &str = "@a:example.org";
 const WINDOW: &str = "room-window-0";
@@ -190,6 +190,28 @@ fn a_dialog_opened_in_a_room_window_should_show_only_there() {
     in_window(&mut s, |s| s.ask_to_leave("!one:x"));
     assert!(s.modal.is_some() && s.modal_here().is_none());
     assert!(in_window(&mut s, |s| matches!(s.modal_here(), Some(Modal::Confirm(_)))));
+}
+
+#[test]
+fn a_room_picture_should_be_cropped_in_the_window_of_its_rooms_settings() {
+    let (mut s, _) = state();
+    s.media.attach(std::sync::Arc::new(|| {}));
+    s.open_room_window("!one:x");
+    in_window(&mut s, |s| s.open_room_settings("!one:x"));
+    let picture =
+        std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/icons/better-matrix-256.png"));
+    let target = PickFor::RoomAvatar { account: AccountId::new(ACCOUNT), room_id: "!one:x".into() };
+    // The file and the worker's answer come in the main window's turn.
+    s.enter_window(None);
+    s.files_picked(target, std::slice::from_ref(&picture));
+    s.leave_window(None);
+    assert!(in_window(&mut s, |s| matches!(s.modal_here(), Some(Modal::Crop))));
+    s.crop.as_mut().unwrap().cutting = crate::state::Cutting::Running(7);
+    s.enter_window(None);
+    s.picture_cut(7, Ok(picture));
+    s.leave_window(None);
+    assert!(s.modal.is_some() && s.modal_here().is_none());
+    assert!(in_window(&mut s, |s| matches!(s.modal_here(), Some(Modal::RoomSettings(_)))));
 }
 
 #[test]

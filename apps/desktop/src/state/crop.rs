@@ -150,17 +150,24 @@ impl State {
             }
             return;
         };
+        let over = self.modal.take();
+        let alone = over.is_none();
         self.crop = Some(PictureCrop {
             crop_for,
             source,
             picture: ImageStatus::Decoding(image),
             view: PictureView::default(),
             cutting: Cutting::Choosing,
-            over: self.modal.take(),
+            over,
         });
         self.popover = None;
         self.modal = Some(Modal::Crop);
-        self.dialog_here();
+        if alone {
+            self.dialog_here();
+        } else {
+            // It stays in the window of the dialog it covers, whichever turn the file came in.
+            self.modal_seen();
+        }
     }
 
     /// Crops the picture waiting at `index` in a composer.
@@ -210,7 +217,7 @@ impl State {
     fn picture_chosen(&mut self, path: PathBuf) {
         self.in_dialogs_window(|s| {
             let Some(crop) = s.crop.take() else { return };
-            s.modal = crop.over;
+            s.crop_returns(&crop.crop_for, crop.over);
             if let CropFor::Upload { target, account, key } = &crop.crop_for {
                 let there = s.nav.account.as_ref() == Some(account) && s.composer_key(*target).as_ref() == Some(key);
                 let uploads = there.then(|| &mut s.composer_mut(*target).attachments);
@@ -222,6 +229,17 @@ impl State {
                 s.use_picture(crop.crop_for, path);
             }
         });
+        // The dialog it returned to belongs to the window it showed in, not to this turn's.
+        self.modal_seen();
+    }
+
+    /// Goes back to the dialog a crop opened over. Room settings missed what changed meanwhile:
+    /// they are read again, or close when the user may no longer change them.
+    fn crop_returns(&mut self, crop_for: &CropFor, over: Option<Modal>) {
+        self.modal = over;
+        if let CropFor::RoomAvatar { account, .. } = crop_for {
+            self.admin_rights_changed(account);
+        }
     }
 
     fn use_picture(&mut self, crop_for: CropFor, path: PathBuf) {
@@ -241,7 +259,10 @@ impl State {
 
     /// The crop dialog closed without a picture: back to the dialog it opened over.
     pub(super) fn crop_closed(&mut self) {
-        self.modal = self.crop.take().and_then(|crop| crop.over);
+        self.modal = None;
+        if let Some(crop) = self.crop.take() {
+            self.crop_returns(&crop.crop_for, crop.over);
+        }
     }
 }
 

@@ -94,8 +94,10 @@ pub enum AttachmentAction {
 }
 
 impl State {
-    /// The download of `media` was saved at `path`: its menus offer to show it there.
+    /// The download of `media` was saved at `path`: its menus offer to show it there. A download
+    /// it replaced there is gone, so that one's menus don't act on this file.
     pub fn download_saved(&mut self, media: MediaRef, path: PathBuf) {
+        self.downloads.retain(|_, saved| *saved != path);
         self.downloads.insert(media, path);
     }
 
@@ -178,9 +180,10 @@ impl State {
             AttachmentAction::Trash => {
                 let Some(path) = self.downloads.get(&media).cloned() else { return };
                 let failed = |error: rune::TrashError| super::Notice::problem(tf!("notice.trash", error = error));
-                let asked = tx.trash_paths([path.clone()], move |s: &mut State, trashed, _| match trashed {
-                    // Whatever else was downloaded over it went with it.
-                    Ok(()) => s.downloads.retain(|_, saved| *saved != path),
+                let asked = tx.trash_paths([path], move |s: &mut State, trashed, _| match trashed {
+                    Ok(()) => {
+                        s.downloads.remove(&media);
+                    }
                     Err(error) => s.notice = Some(failed(error)),
                 });
                 if let Err(error) = asked {

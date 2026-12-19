@@ -3316,6 +3316,15 @@ fn captions_posted_with_a_video_should_show_over_it() {
 }
 
 #[test]
+fn captions_posted_with_a_video_should_not_replace_those_picked() {
+    let (mut s, request) = captioned_video();
+    let picked = crate::state::read_captions(b"WEBVTT\n\n00:00.000 --> 00:02.000\nPicked\n").unwrap();
+    s.captions_read(s.preview.as_ref().unwrap().visit, Ok(picked));
+    apply(&mut s, captions_loaded(request));
+    assert_eq!(previewed_captions(&s).shown(1.0).as_deref(), Some("Picked"));
+}
+
+#[test]
 fn captions_that_come_once_another_file_shows_should_be_dropped() {
     let (mut s, request) = captioned_video();
     s.step_preview(1);

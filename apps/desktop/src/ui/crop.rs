@@ -93,14 +93,16 @@ fn picture(crop: &PictureCrop, image: &rune::Image, bounds: ZoomBounds) -> El {
 
 fn zoom_buttons(bounds: Option<ZoomBounds>, p: &Palette) -> El {
     let step = |glyph, label: &str, key: &str, factor: f32| {
-        icon_button(glyph, label, false, p.text_muted, p).key(key.to_owned()).on_press(
-            move |s: &mut State, tx: &mut rune::Tx| {
+        icon_button(glyph, label, false, p.text_muted, p)
+            .key(key.to_owned())
+            .focusable(bounds.is_some())
+            .opacity(if bounds.is_some() { 1.0 } else { 0.55 })
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 if let (Some(crop), Some(bounds)) = (&mut s.crop, bounds) {
                     tx.instant();
                     crop.view.zoom(factor, [0.0; 2], &bounds);
                 }
-            },
-        )
+            })
     };
     row().gap(8.0).child(step(&icons::MINUS, t!("location.zoom_out"), "crop-zoom-out", 1.0 / STEP)).child(step(
         &icons::PLUS,

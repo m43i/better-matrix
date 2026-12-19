@@ -2157,9 +2157,13 @@ impl State {
                     self.preview_loaded(visit, bytes);
                 }
                 Some(Purpose::Captions(visit)) => {
-                    // Sent with the video: those that can't be read are just not offered.
-                    if let Some(cues) = captions::read(&bytes) {
-                        let visit = *visit;
+                    // Sent with the video: those that can't be read are just not offered, and those
+                    // the user picked meanwhile stay.
+                    let visit = *visit;
+                    let none = self.preview.as_ref().is_some_and(|preview| {
+                        matches!(&preview.content, PreviewContent::Video { captions: Captions::None, .. })
+                    });
+                    if let Some(cues) = none.then(|| captions::read(&bytes)).flatten() {
                         self.captions_read(visit, Ok(cues));
                     }
                 }

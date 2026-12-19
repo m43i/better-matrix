@@ -66,9 +66,12 @@ pub fn sent_with<'a>(video: &Attachment, files: impl Iterator<Item = &'a Attachm
     })
 }
 
-/// The cues of a WebVTT file, or `None` when it isn't one or has none. A cue that can't be read
-/// is skipped.
+/// The cues of a WebVTT file, or `None` when it isn't one, has none or is past [`MAX_BYTES`]
+/// (whatever size its sender gave). A cue that can't be read is skipped.
 pub fn read(bytes: &[u8]) -> Option<Vec<Cue>> {
+    if bytes.len() as u64 > MAX_BYTES {
+        return None;
+    }
     let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n").replace('\r', "\n");
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let header = text.lines().next()?.strip_prefix("WEBVTT")?;
@@ -115,6 +118,9 @@ fn words(line: &str) -> String {
     for (entity, read) in [
         ("&lt;", "<"),
         ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&#39;", "'"),
+        ("&apos;", "'"),
         ("&nbsp;", "\u{a0}"),
         ("&lrm;", "\u{200e}"),
         ("&rlm;", "\u{200f}"),
@@ -156,6 +162,21 @@ mod tests {
         let file = "\u{feff}WEBVTT - talk\r\nKind: captions\r\n\r\nNOTE for --> us\r\n\r\nSTYLE\r\n::cue { color: red }\r\n\r\n\
                     intro\r\n00:01.000 --> 00:02.000 align:start line:0\r\n<v Ada>Fish &amp; <i>chips</i> &lt;3\r\n";
         assert_eq!(on(file).shown(1.0).as_deref(), Some("Fish & chips <3"));
+    }
+
+    #[test]
+    fn escaped_quotes_should_show_as_quotes() {
+        let captions = on("WEBVTT\n\n00:01.000 --> 00:02.000\n&quot;It&#39;s&quot; &amp;quot; &apos;\n");
+        assert_eq!(captions.shown(1.0).as_deref(), Some("\"It's\" &quot; '"));
+    }
+
+    #[test]
+    fn a_file_past_the_limit_should_not_be_read_whatever_size_it_claimed() {
+        let mut file = b"WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n\n".to_vec();
+        file.resize(MAX_BYTES as usize, b' ');
+        assert!(read(&file).is_some());
+        file.push(b' ');
+        assert_eq!(read(&file), None);
     }
 
     #[test]

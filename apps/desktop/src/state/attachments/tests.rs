@@ -284,6 +284,15 @@ fn a_download_that_cant_be_trashed_should_stay_and_say_why() {
 }
 
 #[test]
+fn a_download_saved_over_should_have_nothing_to_show_or_trash() {
+    let (mut s, mut commands) = state();
+    download(&mut s, &mut commands, "/home/ada/Downloads/photo.png");
+    let later = Attachment { media: Some(MediaRef::opaque("later")), ..image() };
+    s.download_saved(later.media.clone().unwrap(), "/home/ada/Downloads/photo.png".into());
+    assert!(s.downloaded(&image()).is_none() && s.downloaded(&later).is_some());
+}
+
+#[test]
 fn a_file_not_downloaded_should_have_nothing_to_trash() {
     let (s, _) = state();
     let mut rt = rune::Runtime::new(s, crate::ui::view, (1200.0, 760.0), rune::Env::new(true, 1.0));
