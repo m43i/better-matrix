@@ -1,7 +1,8 @@
 //! Video for the attachment preview: a saved file played with its sound, drawn into an element.
 //!
 //! On macOS and Windows, Rune's own player (AVFoundation, Media Foundation) decodes and draws.
-//! On Linux we drive GStreamer directly for speaker selection and rotation by orientation tag.
+//! On Linux we drive GStreamer directly, as Rune's player there ignores orientation tags and
+//! plays on after a seek from the end (ADR 0007).
 //! Its streaming thread hands RGBA frames to [`rune::Pixels`].
 //! Headless, a [`Player::Detached`] stand-in keeps what
 //! was asked of it and plays nothing, so tests and renders never touch a decoder.

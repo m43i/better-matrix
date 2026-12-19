@@ -133,7 +133,7 @@ futures-lite = "2"
 cpal = { version = "0.18", features = ["pulseaudio"] }
 # The widget window reports asynchronous top-level load failures from WebKitGTK.
 webkit2gtk = "3"
-# Drive GStreamer directly for speaker selection and rotation in Linux video previews.
+# Drive GStreamer directly for rotation and seeks from the end in Linux video previews (ADR 0007).
 gstreamer = "0.25"
 gstreamer-app = "0.25"
 gstreamer-video = "0.25"

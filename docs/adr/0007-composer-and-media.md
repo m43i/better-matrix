@@ -618,7 +618,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - Sound the app plays and records itself goes through `platform::sound`, on every desktop:
     cpal for the device (its PulseAudio host on Linux, which PipeWire serves, so device names
     match the ones calls see), pure-Rust decoders (symphonia for Ogg, WebM, MP4, MP3, FLAC and
-    WAV; opuscule for Opus). Devices are the user's picks by name (Settings → Voice & video),
+    WAV; opuscule for Opus). Rune's own decoder (`AudioClip`, checked at `66384662`) can't read
+    fragmented MP4, which browsers record, or files cut short, so it doesn't replace them.
+    Devices are the user's picks by name (Settings → Voice & video),
     else the system's default. Headless runs (`Shell` without a window) use Rune's `Player` and
     `Recorder` instead, whose devices are fake, so tests never touch a real one.
   - Voice memos record from the picked microphone into 16-bit mono WAV at 24 kHz (`.wav`, about 3 MB
@@ -846,8 +848,9 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - Video saves the original to the scratch folder once a run (`SaveMedia`, the scratch file
     map clips use), then plays from there, at once (`platform::video::Player`). The desktop uses Rune's
     player on macOS (AVFoundation) and Windows (Media Foundation), on the system's default
-    speaker. Rune's Linux player also uses GStreamer but lacks speaker selection and leaves
-    rotated phone footage sideways. On Linux the app drives GStreamer's `playbin` directly
+    speaker. Rune's Linux player also uses GStreamer, and picks speakers, but leaves rotated
+    phone footage sideways and plays on after a seek from the end (checked at Rune `66384662`);
+    once both are fixed it can replace ours. On Linux the app drives GStreamer's `playbin` directly
     with whatever codecs the system has (hardware decoding where its plugins offer it) into
     RGBA frames handed to `rune::Pixels` from its streaming thread, with sound on the picked
     speaker (the GStreamer device whose name matches the settings', else the default). A bus
