@@ -204,50 +204,92 @@ pub fn brackets_as_words(text: &str) -> std::borrow::Cow<'_, str> {
     }
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    // Whether the next words open a block, and whether a formula a block opened with is open:
-    // its lines may read as blocks of their own.
-    let (mut opens, mut formula) = (true, false);
+    // Where the event before ended: an escaped character's words start right after its backslash,
+    // which belongs to no event.
+    let mut read = 0;
+    // The quotes and list items open now: where each ends, and whether it's a quote.
+    let mut containers: Vec<(usize, bool)> = Vec::new();
+    // Whether the next words open a block, the bracket closing the formula last found, and up to
+    // where no formula closes within so many quotes.
+    let (mut opens, mut close, mut none) = (false, 0, (0, 0));
     // Whether code is open, how many links and images are, and whether a bare `[` came before.
     let (mut code, mut links, mut bare) = (false, 0usize, false);
     for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
+        let escaped = range.start > read && text[..range.start].ends_with('\\');
         match event {
             Event::Start(Tag::CodeBlock(_)) => code = true,
             Event::End(TagEnd::CodeBlock) => code = false,
-            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::Item) => opens = true,
+            Event::Start(Tag::BlockQuote(_)) => containers.push((range.end, true)),
+            Event::Start(Tag::Item) => {
+                containers.push((range.end, false));
+                opens = true;
+            }
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::Item) => {
+                containers.pop();
+            }
+            // Not after a heading's `#`.
+            Event::Start(Tag::Paragraph | Tag::Heading { .. }) => {
+                opens = text[range.start..].trim_start_matches([' ', '\t']).starts_with('\\');
+            }
             Event::Start(Tag::Link { .. } | Tag::Image { .. }) => (opens, links) = (false, links + 1),
+            Event::Start(_) => opens = false,
             Event::End(TagEnd::Link | TagEnd::Image) => links = links.saturating_sub(1),
             Event::Text(_) if !code => {
-                // An escaped character starts its own run of words, right after its backslash.
-                let escaped = text[..range.start].bytes().rev().take_while(|byte| *byte == b'\\').count() % 2 == 1;
-                let ends_line = || {
-                    let rest = text[range.start + 1..].split(['\n', '\r']).next().unwrap_or_default();
-                    rest.trim().is_empty()
-                };
-                let starts_line = || {
-                    let before = text[..range.start - 1].rsplit(['\n', '\r']).next().unwrap_or_default();
-                    before.chars().all(|c| c == '>' || c.is_whitespace())
-                };
-                if opens {
-                    formula |= escaped && text[range.start..].starts_with('[') && ends_line();
-                    opens = false;
+                let words = &text[range.clone()];
+                if std::mem::take(&mut opens) && escaped && words.starts_with('[') && range.start > close {
+                    let quotes = containers.iter().filter(|(_, quote)| *quote).count();
+                    let end = containers.last().map_or(text.len(), |(end, _)| *end);
+                    if none.0 != quotes || range.start > none.1 {
+                        match formula_close(text, range.start + 1..end, quotes) {
+                            Ok(found) => close = found,
+                            Err(stop) => none = (quotes, stop),
+                        }
+                    }
                 }
-                bare |= text[range.clone()].char_indices().any(|(i, c)| c == '[' && (i > 0 || !escaped));
-                if !escaped || !text[range.start..].starts_with(']') {
-                    continue;
-                }
-                if formula && starts_line() && ends_line() {
-                    formula = false;
-                } else {
+                bare |= words[usize::from(escaped)..].contains('[');
+                if escaped && words.starts_with(']') && range.start != close {
                     out.push_str(&text[at..range.start - 1]);
                     out.push_str(if links > 0 || bare { "&#93;" } else { "]" });
                     at = range.start + 1;
                 }
+                read = range.end;
             }
-            _ => opens = false,
+            Event::Code(_) | Event::InlineHtml(_) | Event::Html(_) | Event::SoftBreak | Event::HardBreak => {
+                (opens, read) = (false, range.end);
+            }
+            _ => {}
         }
     }
     out.push_str(&text[at..]);
     out.into()
+}
+
+/// Where the formula whose `\[` ends at the start of `within` closes: the offset of the bracket
+/// of the `\]` alone on its line, within so many `quotes`. `Err` with where the search stopped
+/// when none does: at words after the `\[`, a blank line, a line outside the quotes, or the end.
+fn formula_close(text: &str, within: Range<usize>, quotes: usize) -> Result<usize, usize> {
+    const SPACE: [char; 3] = [' ', '\t', '\r'];
+    let mut at = within.start;
+    for (index, line) in text[within].split('\n').enumerate() {
+        let end = at + line.len();
+        let mut rest = line.trim_start_matches(SPACE);
+        if index == 0 {
+            if !rest.is_empty() {
+                return Err(at);
+            }
+        } else {
+            for _ in 0..quotes {
+                rest = rest.strip_prefix('>').ok_or(at)?.trim_start_matches(SPACE);
+            }
+            match rest.trim_end_matches(SPACE) {
+                "" => return Err(at),
+                "\\]" => return Ok(end - rest.len() + 1),
+                _ => {}
+            }
+        }
+        at = end + 1;
+    }
+    Err(at)
 }
 
 /// Each person or room `text`'s links mention (`[words](https://matrix.to/#/@id)`, written
@@ -1119,7 +1161,7 @@ fn escape(text: &str, html: &mut String) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Style, Styled, html_as_typed, is_formatted, styles, to_html};
+    use super::{Style, Styled, brackets_as_words, html_as_typed, is_formatted, styles, to_html};
 
     #[test]
     fn a_blank_line_after_a_quoted_fence_should_be_outside_it() {
@@ -1580,5 +1622,34 @@ mod tests {
     #[test]
     fn an_email_autolink_should_mail_its_address() {
         assert_eq!(to_html("<ada@x.org>").as_deref(), Some("<p><a href=\"mailto:ada@x.org\">ada@x.org</a></p>"));
+    }
+
+    #[test]
+    fn a_bracket_left_open_should_hold_no_later_list_as_a_formula() {
+        for (text, words) in [
+            ("\\[\n1\n\\];\n\nb:\n\\[\n2\n\\]", "\\[\n1\n];\n\nb:\n\\[\n2\n]"),
+            ("- \\[\n  a\n- b\n  \\[\n  c\n  \\]", "- \\[\n  a\n- b\n  \\[\n  c\n  ]"),
+            ("> \\[\n\nb:\n\\[\nc\n\\]", "> \\[\n\nb:\n\\[\nc\n]"),
+            ("# \\[\nb\n\\[\nc\n\\]", "# \\[\nb\n\\[\nc\n]"),
+        ] {
+            assert_eq!(brackets_as_words(text), words);
+        }
+    }
+
+    #[test]
+    fn a_formula_opening_its_block_should_keep_its_brackets() {
+        for text in ["> \\[\n> x\n> \\]", "- \\[\n  x\n  \\]", "a\n\n\\[\nx\n- y\n\\]"] {
+            assert_eq!(brackets_as_words(text), text);
+        }
+    }
+
+    #[test]
+    fn a_long_line_of_brackets_or_backslashes_should_take_no_time() {
+        let started = std::time::Instant::now();
+        for run in ["\\]", "\\\\"] {
+            brackets_as_words(&format!("\\[\n{}", run.repeat(60_000)));
+        }
+        // Read over once, it's milliseconds; once per bracket, over a minute in a test build.
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
     }
 }
