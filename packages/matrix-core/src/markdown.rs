@@ -210,8 +210,8 @@ pub fn brackets_as_words(text: &str) -> std::borrow::Cow<'_, str> {
     // The quotes and list items open now: where each ends, and whether it's a quote.
     let mut containers: Vec<(usize, bool)> = Vec::new();
     // Whether the next words open a block, the bracket closing the formula last found, and up to
-    // where no formula closes within so many quotes.
-    let (mut opens, mut close, mut none) = (false, 0, (0, 0));
+    // where no formula closes within so many quotes: none of them is searched twice.
+    let (mut opens, mut close, mut none) = (false, 0, Vec::new());
     // Whether code is open, how many links and images are, and whether a bare `[` came before.
     let (mut code, mut links, mut bare) = (false, 0usize, false);
     for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
@@ -239,10 +239,13 @@ pub fn brackets_as_words(text: &str) -> std::borrow::Cow<'_, str> {
                 if std::mem::take(&mut opens) && escaped && words.starts_with('[') && range.start > close {
                     let quotes = containers.iter().filter(|(_, quote)| *quote).count();
                     let end = containers.last().map_or(text.len(), |(end, _)| *end);
-                    if none.0 != quotes || range.start > none.1 {
+                    if none.len() <= quotes {
+                        none.resize(quotes + 1, 0);
+                    }
+                    if range.start > none[quotes] {
                         match formula_close(text, range.start + 1..end, quotes) {
                             Ok(found) => close = found,
-                            Err(stop) => none = (quotes, stop),
+                            Err(stop) => none[quotes] = stop,
                         }
                     }
                 }
@@ -283,6 +286,8 @@ fn formula_close(text: &str, within: Range<usize>, quotes: usize) -> Result<usiz
             }
             match rest.trim_end_matches(SPACE) {
                 "" => return Err(at),
+                // Nothing between them is no formula.
+                "\\]" if index == 1 => return Err(at),
                 "\\]" => return Ok(end - rest.len() + 1),
                 _ => {}
             }
@@ -1630,6 +1635,7 @@ mod tests {
             ("\\[\n1\n\\];\n\nb:\n\\[\n2\n\\]", "\\[\n1\n];\n\nb:\n\\[\n2\n]"),
             ("- \\[\n  a\n- b\n  \\[\n  c\n  \\]", "- \\[\n  a\n- b\n  \\[\n  c\n  ]"),
             ("> \\[\n\nb:\n\\[\nc\n\\]", "> \\[\n\nb:\n\\[\nc\n]"),
+            ("\\[\n\\]", "\\[\n]"),
             ("# \\[\nb\n\\[\nc\n\\]", "# \\[\nb\n\\[\nc\n]"),
         ] {
             assert_eq!(brackets_as_words(text), words);
@@ -1646,10 +1652,10 @@ mod tests {
     #[test]
     fn a_long_line_of_brackets_or_backslashes_should_take_no_time() {
         let started = std::time::Instant::now();
-        for run in ["\\]", "\\\\"] {
-            brackets_as_words(&format!("\\[\n{}", run.repeat(60_000)));
+        for run in ["\\]", "\\\\", "\\[\n#\n>\\[\n#\n"] {
+            brackets_as_words(&format!("\\[\n{}", run.repeat(60_000 / run.len())));
         }
-        // Read over once, it's milliseconds; once per bracket, over a minute in a test build.
+        // Read over once, it's milliseconds; once per bracket, many seconds in a test build.
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
     }
 }
