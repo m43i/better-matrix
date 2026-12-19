@@ -274,8 +274,10 @@ fn markdown(
 ) -> El {
     let style = markdown_style(color, p);
     let (me, palette, frame_key) = (look.me.to_owned(), *p, key.to_owned());
-    let source =
-        rules_as_code(diagrams_as_code(brackets_as_words(hashtags_as_links(named_mentions(source, look.names)))));
+    let source = hashtags_as_links(named_mentions(source, look.names));
+    // After the hashtags, which would read the `#93` this may write.
+    let source = matrix_core::markdown::brackets_as_words(&source);
+    let source = rules_as_code(diagrams_as_code(source));
     // Blocks keyed by where they start, as the classic layout keys its lines.
     let blocks: Vec<_> =
         matrix_core::markdown::block_starts(&source).into_iter().map(|at| (at, format!("{key}-{at}"))).collect();
@@ -388,21 +390,6 @@ fn hashtags_as_links(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, 
     }
     out.push_str(&source[at..]);
     std::borrow::Cow::Owned(out)
-}
-
-/// `source` with each escaped `[` that something follows on its line as a character reference: the
-/// renderer takes `\[…\]` on one line for a formula, while here it's words in brackets, as
-/// Markdown has it. Goes after [`hashtags_as_links`], which would read the reference's `#91`.
-fn brackets_as_words(source: std::borrow::Cow<'_, str>) -> std::borrow::Cow<'_, str> {
-    let brackets = matrix_core::markdown::bracket_escapes(&source);
-    if brackets.is_empty() {
-        return source;
-    }
-    let mut written = source.into_owned();
-    for at in brackets.into_iter().rev() {
-        written.replace_range(at..at + 2, "&#91;");
-    }
-    std::borrow::Cow::Owned(written)
 }
 
 /// What marks a diagram's language ([`diagrams_as_code`]): a zero-width space.
@@ -1197,6 +1184,20 @@ mod tests {
             let (texts, card) = shown(RichText::from_html(html));
             assert!(texts.iter().any(|text| text == words), "{html}: {texts:?}");
             assert!(!card, "{html}");
+        }
+    }
+
+    #[test]
+    fn a_list_in_brackets_after_words_should_show_as_written() {
+        let (texts, card) = shown(RichText::from_html("<p><strong>Config:</strong><br>[<br>1, 2<br>]</p>"));
+        assert!(texts.iter().any(|text| text == "Config:\n[\n1, 2\n]") && !card, "{texts:?}");
+    }
+
+    #[test]
+    fn brackets_between_dollars_should_show_no_character_reference() {
+        for html in ["<p>Let $x \\in [0,1]$ and <strong>y</strong></p>", "<p>$$[a, b]$$</p>"] {
+            let (texts, _) = shown(RichText::from_html(html));
+            assert!(texts.iter().all(|text| !text.contains("&#")), "{html}: {texts:?}");
         }
     }
 

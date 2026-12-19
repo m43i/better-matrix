@@ -186,37 +186,68 @@ pub fn rules(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Where `text` escapes an opening bracket that something follows on its line (`\[note\]`): the
-/// byte offset of each backslash. Renderers that read TeX take such a pair for a formula. None in
-/// code, and none for a bracket alone on its line, which opens a formula on purpose.
+/// `text` with its escaped brackets (`\[note\]`) written so that renderers that read TeX take them
+/// for words too, not for a formula: each `\]` as `]`, or as `&#93;` where a bare one could close
+/// a link. Alone on their lines, `\[` and `\]` still hold a formula when it opens its block.
 ///
 /// ```
-/// use matrix_core::markdown::bracket_escapes;
-/// assert_eq!(bracket_escapes(r"see \[note\] and `\[code\]`"), [4]);
-/// assert!(bracket_escapes("\\[\nx^2\n\\]").is_empty());
+/// use matrix_core::markdown::brackets_as_words;
+/// assert_eq!(brackets_as_words(r"see \[note\] and `\[code\]`"), r"see \[note] and `\[code\]`");
+/// assert_eq!(brackets_as_words(r"[\[a\]](https://x.org)"), r"[\[a&#93;](https://x.org)");
+/// assert_eq!(brackets_as_words("\\[\nx^2\n\\]"), "\\[\nx^2\n\\]");
+/// assert_eq!(brackets_as_words("\\[\n\\[1\\]\n- x\n\\]"), "\\[\n\\[1]\n- x\n\\]");
+/// assert_eq!(brackets_as_words("so:\n\\[\nx^2\n\\]"), "so:\n\\[\nx^2\n]");
 /// ```
-pub fn bracket_escapes(text: &str) -> Vec<usize> {
+pub fn brackets_as_words(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.contains("\\[") {
-        return Vec::new();
+        return text.into();
     }
-    let mut code = false;
-    let mut found = Vec::new();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    // Whether the next words open a block, and whether a formula a block opened with is open:
+    // its lines may read as blocks of their own.
+    let (mut opens, mut formula) = (true, false);
+    // Whether code is open, how many links and images are, and whether a bare `[` came before.
+    let (mut code, mut links, mut bare) = (false, 0usize, false);
     for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
         match event {
             Event::Start(Tag::CodeBlock(_)) => code = true,
             Event::End(TagEnd::CodeBlock) => code = false,
-            // An escaped character starts its own run of words, right after its backslash.
-            Event::Text(_) if !code && text[range.start..].starts_with('[') => {
-                let before = text[..range.start].bytes().rev().take_while(|byte| *byte == b'\\').count();
-                let rest = text[range.start + 1..].split(['\n', '\r']).next().unwrap_or_default();
-                if before % 2 == 1 && !rest.trim().is_empty() {
-                    found.push(range.start - 1);
+            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::Item) => opens = true,
+            Event::Start(Tag::Link { .. } | Tag::Image { .. }) => (opens, links) = (false, links + 1),
+            Event::End(TagEnd::Link | TagEnd::Image) => links = links.saturating_sub(1),
+            Event::Text(_) if !code => {
+                // An escaped character starts its own run of words, right after its backslash.
+                let escaped = text[..range.start].bytes().rev().take_while(|byte| *byte == b'\\').count() % 2 == 1;
+                let ends_line = || {
+                    let rest = text[range.start + 1..].split(['\n', '\r']).next().unwrap_or_default();
+                    rest.trim().is_empty()
+                };
+                let starts_line = || {
+                    let before = text[..range.start - 1].rsplit(['\n', '\r']).next().unwrap_or_default();
+                    before.chars().all(|c| c == '>' || c.is_whitespace())
+                };
+                if opens {
+                    formula |= escaped && text[range.start..].starts_with('[') && ends_line();
+                    opens = false;
+                }
+                bare |= text[range.clone()].char_indices().any(|(i, c)| c == '[' && (i > 0 || !escaped));
+                if !escaped || !text[range.start..].starts_with(']') {
+                    continue;
+                }
+                if formula && starts_line() && ends_line() {
+                    formula = false;
+                } else {
+                    out.push_str(&text[at..range.start - 1]);
+                    out.push_str(if links > 0 || bare { "&#93;" } else { "]" });
+                    at = range.start + 1;
                 }
             }
-            _ => {}
+            _ => opens = false,
         }
     }
-    found
+    out.push_str(&text[at..]);
+    out.into()
 }
 
 /// Each person or room `text`'s links mention (`[words](https://matrix.to/#/@id)`, written
