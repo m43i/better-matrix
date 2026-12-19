@@ -251,8 +251,9 @@ Date: 2026-11-16
   listed once by name, the first node of each (Linux webcams have a metadata node by the same
   name). From the first listing on, the desktop watches the sound server
   (`Shell::watch_devices`, opened on a worker, as the server may take seconds to answer) and lists
-  again when a microphone or speaker is plugged in or out; cameras follow only then. A screen share
-  whose system picker is cancelled just goes, without a notice. Hanging
+  again when a microphone or speaker is plugged in or out; cameras follow only then. If
+  the sound server restarts the watch ends, and the lists are fresh only when opened. A screen
+  share whose system picker is cancelled just goes, without a notice. Hanging
   up stops the microphone, speaker and cameras before (or while) the leave goes out. The call
   controls have a chevron beside the microphone (microphones and
   speakers) and the camera.
