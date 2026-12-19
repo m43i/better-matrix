@@ -6692,12 +6692,9 @@ impl State {
         let composer = self.composer_mut(target);
         // An edit changes the text only: nothing attaches to it.
         if composer.editing.is_none() {
-            // Finder can supply GIF files and a flattened preview of the selection.
+            // Finder puts a picture beside copied files: their icon, or a flattened preview.
             let files = content.files();
-            if !files.is_empty()
-                && (content.image().is_none()
-                    || files.iter().any(|p| p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("gif"))))
-            {
+            if !files.is_empty() {
                 composer.attach(files.iter().cloned());
                 return true;
             }

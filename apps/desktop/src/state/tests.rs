@@ -3379,16 +3379,31 @@ fn closing_the_preview_should_pause_its_clip() {
     assert!(s.audio.as_ref().is_some_and(|clip| !clip.play));
 }
 
+/// The smallest PNG header Rune accepts: signature, IHDR, 1 × 1 pixels.
+fn png_image() -> rune::clipboard::ClipboardImage {
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 1]);
+    rune::clipboard::ClipboardImage::from_png(png).unwrap()
+}
+
 #[test]
 fn pasting_an_image_should_attach_it_to_the_draft() {
     let (mut s, _) = state();
-    // The smallest PNG header Rune accepts: signature, IHDR, 1 × 1 pixels.
-    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    png.extend_from_slice(&[0, 0, 0, 1, 0, 0, 0, 1]);
-    let image = rune::clipboard::ClipboardImage::from_png(png).unwrap();
-    let content = rune::clipboard::ClipboardContent::new("").with_image(image);
+    let content = rune::clipboard::ClipboardContent::new("").with_image(png_image());
     assert!(s.paste_into_composer(ComposerTarget::Room, &content));
     assert_eq!(s.composer.attachments.first().map(matrix_core::Upload::name).as_deref(), Some("image.png"));
+}
+
+#[test]
+fn pasting_a_copied_file_should_attach_it_not_the_picture_beside_it() {
+    for name in ["Report.docx", "Archive.tar.gz", "Photo.heic", "Animation.GIF", "Makefile"] {
+        let (mut s, _) = state();
+        let path = PathBuf::from("/files").join(name);
+        // Finder puts the file's icon beside it.
+        let content = rune::clipboard::ClipboardContent::new(name).with_files([path.clone()]).with_image(png_image());
+        assert!(s.paste_into_composer(ComposerTarget::Room, &content));
+        assert_eq!(s.composer.attachments, [matrix_core::Upload::Path(path)]);
+    }
 }
 
 #[test]

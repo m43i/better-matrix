@@ -607,8 +607,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     have IDs). An SVG is read by the worker too and rasterized at the thumbnail's size by Rune. A thumbnail goes once its upload is sent, removed or set aside with
     its draft, and is made again when the draft comes back. Headless runs without a decoder show
     chips.
-  - Pastes reach the field through `on_input_paste`. GIF files take precedence over a still
-    clipboard preview. For a copied image, Rune's clipboard worker reads the original GIF
+  - Pastes reach the field through `on_input_paste`. Copied files of any type take precedence
+    over a picture beside them: Finder adds the file's icon or a still preview. For a copied image, Rune's clipboard worker reads the original GIF
     when offered (`image/gif`, or `com.compuserve.gif` on macOS, where Rune lists it as PNG).
     The draft gets `image.gif`, `image-2.gif` and so on, falling back to PNG when only a still
     is available. The read belongs to the account and timeline that requested it. Enter waits

@@ -11,7 +11,7 @@
 
 import type { AccountId, TimelineKey } from '@better-matrix/matrix-native/types';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
@@ -24,6 +24,11 @@ import {
   View,
 } from 'react-native';
 
+import {
+  FileReceiver,
+  type FileReceiverProps,
+  type ReceivedFiles,
+} from '../../../modules/file-receiver';
 import { t, tp } from '../../i18n';
 import { usePersonName } from '../displayNames';
 import { routes } from '../../routes';
@@ -55,7 +60,7 @@ import {
   hasText,
   type Selection,
 } from '../../state/format';
-import { excerpt, formatDuration, scheduleProblem } from '../../state/outgoing';
+import { excerpt, formatDuration, receivedAttachment, scheduleProblem } from '../../state/outgoing';
 import {
   completeAt,
   type DraftPill,
@@ -394,6 +399,14 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
     }
   };
 
+  const onFiles = ({ nativeEvent: { files, error } }: { nativeEvent: ReceivedFiles }) => {
+    // An edit changes the text only: nothing attaches to it.
+    if (state.editing) return;
+    addAttachments(store, account, timelineKey, files.map(receivedAttachment));
+
+    if (error !== null) notice(t('mobile.composer.attach_failed', { error }));
+  };
+
   const openEmoji = () => {
     setSelection(store, account, timelineKey, selection.current);
     router.push(routes.emoji(account, roomId, thread ? { thread } : {}));
@@ -656,50 +669,52 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
               </Text>
             </View>
           ) : (
-            <TextInput
-              ref={field}
-              testID="composer-input"
-              onChangeText={onChangeText}
-              onSelectionChange={onSelectionChange}
-              onFocus={() => {
-                setFocused(true);
+            <FileField onFiles={onFiles}>
+              <TextInput
+                ref={field}
+                testID="composer-input"
+                onChangeText={onChangeText}
+                onSelectionChange={onSelectionChange}
+                onFocus={() => {
+                  setFocused(true);
 
-                if (tool.type === 'attach') setTool(NONE);
-              }}
-              onBlur={() => setFocused(false)}
-              placeholder={placeholder}
-              placeholderTextColor={palette.textMuted}
-              selectionColor={palette.accent}
-              accessibilityLabel={placeholder}
-              multiline
-              scrollEnabled
-              textAlignVertical="top"
-              // Empty, it is one line high (an iPhone kept a sent message's height); with the
-              // keyboard down, a long draft stays in it, one line showing.
-              style={[
-                font.body,
-                styles.input,
-                { color: palette.text, maxHeight: focused ? FIELD_MAX : FIELD_MIN },
-                text === '' ? { height: FIELD_MIN } : null,
-              ]}
-            >
-              {segments.map((part, index) =>
-                part.pill === 'spoiler' ? (
-                  <Text key={index} style={{ backgroundColor: `${palette.textMuted}40` }}>
-                    {part.text}
-                  </Text>
-                ) : part.pill === 'pill' ? (
-                  <Text
-                    key={index}
-                    style={{ color: palette.accent, backgroundColor: `${palette.accent}1f` }}
-                  >
-                    {part.text}
-                  </Text>
-                ) : (
-                  <Text key={index}>{part.text}</Text>
-                ),
-              )}
-            </TextInput>
+                  if (tool.type === 'attach') setTool(NONE);
+                }}
+                onBlur={() => setFocused(false)}
+                placeholder={placeholder}
+                placeholderTextColor={palette.textMuted}
+                selectionColor={palette.accent}
+                accessibilityLabel={placeholder}
+                multiline
+                scrollEnabled
+                textAlignVertical="top"
+                // Empty, it is one line high (an iPhone kept a sent message's height); with the
+                // keyboard down, a long draft stays in it, one line showing.
+                style={[
+                  font.body,
+                  styles.input,
+                  { color: palette.text, maxHeight: focused ? FIELD_MAX : FIELD_MIN },
+                  text === '' ? { height: FIELD_MIN } : null,
+                ]}
+              >
+                {segments.map((part, index) =>
+                  part.pill === 'spoiler' ? (
+                    <Text key={index} style={{ backgroundColor: `${palette.textMuted}40` }}>
+                      {part.text}
+                    </Text>
+                  ) : part.pill === 'pill' ? (
+                    <Text
+                      key={index}
+                      style={{ color: palette.accent, backgroundColor: `${palette.accent}1f` }}
+                    >
+                      {part.text}
+                    </Text>
+                  ) : (
+                    <Text key={index}>{part.text}</Text>
+                  ),
+                )}
+              </TextInput>
+            </FileField>
           )}
         </View>
         <Pressable
@@ -740,6 +755,9 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
     </View>
   );
 }
+
+/** Around the field: receives the files pasted or dropped into it, where the module is there. */
+const FileField: ComponentType<FileReceiverProps> = FileReceiver ?? View;
 
 /**
  * The field's height for one line, and the most it grows to while typing before it scrolls (about

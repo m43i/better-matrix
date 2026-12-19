@@ -387,6 +387,14 @@ Date: 2026-11-16
   then fails to decode turns back into the chip; voice memos are AAC `.m4a` from expo-audio, sent with a 100-point waveform
   from the recorder's metering (read 20 times a second, `waveformFromLevels`, on the desktop's
   scale).
+- **Files of any type can be pasted or dropped into the composer**, as on the desktop (ADR 0007).
+  React Native's field takes text only, so a native module of the app's own
+  (`modules/file-receiver`) wraps it: Android's `OnReceiveContentListener`, which also brings
+  the GIFs and pictures a keyboard inserts, and iOS's `UITextPasteDelegate`, which UIKit asks
+  about pastes and drops alike. Each file is copied into the cache under its own name, off the
+  main thread and while the other app still allows it, then joins the draft as a picked one
+  does. Text stays with the field, also when it comes with its document's address or as rich
+  text. A file that can't be copied gives a notice. Nothing attaches to an edit.
 - **Voice memos** look and behave as the desktop's voice card (ADR 0007), with the same pure
   arithmetic in `state/voiceCard.ts`. Recording, a blurred glow (`boxShadow`) surrounds the
   composer's field; its brighter halo's opacity is a Reanimated shared value the metering sets,

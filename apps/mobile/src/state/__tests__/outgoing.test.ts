@@ -11,6 +11,7 @@ import {
   planSchedule,
   scheduleProblem,
   planSend,
+  receivedAttachment,
   uploadName,
   voiceMessage,
   withAttachments,
@@ -257,6 +258,25 @@ describe('attachmentKind', () => {
 
   it('should take the fallback when neither type nor name tell', () => {
     expect(attachmentKind(undefined, 'IMG_0001', 'image')).toBe('image');
+  });
+});
+
+describe('receivedAttachment', () => {
+  it('a pasted document should keep its name and go as a file', () => {
+    const uri = 'file:///cache/uploads/1/Q3%20report%20%231.docx';
+
+    expect(receivedAttachment({ uri, mime: null })).toEqual({
+      path: '/cache/uploads/1/Q3 report #1.docx',
+      name: 'Q3 report #1.docx',
+      kind: 'file',
+      uri,
+    });
+  });
+
+  it('a pasted picture should preview as one', () => {
+    const uri = 'file:///cache/uploads/1/image.png';
+
+    expect(receivedAttachment({ uri, mime: 'image/png' }).kind).toBe('image');
   });
 });
 

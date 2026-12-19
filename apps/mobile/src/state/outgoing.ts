@@ -9,6 +9,7 @@ import type {
   TimelineKey,
 } from '@better-matrix/matrix-native/types';
 
+import type { ReceivedFile } from '../../modules/file-receiver';
 import type { Key } from '../i18n';
 import { type ComposerState, emptied, endEdit, type PendingAttachment } from './composer';
 import { hasText as draftHasText, outgoingText } from './format';
@@ -352,6 +353,14 @@ export function attachmentKind(
   if (VIDEO_EXTENSIONS.includes(extension)) return 'video';
 
   return fallback;
+}
+
+/** A file pasted or dropped into the composer (`modules/file-receiver`), as an attachment. */
+export function receivedAttachment({ uri, mime }: ReceivedFile): PendingAttachment {
+  const path = pathFromUri(uri);
+  const name = fileName(path);
+
+  return { path, name, kind: attachmentKind(mime, name), uri };
 }
 
 /** Adds picked files to a composer, each once, after those picked before. */
