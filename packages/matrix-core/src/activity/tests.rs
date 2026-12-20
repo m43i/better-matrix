@@ -533,6 +533,21 @@ async fn declining_a_group_call_should_leave_the_other_one_missed() {
 }
 
 #[tokio::test]
+async fn seeing_a_message_from_a_clock_running_ahead_should_not_see_later_ones() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let mut ahead = mentioning(text("$1", "b", 0, "hi Ada"));
+    ahead["origin_server_ts"] = json!(now_ms() + 24 * 60 * 60 * 1000);
+    home.happens(vec![ahead]).await;
+    let newest = feed.settled().await[0].timestamp_ms;
+    home.account.see_activity(newest).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    home.happens(vec![mentioning(text("$2", "b", 0, "hi again"))]).await;
+    let unseen: Vec<_> = feed.settled().await.iter().map(|entry| (entry.event_id.clone(), entry.unseen)).collect();
+    assert_eq!(unseen, [("$2".to_owned(), true), ("$1".to_owned(), false)]);
+}
+
+#[tokio::test]
 async fn a_call_joined_after_it_rang_out_should_not_be_missed() {
     let home = Home::new().await;
     let mut feed = home.follow();

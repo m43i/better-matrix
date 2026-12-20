@@ -340,29 +340,31 @@ fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette)
         (ActivityKind::MissedCall { .. }, Some(room)) => tf!("activity.missed_call_in", name = name, room = room),
         (ActivityKind::MissedCall { .. }, None) => tf!("activity.missed_call", name = name),
     };
-    let said = |words: String| text(words).font(font::META).color(p.text_muted).truncate();
-    let detail = match &entry.kind {
+    let words = match &entry.kind {
         ActivityKind::MissedCall { video } => {
-            said(if *video { t!("call.card.video") } else { t!("call.card.voice") }.to_owned())
+            if *video { t!("call.card.video") } else { t!("call.card.voice") }.to_owned()
         }
-        kind => {
-            // A reaction is to the user's own message, the others are that person's.
-            let author = if matches!(kind, ActivityKind::Reaction { .. }) { t!("overview.you").into() } else { name };
-            let words = said(crate::state::message_text(entry.message, true, &author, &entry.body)).shrink();
-            match kind {
-                ActivityKind::Reaction { key } if key.starts_with("mxc://") => row()
-                    .gap(6.0)
-                    .center_y()
-                    .child(super::readers::reaction_picture(account, &entry.room_id, key, false, &s.media, p))
-                    .child(words),
-                ActivityKind::Reaction { key } => row()
-                    .gap(6.0)
-                    .center_y()
-                    .child(text(key.clone()).font(font::BODY).max_w(120.0).truncate())
-                    .child(words),
-                _ => words,
-            }
+        // A reaction is to the user's own message, the others are that person's.
+        ActivityKind::Reaction { .. } => {
+            crate::state::message_text(entry.message, true, t!("overview.you"), &entry.body)
         }
+        _ => crate::state::message_text(entry.message, true, &name, &entry.body),
+    };
+    let when = super::components::when(entry.timestamp_ms);
+    let mut spoken = vec![title.clone(), words.clone(), when.clone()];
+    let said = text(words).font(font::META).color(p.text_muted).truncate();
+    let detail = match &entry.kind {
+        ActivityKind::Reaction { key } => {
+            let custom = key.starts_with("mxc://");
+            spoken.insert(1, if custom { t!("emoji.image").to_owned() } else { key.clone() });
+            let picture = if custom {
+                super::readers::reaction_picture(account, &entry.room_id, key, false, &s.media, p)
+            } else {
+                text(key.clone()).font(font::BODY).max_w(120.0).truncate()
+            };
+            row().gap(6.0).center_y().child(picture).child(said.shrink())
+        }
+        _ => said,
     };
     let picture = media_avatar(
         &entry.person.id,
@@ -372,13 +374,14 @@ fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette)
         34.0,
     );
     let opened = entry.clone();
-    let mut entry_row = card_row(format!("activity-{}", entry.event_id), title.clone(), picture, detail, p)
-        .child(text(super::components::when(entry.timestamp_ms)).font(font::META).color(p.text_muted));
+    let mut entry_row = card_row(format!("activity-{}", entry.event_id), title, picture, detail, p)
+        .child(text(when).font(font::META).color(p.text_muted));
     if entry.unseen {
-        entry_row = entry_row
-            .label(format!("{title}, {}", t!("activity.unseen")))
-            .child(el().size(8.0, 8.0).radius(4.0).fill(p.accent));
+        spoken.push(t!("activity.unseen").to_owned());
+        entry_row = entry_row.child(el().size(8.0, 8.0).radius(4.0).fill(p.accent));
     }
+    spoken.retain(|part| !part.is_empty());
+    let entry_row = entry_row.label(spoken.join(", "));
     entry_row.on_press(crate::state::navigate(move |s| s.open_activity(&opened)))
 }
 

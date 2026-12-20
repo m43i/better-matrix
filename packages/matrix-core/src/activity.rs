@@ -140,7 +140,7 @@ pub(crate) struct Notes {
     /// When the user answered or declined rings, with their room: a decline may send nothing.
     handled: Mutex<Vec<Handled>>,
     /// The rooms whose call the user joined once its ring was over, with when.
-    late: Mutex<Vec<(String, u64)>>,
+    pub(crate) late: Mutex<Vec<(String, u64)>>,
 }
 
 impl Notes {
@@ -156,7 +156,7 @@ impl Notes {
         self.refresh();
     }
 
-    /// The user answered a call in a room once its ring was over, and is joining it.
+    /// The user joins a call still under way in a room, and no ring of it is left.
     pub(crate) fn joined_late(&self, room_id: &str) {
         if let Ok(mut late) = self.late.lock() {
             late.push((room_id.to_owned(), now_ms()));
@@ -768,10 +768,8 @@ impl Follower {
 
     /// Whether a room has activity the user may not have seen, for a read there to see.
     fn may_see(&self, room_id: &RoomId) -> bool {
-        let entries = self.feed.entries.iter().map(|kept| &kept.entry);
-        entries
-            .take_while(|entry| entry.timestamp_ms > self.feed.seen_ms)
-            .any(|entry| entry.room_id == room_id.as_str())
+        let mut unseen = self.feed.entries.iter().take_while(|kept| kept.entry.timestamp_ms > self.feed.seen_ms);
+        unseen.any(|kept| !kept.read && kept.entry.room_id == room_id.as_str())
     }
 
     /// Whether a sync brought a read of the user's in a room.
@@ -920,7 +918,8 @@ impl Follower {
             person: person(room, sender).await,
             message: told.says.kind,
             body: told.says.body,
-            timestamp_ms: event["origin_server_ts"].as_u64().unwrap_or_default(),
+            // Seeing one from a server whose clock runs ahead must not see what comes after it.
+            timestamp_ms: event["origin_server_ts"].as_u64().unwrap_or_default().min(now_ms()),
             unseen: false,
         };
         self.feed.add(Kept { entry, edit: told.says.edit, read: false })

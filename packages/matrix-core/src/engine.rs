@@ -3013,6 +3013,8 @@ impl State {
                 let result = self.account(&account).map(|found| {
                     if self.end_ring(&account, &room_id).is_some() {
                         found.activity.call_handled(&room_id);
+                    } else if room_of(&found, &room_id).is_some_and(|room| call_under_way(&room, &found.sticky)) {
+                        found.activity.joined_late(&room_id);
                     }
                     self.start_call(found, room_id, crate::calls::Start::New { video });
                 });
@@ -7991,6 +7993,21 @@ mod tests {
         state.dispatch(Envelope { request: RequestId(1), command: answer });
         assert_eq!(finished(&events, RequestId(1)), Ok(()));
         assert!(state.call.as_ref().is_some_and(|call| call.is_in(account.id(), ROOM)));
+        assert_eq!(account.activity.late.lock().unwrap().len(), 1, "its missed call is taken back");
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn joining_a_call_under_way_should_take_its_missed_call_back_and_starting_one_should_not() {
+        let server = crate::test_server::Server::new(crate::test_server::thread_response);
+        for in_call in [true, false] {
+            let (mut state, account, events, _heard) = calling(&server, in_call).await;
+            account.rtc_answered(Some("https://livekit.example.org".into()));
+            let start = Command::StartCall { account: account.id().clone(), room_id: ROOM.into(), video: false };
+            state.dispatch(Envelope { request: RequestId(1), command: start });
+            assert_eq!(finished(&events, RequestId(1)), Ok(()));
+            assert_eq!(account.activity.late.lock().unwrap().len(), usize::from(in_call));
+        }
     }
 
     #[cfg(feature = "native-media")]
