@@ -36,7 +36,7 @@ export function AccountHeading({
       <WithDot on={unread} size={SIZE}>
         <AccountAvatar summary={summary} size={SIZE} status={status} />
       </WithDot>
-      <View style={styles.grow}>
+      <View style={styles.name}>
         <Text style={[font.header, { color: palette.text }]} numberOfLines={1}>
           {name ? personName(name, nameFormat) : summary.id}
         </Text>
@@ -59,5 +59,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 8,
   },
-  grow: { flex: 1 },
+  // As wide as its words, so the chevron sits beside them; a long name shortens.
+  name: { flexShrink: 1 },
 });

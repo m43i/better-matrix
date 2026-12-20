@@ -45,9 +45,9 @@ Date: 2026-11-16
   - _Account menu_ (`app/account-menu`)_:_ the sheet the picture opens, with the user's status
     message, status, settings and signing out. Its first row is the account, and tapping it opens
     the system's menu with every account, how many conversations are unread in each, and Add
-    account (`ui/accounts/AccountPicker`: SwiftUI's `Menu`, Material's from
-    `@expo/ui/community/menu`, hung from the row's chevron since Compose can't size a whole row
-    to its sheet). Picking one closes the sheet over the same tab.
+    account (`ui/accounts/AccountPicker`). The app draws the row itself, as neither toolkit sizes
+    a hosted row to its sheet: SwiftUI's `Menu` lies over it unseen, and Material's
+    (`@expo/ui/community/menu`) hangs from its chevron. Picking one closes the sheet over the same tab.
   - _Switcher_ (`state/switcher.ts`)_:_ behind Home's title, the one tab where spaces apply: Home
     and the spaces of the account on screen, how many conversations want attention in each, and
     New space; never another account's. iOS: a menu of the system's (`TabTitle`, SwiftUI's
