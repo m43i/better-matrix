@@ -180,6 +180,13 @@ describe('room actions', () => {
     ]);
   });
 
+  it('a room read that worked should say so', async () => {
+    const { store, sent, finish } = setUp();
+    const done = markRoomRead(store, ADA, '!a');
+    finish(sent.find((s) => s.command.type === 'MarkRoomRead')!.request);
+    await expect(done).resolves.toBe(true);
+  });
+
   it('a room read that failed should say so, without a notice', async () => {
     const { store, sent, finish } = setUp();
     const done = markRoomRead(store, ADA, '!a');

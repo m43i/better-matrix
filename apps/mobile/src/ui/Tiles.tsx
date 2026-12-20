@@ -41,7 +41,13 @@ export function Tile({
         <Icon name={icon} size={20} color={palette.accent} />
         {count > 0 ? <Text style={[font.meta, { color: palette.textMuted }]}>{count}</Text> : null}
       </View>
-      <Text style={[font.navStrong, { color: palette.text }]} numberOfLines={1}>
+      <Text
+        style={[font.navStrong, { color: palette.text }]}
+        numberOfLines={1}
+        // Four in a row leave a longer word (in German, or with large text) little room.
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+      >
         {title}
       </Text>
     </Touchable>

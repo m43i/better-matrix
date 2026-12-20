@@ -2,8 +2,8 @@
 // hidden by scrolling. iOS 26.1 moves the tab's into the tab bar, where the tab's `search` role
 // opens it.
 
-import { Stack } from 'expo-router';
-import { type RefObject, useImperativeHandle, useRef } from 'react';
+import { type NativeStackNavigationProp, Stack, useNavigation } from 'expo-router';
+import { type RefObject, useEffect, useImperativeHandle, useRef } from 'react';
 import type { SearchBarCommands } from 'react-native-screens';
 
 import { usePalette } from '../theme';
@@ -14,18 +14,36 @@ export interface ShellSearchHandle {
 }
 
 export interface ShellSearchProps {
-  /** Android: the field is ready to type in as the screen opens. iOS has the user tap it. */
+  /** The field is ready to type in as the screen opens. */
   autoFocus?: boolean;
-  ref: RefObject<ShellSearchHandle | null>;
+  ref?: RefObject<ShellSearchHandle | null>;
   placeholder: string;
   onChange: (text: string) => void;
   /** The search key: opens a typed link. */
   onSubmit: (text: string) => void;
 }
 
-export function ShellSearch({ ref, placeholder, onChange, onSubmit }: ShellSearchProps) {
+export function ShellSearch({
+  ref,
+  autoFocus = false,
+  placeholder,
+  onChange,
+  onSubmit,
+}: ShellSearchProps) {
   const palette = usePalette();
   const bar = useRef<SearchBarCommands>(null);
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
+  // UIKit gives the field the keyboard only once its screen is there: once, not on coming back.
+  useEffect(() => {
+    if (!autoFocus) return;
+
+    const stop = navigation.addListener('transitionEnd', () => {
+      stop();
+      bar.current?.focus();
+    });
+
+    return stop;
+  }, [navigation, autoFocus]);
   useImperativeHandle(ref, () => ({
     clear: () => {
       bar.current?.cancelSearch();

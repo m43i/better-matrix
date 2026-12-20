@@ -55,7 +55,7 @@ export function RoomCard({
       <Touchable
         testID={`catch-up-open-${roomId}`}
         accessibilityRole="button"
-        accessibilityHint={t('message.open')}
+        accessibilityHint={t('search.open_link', { target: name })}
         onPress={open}
         style={{ ...styles.header, borderColor: palette.divider }}
       >
@@ -82,7 +82,12 @@ export function RoomCard({
       {messages.length > 0 ? (
         <ScrollView contentContainerStyle={styles.messages}>
           {messages.map((message) => (
-            <Pressable key={message.event_id} onPress={open} accessible accessibilityRole="text">
+            <Pressable
+              key={message.event_id}
+              onPress={open}
+              accessibilityRole="button"
+              accessibilityHint={t('search.open_link', { target: name })}
+            >
               <Line account={account} message={message} now={now} />
             </Pressable>
           ))}

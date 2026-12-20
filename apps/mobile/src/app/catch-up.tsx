@@ -12,12 +12,14 @@ import { markRoomRead } from '../state/actions/shell';
 import { type Choice, dealt, decide, keptUnread, NEW_DECK, undecide } from '../state/catchUp';
 import { addNotice } from '../state/reducer';
 import { useAppStore, useStore } from '../state/react';
+import { roomName } from '../state/names';
 import { unreadOf } from '../state/sections';
 import { account as accountOf } from '../state/selectors';
 import { font } from '../theme/palette';
 import { RoomCard } from '../ui/catchUp/RoomCard';
 import { SwipeCard, type SwipeCardHandle } from '../ui/catchUp/SwipeCard';
 import { Button, EmptyState } from '../ui/components';
+import { useRoomName } from '../ui/displayNames';
 import { useHeaderInset } from '../ui/shell/header';
 import { useNow } from '../ui/shell/useNow';
 import { usePalette } from '../ui/theme';
@@ -59,7 +61,7 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
 
   if (deck !== kept) setDeck(deck);
 
-  const next = rooms.find((room) => room.room_id === deck.left[0])?.name;
+  const next = useRoomName(rooms.find((room) => room.room_id === deck.left[0]));
   const left = tp('mobile.shell.catch_up_left', deck.left.length);
   // Android reads the count aloud as it changes (`accessibilityLiveRegion`); VoiceOver is told.
   useEffect(() => {
@@ -76,7 +78,11 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
     // Not over another account, were the user there by now.
     if (store.getState().active === account)
       store.update((s) =>
-        addNotice(s, t('mobile.shell.catch_up_failed', { room: room.name }), account),
+        addNotice(
+          s,
+          t('mobile.shell.catch_up_failed', { room: roomName(room, s.settings.nameFormat) }),
+          account,
+        ),
       );
   };
 
@@ -110,7 +116,7 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
       <View style={styles.deck}>
         {cards.toReversed().map((room) => (
           <SwipeCard
-            key={room.room_id}
+            key={`${room.room_id}:${deck.failed[room.room_id] ?? 0}`}
             ref={room === cards[0] ? top : undefined}
             top={room === cards[0]}
             onDecide={(choice) => void onDecide(room, choice)}

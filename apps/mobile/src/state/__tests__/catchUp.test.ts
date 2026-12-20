@@ -33,8 +33,10 @@ describe('the deck', () => {
   });
 
   it('should deal one again that could not be marked read', () => {
-    const failed = undecide(decide(deck, '!a', 'read'), '!a');
-    expect(dealt(failed, ['!a', '!b', '!c']).left).toEqual(['!b', '!c', '!a']);
+    const failed = dealt(undecide(decide(deck, '!a', 'read'), '!a'), ['!a', '!b', '!c']);
+    expect(failed.left).toEqual(['!b', '!c', '!a']);
+    // As a new card, the old one being off the screen.
+    expect(failed.failed).toEqual({ '!a': 1 });
   });
 
   it('should count what the user kept unread', () => {

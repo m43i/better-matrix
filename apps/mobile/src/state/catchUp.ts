@@ -13,9 +13,11 @@ export interface Deck {
   left: readonly string[];
   /** Those decided this visit and still unread: they don't come back. */
   decided: Readonly<Record<string, Choice>>;
+  /** How often marking each read failed: its card comes back as a new one. */
+  failed: Readonly<Record<string, number>>;
 }
 
-export const NEW_DECK: Deck = { left: [], decided: {} };
+export const NEW_DECK: Deck = { left: [], decided: {}, failed: {} };
 
 /** The deck once `unread` are the conversations to catch up on; the same one when nothing changed. */
 export function dealt(deck: Deck, unread: readonly string[]): Deck {
@@ -28,12 +30,13 @@ export function dealt(deck: Deck, unread: readonly string[]): Deck {
     left.length === deck.left.length &&
     decided.length === Object.keys(deck.decided).length
     ? deck
-    : { left: [...left, ...added], decided: Object.fromEntries(decided) };
+    : { ...deck, left: [...left, ...added], decided: Object.fromEntries(decided) };
 }
 
 /** Takes a card off the deck with what the user chose for it. */
 export function decide(deck: Deck, roomId: string, choice: Choice): Deck {
   return {
+    ...deck,
     left: deck.left.filter((id) => id !== roomId),
     decided: { ...deck.decided, [roomId]: choice },
   };
@@ -43,7 +46,11 @@ export function decide(deck: Deck, roomId: string, choice: Choice): Deck {
 export function undecide(deck: Deck, roomId: string): Deck {
   const { [roomId]: _, ...decided } = deck.decided;
 
-  return { ...deck, decided };
+  return {
+    ...deck,
+    decided,
+    failed: { ...deck.failed, [roomId]: (deck.failed[roomId] ?? 0) + 1 },
+  };
 }
 
 /** How many conversations the user chose to keep unread. */

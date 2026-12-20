@@ -3,7 +3,7 @@
 
 import type { Moderation, RoomMember } from '@better-matrix/matrix-native/types';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, FlatList, Platform, StyleSheet, Text } from 'react-native';
 
 import { t } from '../i18n';
@@ -14,9 +14,10 @@ import { useAppStore, useStore } from '../state/react';
 import { account as accountOf } from '../state/selectors';
 import { font } from '../theme/palette';
 import { RequestRow } from '../ui/admin/RequestRow';
-import { Divider, EmptyState, IconButton } from '../ui/components';
+import { Divider, EmptyState } from '../ui/components';
 import { MemberRow } from '../ui/people/rows';
-import { ShellSearch, type ShellSearchHandle } from '../ui/shell/ShellSearch';
+import { ShellSearch } from '../ui/shell/ShellSearch';
+import { useToolbarIcon } from '../ui/shell/toolbarIcon';
 import { headerTint, usePalette } from '../ui/theme';
 
 type Row =
@@ -28,9 +29,9 @@ export default function RoomPeopleScreen() {
   const store = useAppStore();
   const router = useRouter();
   const palette = usePalette();
+  const inviteIcon = useToolbarIcon('userAdd', headerTint(palette));
   const members = useStore((s) => accountOf(s, account)?.members[roomId]);
   const [search, setSearch] = useState('');
-  const bar = useRef<ShellSearchHandle>(null);
 
   // Sync changing who is in the room drops the list (a request approved, someone unbanned): it is
   // asked for again while the screen shows.
@@ -107,27 +108,19 @@ export default function RoomPeopleScreen() {
     ];
   };
 
-  const invite = members?.can_invite
-    ? () => (
-        <IconButton
-          testID="people-invite"
-          icon="userAdd"
-          label={t('members.invite')}
-          color={headerTint(palette)}
-          onPress={() => router.push(routes.invite(account, roomId))}
-        />
-      )
-    : undefined;
-
   return (
     <>
-      <Stack.Screen options={{ title: t('members.title'), headerRight: invite }} />
-      <ShellSearch
-        ref={bar}
-        placeholder={t('members.search')}
-        onChange={setSearch}
-        onSubmit={setSearch}
-      />
+      <Stack.Screen options={{ title: t('members.title') }} />
+      {members?.can_invite && inviteIcon ? (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            icon={inviteIcon}
+            accessibilityLabel={t('members.invite')}
+            onPress={() => router.push(routes.invite(account, roomId))}
+          />
+        </Stack.Toolbar>
+      ) : null}
+      <ShellSearch placeholder={t('members.search')} onChange={setSearch} onSubmit={setSearch} />
       <FlatList<Row>
         testID="room-people"
         data={memberRows()}

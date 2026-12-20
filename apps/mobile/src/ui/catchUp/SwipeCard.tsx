@@ -87,7 +87,8 @@ export function SwipeCard({
       if (flicked || Math.abs(moved) > width * FAR) send(moved > 0 ? 'read' : 'keep', velocity);
     })
     .onFinalize((event) => {
-      if (!sent.get())
+      // A scroll up or down never moved it: nothing to take back.
+      if (!sent.get() && x.get() !== 0)
         x.set(withSpring(0, { duration: 400, dampingRatio: 0.8, velocity: event.velocityX }));
     });
 

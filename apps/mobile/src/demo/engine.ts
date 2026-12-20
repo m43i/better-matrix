@@ -203,6 +203,7 @@ export function answer(
       return [{ type: 'Sessions', data: { account: command.data, sessions: demoSessions() } }];
     case 'SearchMessages': {
       const messages = new Map<string, { hit: MessageHit; fit: Fit }>();
+      const only = command.data.scope.rooms;
 
       for (const event of seedEvents()) {
         if (event.type !== 'TimelineChanged' || event.data.account !== command.data.account)
@@ -216,6 +217,8 @@ export function answer(
             const message = entry.kind.data;
 
             if (message.content.type !== 'Text') continue;
+
+            if (only.length > 0 && !only.includes(event.data.key.room_id)) continue;
             const body = message.content.data.body.replace(/\s+/g, ' ').trim();
             const match = wordMatch(body, command.data.term);
 
