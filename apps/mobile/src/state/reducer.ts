@@ -109,6 +109,7 @@ function newAccount(summary: AccountSummary): AccountData {
     widgets: {},
     widgetErrors: {},
     pins: {},
+    answering: {},
     activity: [],
     saved: null,
     packs: {},

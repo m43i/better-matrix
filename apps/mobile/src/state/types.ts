@@ -123,6 +123,8 @@ export interface AccountData {
   widgets: Record<string, Widgets>;
   widgetErrors: Record<string, boolean>;
   pins: Record<string, MessagePreview[]>;
+  /** The invitations being answered, by room ID, and how. */
+  answering: Record<string, 'accept' | 'decline'>;
   /** What concerns the user across the rooms, newest first. */
   activity: Activity[];
   /** The messages the user saved, most recently saved first, once listed. */

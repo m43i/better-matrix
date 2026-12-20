@@ -26,7 +26,26 @@ export function invitation(
     ?.invitations.find((invite) => invite.room_id === roomId);
 }
 
-/** Accepts or declines; the invitation leaves the list once the engine says it is done. */
+/** Notes how an invitation is being answered, or (`null`) that its answer ended. */
+function setAnswering(
+  store: Store,
+  account: AccountId,
+  roomId: string,
+  how: 'accept' | 'decline' | null,
+): void {
+  store.update((s) =>
+    updateAccount(s, account, (a) => {
+      const { [roomId]: _, ...others } = a.answering;
+
+      return { ...a, answering: how === null ? others : { ...others, [roomId]: how } };
+    }),
+  );
+}
+
+/**
+ * Accepts or declines; the invitation leaves the list once the engine says it is done. While an
+ * answer is on its way, wherever it was given, another one does nothing.
+ */
 export async function answerInvitation(
   store: Store,
   account: AccountId,
@@ -34,6 +53,10 @@ export async function answerInvitation(
   accept: boolean,
 ): Promise<InvitationAnswer> {
   let joined = roomId;
+  const data = store.getState().accounts.find((a) => a.summary.id === account);
+
+  if (data?.answering[roomId]) return { kind: 'failed', error: null };
+  setAnswering(store, account, roomId, accept ? 'accept' : 'decline');
 
   try {
     if (accept) {
@@ -51,6 +74,8 @@ export async function answerInvitation(
     if (error instanceof CommandFailed && error.cancelled) return { kind: 'failed', error: null };
 
     return { kind: 'failed', error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    setAnswering(store, account, roomId, null);
   }
 
   // The next room list drops it too; until then it shouldn't be offered again.

@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
 use matrix_sdk::Room;
+use matrix_sdk::config::RequestConfig;
+use matrix_sdk::cross_process_lock::MappedCrossProcessLockState;
 use matrix_sdk::deserialized_responses::TimelineEvent;
 use matrix_sdk::event_cache::RedecryptorReport;
 use matrix_sdk::room::PushContext;
@@ -64,13 +66,15 @@ const SCANNED: [&str; 8] = [
     "org.matrix.msc4075.rtc.notification",
 ];
 /// What the user sends (or sets) by answering or declining a call, on any of their devices.
-const ANSWERS: [&str; 6] = [
+const ANSWERS: [&str; 8] = [
     "m.call.answer",
     "m.call.reject",
     "org.matrix.msc4310.rtc.decline",
     "m.rtc.decline",
     "org.matrix.msc3401.call.member",
     "m.call.member",
+    "org.matrix.msc4143.rtc.member",
+    "m.rtc.member",
 ];
 
 /// One thing that happened for the user.
@@ -167,6 +171,12 @@ impl Notes {
         }
     }
 
+    /// The server has `seen_ms`: another session may have written an earlier moment over a later.
+    fn synced(&self, seen_ms: u64) {
+        self.told_ms.store(seen_ms, Ordering::Relaxed);
+        self.saw(seen_ms);
+    }
+
     /// The server doesn't have all the user saw.
     fn untold(&self) -> bool {
         self.told_ms.load(Ordering::Relaxed) < self.seen_ms.load(Ordering::Relaxed)
@@ -199,10 +209,12 @@ impl Account {
         if !self.activity.untold() {
             return Ok(());
         }
-        let seen_ms = self.activity.seen_ms.load(Ordering::Relaxed);
+        let (seen_ms, had_ms) =
+            (self.activity.seen_ms.load(Ordering::Relaxed), self.activity.told_ms.load(Ordering::Relaxed));
         let raw = Raw::new(&Seen { seen_ms }).map_err(|e| Error::Storage(e.into()))?.cast_unchecked();
         self.client().account().set_account_data_raw(GlobalAccountDataEventType::from(SEEN_TYPE), raw).await?;
-        self.activity.told_ms.store(seen_ms, Ordering::Relaxed);
+        // A sync that came before this answer knows better what the server holds now.
+        let _ = self.activity.told_ms.compare_exchange(had_ms, seen_ms, Ordering::Relaxed, Ordering::Relaxed);
         Ok(())
     }
 
@@ -218,9 +230,7 @@ impl Account {
         if let Ok(Some(raw)) = self.client().account().account_data_raw(kind).await
             && let Ok(seen) = serde_json::from_str::<Seen>(raw.json().get())
         {
-            // Another session may have written an earlier moment over a later one.
-            self.activity.told_ms.store(seen.seen_ms, Ordering::Relaxed);
-            self.activity.saw(seen.seen_ms);
+            self.activity.synced(seen.seen_ms);
         }
     }
 }
@@ -244,6 +254,8 @@ struct Feed {
     /// When the user answered or declined rings ([`Notes::handled`]): their rings are met again
     /// after a restart.
     handled: Vec<(String, u64)>,
+    /// The calls still ringing, by room and event: a session that starts later files them.
+    ringing: Vec<(String, String)>,
     entries: Vec<Kept>,
 }
 
@@ -355,12 +367,14 @@ impl Ringing {
         let sent = answer["origin_server_ts"].as_u64().unwrap_or_default();
         let same_call = match (answer["content"]["call_id"].as_str(), self.call_id.as_deref()) {
             (Some(answered), Some(rang)) => answered == rang,
-            _ => true,
+            // Declining a group call names its ring.
+            _ => related(answer, "m.reference").is_none_or(|ring| self.event["event_id"] == ring),
         };
-        // Leaving a call empties the membership, or the list of them an older one holds.
+        // Leaving a call empties the membership, or the list of them an older one holds, or says so.
         let content = &answer["content"];
         let says_something = content.as_object().is_some_and(|content| !content.is_empty())
-            && content["memberships"].as_array().is_none_or(|memberships| !memberships.is_empty());
+            && content["memberships"].as_array().is_none_or(|memberships| !memberships.is_empty())
+            && content["member"]["membership"] != "leave";
         answer["sender"] == self.room.own_user_id().as_str() && says_something && same_call && self.rang.contains(&sent)
     }
 }
@@ -497,9 +511,9 @@ pub(crate) async fn follow(account: Account, sink: Arc<dyn EventSink>) {
 
 impl Follower {
     async fn new(account: Account, sink: Arc<dyn EventSink>) -> Self {
-        let stored = account.client().state_store().get_custom_value(STORED).await.ok().flatten();
+        let kept = account.client().state_store().get_custom_value(STORED).await.ok().flatten();
         // A feed this version can't read is worked out afresh.
-        let feed: Feed = stored.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+        let feed: Feed = kept.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
         account.activity.saw(feed.seen_ms);
         if let Ok(mut handled) = account.activity.handled.lock() {
             handled.extend(feed.handled.iter().cloned());
@@ -517,10 +531,31 @@ impl Follower {
             follower.feed.scanned = follower.scan().await.1;
             follower.keep().await;
         }
+        for (room_id, event_id) in std::mem::take(&mut follower.feed.ringing) {
+            let room = RoomId::parse(&room_id).ok().and_then(|id| follower.account.client().get_room(&id));
+            if let Some(room) = room
+                && let Some(event) = stored(&room, &event_id).await
+                && let Ok(event) = event.raw().deserialize_as_unchecked::<Value>()
+            {
+                follower.rings(&room, &event);
+            }
+        }
         follower
     }
 
-    async fn keep(&self) {
+    /// Notes a call that rings, or rang while nobody here heard it. Whether `event` is one.
+    fn rings(&mut self, room: &Room, event: &Value) -> bool {
+        let Some(ring) = Ringing::of(room, event) else { return false };
+        self.ringing.retain(|known| known.event["event_id"] != event["event_id"]);
+        self.ringing.push(ring);
+        true
+    }
+
+    async fn keep(&mut self) {
+        let ringing = self.ringing.iter();
+        self.feed.ringing = ringing
+            .filter_map(|ring| Some((ring.room.room_id().to_string(), ring.event["event_id"].as_str()?.to_owned())))
+            .collect();
         if let Ok(bytes) = serde_json::to_vec(&self.feed)
             && let Err(error) = self.account.client().state_store().set_custom_value_no_read(STORED, bytes).await
         {
@@ -683,9 +718,8 @@ impl Follower {
         if value["sender"] == me.as_str() || self.feed.holds(id) {
             return false;
         }
-        if let Some(ring) = Ringing::of(room, value) {
-            self.ringing.retain(|known| known.event["event_id"] != id);
-            self.ringing.push(ring);
+        if self.rings(room, value) {
+            self.keep().await;
             return false;
         }
         if kind == "m.reaction" {
@@ -801,7 +835,6 @@ impl Follower {
         let now = now_ms();
         let (over, ringing) = std::mem::take(&mut self.ringing).into_iter().partition(|ring| *ring.rang.end() <= now);
         self.ringing = ringing;
-        let mut changed = false;
         for ring in over {
             if self.answered(&ring).await {
                 self.handled(&ring);
@@ -814,11 +847,9 @@ impl Follower {
                 thread: None,
                 says: Words { kind: NotificationKind::Text, body: String::new(), edit: None },
             };
-            changed |= self.add(&ring.room, &ring.event, told).await;
+            self.add(&ring.room, &ring.event, told).await;
         }
-        if changed {
-            self.keep().await;
-        }
+        self.keep().await;
     }
 
     /// Remembers that a call was answered or declined: nothing may tell later, as when being in
@@ -991,10 +1022,19 @@ async fn stored(room: &Room, id: &str) -> Option<TimelineEvent> {
 /// The message `id` that `event` is about: from this device, or the server for a fresh event.
 async fn find(room: &Room, id: &str, event: &Value) -> Option<TimelineEvent> {
     let sent = event["origin_server_ts"].as_u64().unwrap_or_default();
-    if now_ms().saturating_sub(sent) < FRESH_MS {
-        return room.load_or_fetch_event(&EventId::parse(id).ok()?, None).await.ok();
+    let known = stored(room, id).await;
+    if known.is_some() || now_ms().saturating_sub(sent) >= FRESH_MS {
+        return known;
     }
-    stored(room, id).await
+    let found = room.event(&EventId::parse(id).ok()?, Some(RequestConfig::short_retry())).await.ok()?;
+    // Stored, so it isn't asked for again, and its key coming is heard of ([`Follower::read_at_last`]).
+    if let Ok(lock) = room.client().event_cache_store().lock().await {
+        let (MappedCrossProcessLockState::Clean(store) | MappedCrossProcessLockState::Dirty(store)) = lock;
+        if let Err(error) = store.save_event(room.room_id(), found.clone()).await {
+            tracing::warn!(%error, "could not store a message activity is about");
+        }
+    }
+    Some(found)
 }
 
 async fn person(room: &Room, id: &str) -> Person {

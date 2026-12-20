@@ -48,6 +48,27 @@ describe('answerInvitation', () => {
     await expect(answer).resolves.toEqual({ kind: 'joined', roomId: '!design:x' });
   });
 
+  it('should answer an invitation once at a time, and again after a failure', async () => {
+    const { store, engine, sent } = setup();
+    const answering = () => store.getState().accounts[0]!.answering;
+    const answer = answerInvitation(store, ADA, '!design:x', true);
+    expect(answering()).toEqual({ '!design:x': 'accept' });
+    await expect(answerInvitation(store, ADA, '!design:x', false)).resolves.toEqual({
+      kind: 'failed',
+      error: null,
+    });
+    const joins = () => sent.filter(({ command }) => command.type === 'JoinRoom');
+    expect([joins().length, sent.some(({ command }) => command.type === 'LeaveRoom')]).toEqual([
+      1,
+      false,
+    ]);
+    finish(engine, joins()[0]!.request, { Err: 'offline' });
+    await expect(answer).resolves.toEqual({ kind: 'failed', error: 'offline' });
+    expect(answering()).toEqual({});
+    void answerInvitation(store, ADA, '!design:x', true);
+    expect(joins().length).toBe(2);
+  });
+
   it('should leave a declined invitation without forgetting the room', async () => {
     const { store, engine, sent } = setup();
     const answer = answerInvitation(store, ADA, '!design:x', false);

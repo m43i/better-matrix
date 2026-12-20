@@ -97,14 +97,23 @@ struct Home {
     written: Arc<Mutex<Vec<Value>>>,
     /// Whether it refuses to store account data.
     refuses: Arc<AtomicBool>,
+    /// What happens once it stored account data, before it says so.
+    meanwhile: Arc<Mutex<Option<Meanwhile>>>,
+    /// Events from before this device that it hands out one by one.
+    older: Arc<Mutex<Vec<Value>>>,
 }
+
+type Meanwhile = Box<dyn FnOnce() + Send>;
 
 impl Home {
     async fn new() -> Self {
         let next: Arc<Mutex<Vec<Value>>> = Arc::default();
         let written: Arc<Mutex<Vec<Value>>> = Arc::default();
         let refuses: Arc<AtomicBool> = Arc::default();
+        let meanwhile: Arc<Mutex<Option<Meanwhile>>> = Arc::default();
+        let older: Arc<Mutex<Vec<Value>>> = Arc::default();
         let (bringing, writing, refusing) = (Arc::clone(&next), Arc::clone(&written), Arc::clone(&refuses));
+        let (interrupting, holding) = (Arc::clone(&meanwhile), Arc::clone(&older));
         let syncs = AtomicU64::new(0);
         let server = crate::test_server::Server::new(move |request| {
             if request.contains(SEEN_TYPE) && request.starts_with("PUT") {
@@ -113,7 +122,21 @@ impl Home {
                 }
                 let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
                 writing.lock().unwrap().push(serde_json::from_str(body).unwrap());
+                let meanwhile = interrupting.lock().unwrap().take();
+                meanwhile.into_iter().for_each(|happens| happens());
                 return json!({});
+            }
+            let asked = holding
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|event| {
+                    let id = event["event_id"].as_str().unwrap().trim_start_matches('$');
+                    request.lines().next().is_some_and(|line| line.contains("/event/") && line.contains(id))
+                })
+                .cloned();
+            if let Some(event) = asked {
+                return event;
             }
             if !request.contains("/sync?") {
                 return json!({ crate::test_server::NOT_FOUND_STATUS: true, "errcode": "M_NOT_FOUND", "error": "none" });
@@ -136,7 +159,7 @@ impl Home {
             reply
         });
         let account = Account::for_test(&server.url()).await;
-        let home = Self { _server: server, account, next, written, refuses };
+        let home = Self { _server: server, account, next, written, refuses, meanwhile, older };
         home.happens(vec![]).await;
         home
     }
@@ -330,6 +353,18 @@ async fn a_reaction_should_come_once_its_message_is_readable() {
 }
 
 #[tokio::test]
+async fn a_reaction_to_a_message_only_the_server_has_should_come_once_it_is_readable() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let (event, keys) = locked(&text("$mine", "a", 9_000, "shipped!")).await;
+    home.older.lock().unwrap().push(event);
+    home.happens(vec![reaction("$1", "b", 2_000, "$mine")]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    home.unlocks(&keys).await;
+    assert_eq!(feed.bodies().await, ["shipped!"]);
+}
+
+#[tokio::test]
 async fn an_edit_that_mentions_the_user_should_be_activity_until_deleted() {
     let home = Home::new().await;
     let mut feed = home.follow();
@@ -396,6 +431,55 @@ async fn leaving_an_earlier_call_while_another_rings_should_not_answer_it() {
     let left = event("$left", "a", 50_000, "org.matrix.msc3401.call.member", json!({ "memberships": [] }));
     home.happens(vec![invite("$ring", "b", 60_000, 30_000), left]).await;
     assert_eq!(feed.events().await, ["$ring"]);
+}
+
+#[tokio::test]
+async fn a_call_joined_in_element_call_should_not_be_missed_although_the_user_left_it() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let member = |id: &str, age_ms: u64, membership: &str| {
+        let member =
+            json!({ "id": "laptop", "device_id": "LAPTOP", "user_id": "@a:example.org", "membership": membership });
+        let content = json!({ "slot_id": "m.call#ROOM", "application": { "type": "m.call" }, "member": member });
+        event(id, "a", age_ms, "org.matrix.msc4143.rtc.member", content)
+    };
+    home.happens(vec![
+        invite("$ring", "b", 90_000, 30_000),
+        member("$joined", 80_000, "join"),
+        member("$left", 70_000, "leave"),
+        // Leaving while the next one rings doesn't answer that one.
+        invite("$next", "b", 40_000, 30_000),
+        member("$again", 35_000, "leave"),
+    ])
+    .await;
+    assert_eq!(feed.events().await, ["$next"]);
+}
+
+#[tokio::test]
+async fn declining_a_group_call_should_leave_the_other_one_missed() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let ring = |id: &str, age_ms: u64| {
+        let content = json!({
+            "sender_ts": now_ms() - age_ms, "lifetime": 30_000, "notification_type": "ring", "m.mentions": { "room": true },
+        });
+        event(id, "b", age_ms, "org.matrix.msc4075.rtc.notification", content)
+    };
+    let relates = json!({ "rel_type": "m.reference", "event_id": "$second" });
+    let decline = event("$no", "a", 50_000, "org.matrix.msc4310.rtc.decline", json!({ "m.relates_to": relates }));
+    home.happens(vec![ring("$first", 60_000), ring("$second", 55_000), decline]).await;
+    assert_eq!(feed.events().await, ["$first"]);
+}
+
+#[tokio::test]
+async fn a_call_that_rang_out_while_the_app_was_closed_should_be_missed() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![invite("$ring", "b", 2_000, 1_000)]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    drop(feed);
+    tokio::time::sleep(Duration::from_millis(1_000)).await;
+    assert_eq!(home.follow().events().await, ["$ring"]);
 }
 
 #[tokio::test]
@@ -500,6 +584,19 @@ async fn an_earlier_look_on_another_session_should_not_undo_a_later_one() {
     home.account.read_activity_seen().await;
     feed.settled().await;
     assert_eq!(*home.written.lock().unwrap(), [later.clone(), later].concat());
+}
+
+#[tokio::test]
+async fn an_earlier_look_synced_before_the_server_answers_should_be_written_over() {
+    let home = Home::new().await;
+    let _feed = home.follow();
+    let notes = Arc::clone(&home.account.activity);
+    *home.meanwhile.lock().unwrap() = Some(Box::new(move || notes.synced(5)));
+    let newest = now_ms();
+    home.account.see_activity(newest).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(home.written.lock().unwrap().last(), Some(&json!({ "seen_ms": newest })));
+    assert_eq!(home.written.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]

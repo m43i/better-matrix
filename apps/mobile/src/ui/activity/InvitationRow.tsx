@@ -31,17 +31,16 @@ export const InvitationRow = memo(function InvitationRow({
   const palette = usePalette();
   // With pictures in invitations off (ADR 0011), initials, and nothing fetched.
   const pictures = useStore((s) => accountOf(s, account)?.safety.invite_pictures ?? true);
-  const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
+  // Kept beside the invitation: the row may go and come back meanwhile (the list's filter).
+  const busy = useStore((s) => accountOf(s, account)?.answering[invitation.room_id] ?? null);
   const [error, setError] = useState<string | null>(null);
   const { room_id: roomId, inviter, space } = invitation;
   const name = !space && invitation.kind === 'Group' ? `# ${invitation.name}` : invitation.name;
   const from = inviter && t('invitations.from', { name: inviter.name, user: inviter.id });
 
   const answer = async (accept: boolean) => {
-    setBusy(accept ? 'accept' : 'decline');
     setError(null);
     const result = await answerInvitation(store, account, roomId, accept);
-    setBusy(null);
 
     if (result.kind === 'failed') setError(result.error);
     // Not once the user went elsewhere, another account included.
