@@ -10,7 +10,15 @@ import {
   summary,
   withContent,
 } from '../../test/fixtures';
-import { foundAny, jumpTo, listTime, messageText, previewLine, searchResults } from '../lists';
+import {
+  foundAny,
+  jumpTo,
+  listTime,
+  messageText,
+  previewLine,
+  searchResults,
+  shownHits,
+} from '../lists';
 import { apply, initialState } from '../reducer';
 import type { AccountData, State } from '../types';
 
@@ -254,6 +262,25 @@ describe('search interaction ranking', () => {
     expect(
       searchResults(account, 'release', [], NOW, hits).messages.map((h) => h.event_id),
     ).toEqual(['$new', '$room', '$person']);
+  });
+
+  it('should leave out message hits from a room the user left, and from someone whose ignore is on its way', () => {
+    const account = accountWith([roomSummary('!room')]);
+    account.safety = { ...account.safety, ignored: [GRACE] };
+    expect(account.savedSafety.ignored).toEqual([]);
+
+    const hit = {
+      room_id: '!room',
+      event_id: '$alan',
+      thread: null,
+      sender: '@alan:example.org',
+      timestamp_ms: NOW,
+      body: 'release',
+      highlights: [0],
+    };
+
+    const hits = [hit, { ...hit, sender: GRACE }, { ...hit, room_id: '!left' }];
+    expect(shownHits(account, hits)).toEqual([hit]);
   });
 
   it('should leave out message hits from people the user ignores', () => {

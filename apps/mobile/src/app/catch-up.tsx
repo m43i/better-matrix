@@ -3,8 +3,8 @@
 
 import type { AccountId, RoomSummary } from '@better-matrix/matrix-native/types';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t, tp } from '../i18n';
@@ -59,14 +59,25 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
 
   if (deck !== kept) setDeck(deck);
 
+  const next = rooms.find((room) => room.room_id === deck.left[0])?.name;
+  const left = tp('mobile.shell.catch_up_left', deck.left.length);
+  // Android reads the count aloud as it changes (`accessibilityLiveRegion`); VoiceOver is told.
+  useEffect(() => {
+    if (Platform.OS === 'ios' && next)
+      AccessibilityInfo.announceForAccessibility(`${next}, ${left}`);
+  }, [next, left]);
+
   const onDecide = async (room: RoomSummary, choice: Choice) => {
     setDeck((d) => decide(d, room.room_id, choice));
 
     if (choice === 'keep' || (await markRoomRead(store, account, room.room_id))) return;
     setDeck((d) => undecide(d, room.room_id));
-    store.update((s) =>
-      addNotice(s, t('mobile.shell.catch_up_failed', { room: room.name }), account),
-    );
+
+    // Not over another account, were the user there by now.
+    if (store.getState().active === account)
+      store.update((s) =>
+        addNotice(s, t('mobile.shell.catch_up_failed', { room: room.name }), account),
+      );
   };
 
   // The one on top and the one under it, which loads meanwhile and is drawn first.
@@ -75,13 +86,15 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
     .flatMap((id) => rooms.find((room) => room.room_id === id) ?? []);
 
   if (cards.length === 0) {
-    const left = keptUnread(deck);
+    const keeping = keptUnread(deck);
 
     return (
       <EmptyState
         icon="check"
         title={t('overview.caught_up')}
-        body={left > 0 ? tp('mobile.shell.catch_up_kept', left) : t('overview.caught_up_hint')}
+        body={
+          keeping > 0 ? tp('mobile.shell.catch_up_kept', keeping) : t('overview.caught_up_hint')
+        }
       />
     );
   }
@@ -92,7 +105,7 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
         accessibilityLiveRegion="polite"
         style={[font.meta, styles.left, { color: palette.textMuted }]}
       >
-        {tp('mobile.shell.catch_up_left', deck.left.length)}
+        {left}
       </Text>
       <View style={styles.deck}>
         {cards.toReversed().map((room) => (
@@ -106,7 +119,8 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
           </SwipeCard>
         ))}
       </View>
-      <View style={styles.choices}>
+      {/* Of the card on top: were it read elsewhere under the finger, letting go decides nothing. */}
+      <View key={cards[0]?.room_id} style={styles.choices}>
         <View style={styles.choice}>
           <Button
             testID="catch-up-keep"

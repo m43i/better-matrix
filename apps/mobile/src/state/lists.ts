@@ -258,13 +258,15 @@ export function searchResults(
       )
       .slice(0, 6),
     // In the engine's order: whole words first, then usage, then the newest.
-    messages: messages
-      // What people the user ignores said stays out of the results (ADR 0011).
-      .filter(
-        (hit) =>
-          account.rooms.some((r) => r.room_id === hit.room_id) && !hides(account, hit.sender),
-      ),
+    messages: shownHits(account, messages),
   };
+}
+
+/** The messages found, without those of people the user ignores (ADR 0011) and of rooms they left. */
+export function shownHits(account: AccountData, hits: readonly MessageHit[]): MessageHit[] {
+  return hits.filter(
+    (hit) => account.rooms.some((r) => r.room_id === hit.room_id) && !hides(account, hit.sender),
+  );
 }
 
 /** Whether the search found anything to list. */

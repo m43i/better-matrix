@@ -77,7 +77,10 @@ export function SwipeCard({
     .onUpdate((event) => {
       if (!sent.get()) x.set(event.translationX);
     })
-    .onEnd((event) => {
+    .onEnd((event, success) => {
+      // Interrupted (a call, the system's own gesture): nothing was decided.
+      if (!success) return;
+
       const { translationX: moved, velocityX: velocity } = event;
       const flicked = Math.abs(velocity) > FLICK && velocity * moved > 0;
 

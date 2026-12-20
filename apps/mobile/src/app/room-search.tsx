@@ -5,8 +5,9 @@ import { useRef, useState } from 'react';
 import { FlatList } from 'react-native';
 
 import { t } from '../i18n';
-import { useStore } from '../state/react';
-import { room as roomOf } from '../state/selectors';
+import { shownHits } from '../state/lists';
+import { shallow, useStore } from '../state/react';
+import { account as accountOf, room as roomOf } from '../state/selectors';
 import { Divider, EmptyState } from '../ui/components';
 import { useRoomName } from '../ui/displayNames';
 import { MessageHitRow } from '../ui/shell/MessageHitRow';
@@ -19,6 +20,13 @@ export default function RoomSearchScreen() {
   const name = useRoomName(useStore((s) => roomOf(s, account, roomId)));
   const [term, setTerm] = useState('');
   const search = useMessageSearch(account, term, roomId);
+
+  const found = useStore((s) => {
+    const data = accountOf(s, account);
+
+    return data ? shownHits(data, search.messages) : [];
+  }, shallow);
+
   const now = useNow();
   const bar = useRef<ShellSearchHandle>(null);
 
@@ -38,7 +46,7 @@ export default function RoomSearchScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        data={search.messages}
+        data={found}
         keyExtractor={(hit) => hit.event_id}
         ItemSeparatorComponent={() => <Divider inset={16} />}
         ListEmptyComponent={

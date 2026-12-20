@@ -1,6 +1,6 @@
-// A screen's search field (the Search tab's, a room's), iOS: the native header's search bar, never hidden by scrolling. iOS 26.1
-// moves it into the tab bar, where the tab's `search` role opens it. What it finds shows in the
-// tab's own content (`SearchResults`), so the list behind stays until something is typed.
+// A screen's search field (the Search tab's, a room's), iOS: the native header's search bar, never
+// hidden by scrolling. iOS 26.1 moves the tab's into the tab bar, where the tab's `search` role
+// opens it.
 
 import { Stack } from 'expo-router';
 import { type RefObject, useImperativeHandle, useRef } from 'react';
@@ -14,7 +14,7 @@ export interface ShellSearchHandle {
 }
 
 export interface ShellSearchProps {
-  /** The field is ready to type in as the screen opens. */
+  /** Android: the field is ready to type in as the screen opens. iOS has the user tap it. */
   autoFocus?: boolean;
   ref: RefObject<ShellSearchHandle | null>;
   placeholder: string;
@@ -23,13 +23,7 @@ export interface ShellSearchProps {
   onSubmit: (text: string) => void;
 }
 
-export function ShellSearch({
-  ref,
-  autoFocus = false,
-  placeholder,
-  onChange,
-  onSubmit,
-}: ShellSearchProps) {
+export function ShellSearch({ ref, placeholder, onChange, onSubmit }: ShellSearchProps) {
   const palette = usePalette();
   const bar = useRef<SearchBarCommands>(null);
   useImperativeHandle(ref, () => ({
@@ -42,7 +36,6 @@ export function ShellSearch({
   return (
     <Stack.SearchBar
       ref={bar}
-      autoFocus={autoFocus}
       hideWhenScrolling={false}
       obscureBackground={false}
       autoCapitalize="none"
