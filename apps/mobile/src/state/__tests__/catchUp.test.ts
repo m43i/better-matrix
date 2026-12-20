@@ -1,4 +1,4 @@
-import type { ThreadSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
+import type { RoomSummary, ThreadSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
 
 import { ADA, message, messageEntry } from '../../test/fixtures';
 import { cardContent, dealt, decide, keptUnread, NEW_DECK, undecide } from '../catchUp';
@@ -74,8 +74,14 @@ describe('a card', () => {
     entries: TimelineEntry[],
     unread: number,
     timeline?: Partial<Timeline>,
-    mentions = 0,
-  ) => cardContent(ADA, { ...EMPTY_TIMELINE, entries, ...timeline }, { unread, mentions }, []);
+    news?: Partial<RoomSummary>,
+  ) => {
+    // The room's latest event is the newest message here.
+    const { timestamp_ms: activity } = message('$1');
+    const all = { unread, mentions: 0, activity_ms: activity, ...news };
+
+    return cardContent(ADA, { ...EMPTY_TIMELINE, entries, ...timeline }, all, []);
+  };
 
   const shown = (entries: TimelineEntry[], unread: number, timeline?: Partial<Timeline>) => {
     const card = content(entries, unread, timeline);
@@ -114,10 +120,10 @@ describe('a card', () => {
 
   it('should show new messages beside an unread thread', () => {
     const entries = [said('$1', {}), marker, said('$2'), said('$3')];
-    expect(content(entries, 3, readTo('$1'))).toMatchObject({
-      messages: [{ event_id: '$2' }, { event_id: '$3' }],
-      more: false,
-    });
+    const messages = [{ event_id: '$2' }, { event_id: '$3' }];
+    expect(content(entries, 2, readTo('$1'))).toMatchObject({ messages, more: false });
+    // The room's count may leave this thread out and hold a reply in another, not loaded.
+    expect(content(entries, 3, readTo('$1'))).toMatchObject({ messages, more: true });
   });
 
   it('should not take unread replies of a thread for messages when it was read to is not here', () => {
@@ -158,6 +164,16 @@ describe('a card', () => {
     });
   });
 
+  it('should show no message as new when the latest event of the room is not among them', () => {
+    const boundary = { readBoundary: { kind: 'unresolved', eventId: '$reply' } as const };
+    const later = { activity_ms: message('$1').timestamp_ms + 1 };
+    // A sticker in a thread not loaded, which no preview tells of.
+    expect(content([said('$1'), said('$2')], 1, boundary, later)).toMatchObject({
+      messages: [],
+      more: true,
+    });
+  });
+
   it('should show all it has of a long unread history, and say there is more', () => {
     const boundary = { readBoundary: { kind: 'unresolved', eventId: '$old' } as const };
     const card = content([said('$1'), said('$2'), said('$3')], 60, boundary);
@@ -189,7 +205,7 @@ describe('a card', () => {
   it('should say when a mention is not among the messages it shows', () => {
     // An edit of an older message mentions the user; another message came after.
     const entries = [said('$1'), marker, said('$2')];
-    expect(content(entries, 1, {}, 1)).toMatchObject({
+    expect(content(entries, 1, {}, { mentions: 1 })).toMatchObject({
       messages: [{ event_id: '$2' }],
       more: true,
     });
@@ -197,13 +213,18 @@ describe('a card', () => {
     const mention = said('$2');
 
     if (mention.kind.type === 'Message') mention.kind.data.highlighted = true;
-    expect(content([said('$1'), marker, mention], 1, {}, 1)).toMatchObject({ more: false });
+    expect(content([said('$1'), marker, mention], 1, {}, { mentions: 1 })).toMatchObject({
+      more: false,
+    });
   });
 
   it('should not show a message already read when only an edit mentioned the user', () => {
     const entries = [said('$1'), said('$2')];
-    expect(content(entries, 0, readTo('$2'), 1)).toMatchObject({ messages: [], more: true });
-    expect(content(entries, 0, {}, 1)).toMatchObject({ messages: [], more: true });
+    expect(content(entries, 0, readTo('$2'), { mentions: 1 })).toMatchObject({
+      messages: [],
+      more: true,
+    });
+    expect(content(entries, 0, {}, { mentions: 1 })).toMatchObject({ messages: [], more: true });
   });
 
   it('should not show messages read in the conversation beside a thread still unread', () => {
@@ -212,7 +233,7 @@ describe('a card', () => {
     expect(content(entries, 1, readTo('$1'))).toMatchObject({
       threads: { root: '$1' },
       messages: [],
-      more: false,
+      more: true,
     });
   });
 

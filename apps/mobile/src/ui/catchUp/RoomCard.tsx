@@ -109,7 +109,7 @@ export function RoomCard({
           {content.threads ? (
             <UnreadThread account={account} roomId={roomId} unread={content.threads} inset={0} />
           ) : null}
-          {!content.more ? null : content.messages.length === 0 ? (
+          {!content.more ? null : content.messages.length === 0 && !content.threads ? (
             <EmptyState icon="chat" title={t('mobile.shell.catch_up_more')} />
           ) : (
             <Text style={[font.meta, styles.more, { color: palette.textMuted }]}>

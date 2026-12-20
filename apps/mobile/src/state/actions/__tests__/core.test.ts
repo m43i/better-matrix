@@ -209,7 +209,12 @@ it('a Catch up card should load until a page of its conversation has something t
   const { store, engine, sent } = setup();
 
   const card = () =>
-    cardContent(ADA, timeline(store.getState(), ADA, room), { unread: 1, mentions: 0 }, []);
+    cardContent(
+      ADA,
+      timeline(store.getState(), ADA, room),
+      { unread: 1, mentions: 0, activity_ms: null },
+      [],
+    );
 
   const loaded = { account: ADA, key: room, reached_start: false };
   openTimeline(store, ADA, room);

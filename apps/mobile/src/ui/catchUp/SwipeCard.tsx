@@ -13,7 +13,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { t } from '../../i18n';
 import type { Choice } from '../../state/catchUp';
@@ -75,7 +75,7 @@ export function SwipeCard({
     );
   };
 
-  useImperativeHandle(ref, () => ({ send: (choice) => send(choice, 0) }));
+  useImperativeHandle(ref, () => ({ send: (choice) => scheduleOnUI(send, choice, 0) }));
 
   const pan = Gesture.Pan()
     .enabled(top)

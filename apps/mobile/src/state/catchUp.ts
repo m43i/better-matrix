@@ -76,12 +76,12 @@ export type CardContent =
       kind: 'shown';
       threads: UnreadThreads | null;
       messages: Message[];
-      /** More is unread than shows: which messages those are can't be told. */
+      /** More is unread than `messages`: which messages those are can't be told. */
       more: boolean;
     };
 
-/** How much of a conversation is unread. */
-type News = Pick<RoomSummary, 'unread' | 'mentions'>;
+/** How much of a conversation is unread, and when its latest event came. */
+type News = Pick<RoomSummary, 'unread' | 'mentions' | 'activity_ms'>;
 
 /**
  * What is new in a conversation. Not from a timeline still opening, or that couldn't be: it keeps
@@ -108,8 +108,9 @@ export function cardContent(
       return { kind: 'loading' };
   }
 
+  // The replies of unread threads aren't on the card, and may not be in the count.
   const more =
-    news.unread > unreadAmong(account, messages).length + (threads?.count ?? 0) ||
+    news.unread > unreadAmong(account, messages).length ||
     news.mentions > messages.filter((message) => message.highlighted).length;
 
   return { kind: 'shown', threads, messages, more };
@@ -133,7 +134,7 @@ const unreadAmong = (account: AccountId, messages: readonly Message[]): Message[
 function newMessages(
   account: AccountId,
   { entries, readBoundary }: Timeline,
-  { unread, mentions }: News,
+  { unread, mentions, activity_ms: activity }: News,
   inThreads: boolean,
 ): Message[] {
   const messages = (from: readonly TimelineEntry[]) =>
@@ -152,11 +153,17 @@ function newMessages(
   // loaded, or an edit of an older message that mentions the user.
   if (marker >= 0 || readBoundary.kind === 'loaded' || unread === 0) return [];
 
-  // Read to before all of these, or to a reply in a thread. Unless more is unread than is here,
-  // only the newest is sure to be new.
   const counted = unreadAmong(account, all);
-  const sure = readBoundary.kind === 'unresolved' && unread <= counted.length ? 1 : unread;
-  const first = counted.slice(-sure)[0];
+
+  // Read to before all of these, or to a reply in a thread. Unless more is unread than is here,
+  // only the room's latest event is sure to be new.
+  if (readBoundary.kind === 'unresolved' && unread <= counted.length) {
+    const newest = all.slice(-1);
+
+    return newest[0] === counted.at(-1) && activity === newest[0]?.timestamp_ms ? newest : [];
+  }
+
+  const first = counted.slice(-unread)[0];
 
   return first ? all.slice(all.indexOf(first)) : [];
 }
