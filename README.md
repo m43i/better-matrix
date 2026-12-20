@@ -60,13 +60,15 @@ again. Recover encrypted history with another verified device or your recovery k
 #### Running without a keychain
 
 **Anyone who can read your unencrypted files can use your Matrix session.** If you accept
-that risk, quit the desktop app completely and start it from a terminal with the flag below.
-For the CLI, put the flag before the command.
+that risk, quit the desktop app completely and start it from a terminal.
 
-```sh
-better-matrix --unsafe-secret-store
-bm --unsafe-secret-store auth list
-```
+- **Linux** uses `better-matrix --unsafe-secret-store`.
+- **macOS** uses `"/Applications/Better Matrix.app/Contents/MacOS/better-matrix" --unsafe-secret-store`
+  if you installed the app in Applications.
+- **Windows** users can open PowerShell in the installation folder and run
+  `.\better-matrix.exe --unsafe-secret-store`.
+
+For the CLI, put the flag before the command, as in `bm --unsafe-secret-store auth list`.
 
 The flag is required on every launch or invocation. It permits plaintext files only when
 the keychain is unavailable and no saved session depends on it. The desktop keeps a warning
