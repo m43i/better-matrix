@@ -243,7 +243,9 @@ see who is typing there.
     declining may send nothing and a restart meets the ring again; so are the rings not over yet,
     for the next start to file. A group call isn't missed where the homeserver offers no service
     for them; until that is known, it waits.
-  - _Kept_ in the account's store: the newest 100 entries, of events up to 30 days old when met. A
+  - _Kept_ on this device: the newest 100 entries, of events up to 30 days old when met. They quote
+    decrypted messages, so they go in the crypto store (`Account::seal`), which encrypts them; the
+    state store leaves custom values as they are (ADR 0004). A
     deleted message takes its entries along. Rooms the user left and people they ignore are left
     out as it is reported; the apps leave out whom an ignore still being saved names (ADR 0011).
   - _Reported_ whole (`Event::Activity`) whenever it reads differently. An entry is `unseen` while it

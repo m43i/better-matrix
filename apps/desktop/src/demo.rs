@@ -505,13 +505,19 @@ fn activity() -> Vec<matrix_core::Activity> {
         timestamp_ms: DEMO_DAY_MS + 15 * 3_600_000 - minutes_ago * 60_000,
         unseen: minutes_ago < 60,
     };
-    let (grace, kai, alan) =
-        (("@grace:example.org", "Grace Hopper"), ("@kai:example.org", "Kai"), ("@alan:example.org", "Alan Turing"));
+    let (grace, alan) = (("@grace:example.org", "Grace Hopper"), ("@alan:example.org", "Alan Turing"));
     let general = DEMO_THREAD.0;
     let dm = ("!dm-grace:example.org", "$demo-@ada:example.org-0");
     let thread = Activity {
         thread: Some(DEMO_THREAD.1.into()),
-        ..entry("thread", ActivityKind::Thread, DEMO_THREAD, kai, "Works on my machine, both of them.", 41)
+        ..entry(
+            "thread",
+            ActivityKind::Thread,
+            (DEMO_THREAD.0, "$thread-1"),
+            alan,
+            "Yes, restored on a fresh Windows install.",
+            41,
+        )
     };
     vec![
         entry(

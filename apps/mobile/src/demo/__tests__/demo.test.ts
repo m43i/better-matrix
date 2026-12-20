@@ -49,8 +49,8 @@ it('every demo entry of the feed should open a message of its room', () => {
   const entries = account?.activity ?? [];
   expect(entries).not.toHaveLength(0);
 
-  const lost = entries.filter(({ room_id, message_id }) => {
-    const timeline = account?.timelines[timelineId({ room_id, thread: null })];
+  const lost = entries.filter(({ room_id, message_id, thread }) => {
+    const timeline = account?.timelines[timelineId({ room_id, thread })];
 
     return !findMessage(timeline?.entries ?? [], message_id);
   });

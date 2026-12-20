@@ -807,10 +807,35 @@ async fn history_stored_before_the_feed_existed_should_be_read_once() {
     .await;
     assert_eq!(home.follow().events().await, ["$2", "$1"]);
     // Kept: the next start has it without reading the history again.
-    let stored = home.account.client().state_store().get_custom_value(STORED).await.unwrap().unwrap();
-    let stored: Feed = serde_json::from_slice(&stored).unwrap();
+    let stored: Feed = home.account.sealed(STORED).await.unwrap();
     assert_eq!((stored.scanned, stored.entries.len()), (true, 2));
     assert_eq!(home.follow().events().await, ["$2", "$1"]);
+}
+
+#[tokio::test]
+async fn the_feed_should_not_leave_readable_messages_on_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = crate::test_server::Server::new(|_| json!({}));
+    let account = Account::for_test_with_store(&server.url(), dir.path()).await;
+    let entry = Activity {
+        kind: ActivityKind::Reaction { key: "👍".into() },
+        room_id: ROOM.into(),
+        event_id: "$1".into(),
+        message_id: "$mine".into(),
+        thread: None,
+        person: Person { id: "@b:example.org".into(), name: "Ben".into(), avatar: None },
+        message: NotificationKind::Text,
+        body: "a secret plan".into(),
+        timestamp_ms: now_ms(),
+        unseen: false,
+    };
+    let feed = Feed { entries: vec![Kept { entry, edit: None, read: false }], ..Feed::default() };
+    account.seal(STORED, &feed).await.unwrap();
+    assert_eq!(account.sealed(STORED).await, Some(feed));
+    let files = std::fs::read_dir(dir.path().join("store")).unwrap().map(|file| file.unwrap().path());
+    let readable =
+        |path: &std::path::PathBuf| String::from_utf8_lossy(&std::fs::read(path).unwrap()).contains("secret plan");
+    assert_eq!(files.filter(readable).collect::<Vec<_>>(), Vec::<std::path::PathBuf>::new());
 }
 
 #[tokio::test]

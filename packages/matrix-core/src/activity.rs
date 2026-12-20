@@ -38,8 +38,8 @@ use crate::engine::now_ms;
 use crate::model::{NotificationKind, Person};
 use crate::{Error, Event, EventSink};
 
-/// Where the feed is kept in the account's store.
-const STORED: &[u8] = b"chat.bettermatrix.activity";
+/// Where the feed is kept on this device ([`Account::seal`]).
+const STORED: &str = "chat.bettermatrix.activity";
 /// The account data event holding when the user last looked at the feed.
 const SEEN_TYPE: &str = "chat.bettermatrix.activity_seen";
 /// The most the feed holds.
@@ -638,9 +638,8 @@ pub(crate) async fn follow(account: Account, sink: Arc<dyn EventSink>) {
 
 impl Follower {
     async fn new(account: Account, sink: Arc<dyn EventSink>) -> Self {
-        let kept = account.client().state_store().get_custom_value(STORED).await.ok().flatten();
         // A feed this version can't read is worked out afresh.
-        let feed: Feed = kept.and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+        let feed: Feed = account.sealed(STORED).await.unwrap_or_default();
         account.activity.saw(feed.seen_ms);
         if let Ok(mut handled) = account.activity.handled.lock() {
             handled.extend(feed.handled.iter().cloned());
@@ -684,9 +683,7 @@ impl Follower {
         self.feed.ringing = ringing
             .filter_map(|ring| Some((ring.room.room_id().to_string(), ring.event["event_id"].as_str()?.to_owned())))
             .collect();
-        if let Ok(bytes) = serde_json::to_vec(&self.feed)
-            && let Err(error) = self.account.client().state_store().set_custom_value_no_read(STORED, bytes).await
-        {
+        if let Err(error) = self.account.seal(STORED, &self.feed).await {
             eprintln!("matrix-engine: could not keep the activity feed: {error}");
         }
     }

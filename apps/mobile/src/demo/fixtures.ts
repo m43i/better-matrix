@@ -1443,7 +1443,7 @@ export function demoActivity(): Activity[] {
   });
 
   const grace = person(GRACE, 'Grace Hopper');
-  const kai = person(KAI, 'Kai');
+  const alan = person(ALAN, 'Alan Turing');
   const inDm = [DM_GRACE, `$demo-${ADA}-0`] as const;
   const reacted = (key: string): ActivityKind => ({ Reaction: { key } });
 
@@ -1460,9 +1460,9 @@ export function demoActivity(): Activity[] {
       ...entry(
         'thread',
         'Thread',
-        [GENERAL, DEMO_THREAD.root],
-        kai,
-        'Works on my machine, both of them.',
+        [GENERAL, THREAD_REPLY],
+        alan,
+        'Yes, restored on a fresh Windows install.',
         41,
       ),
       thread: DEMO_THREAD.root,
@@ -1471,7 +1471,7 @@ export function demoActivity(): Activity[] {
       'reaction',
       reacted('🎉'),
       [GENERAL, READ_BY_SIX],
-      person(ALAN, 'Alan Turing'),
+      alan,
       'Thanks everyone, tagging it after lunch.',
       95,
     ),
