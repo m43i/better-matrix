@@ -69,6 +69,7 @@ server = []
 ffi = ["dep:ts-rs"]
 
 [dev-dependencies]
+tempfile = "3"
 # A paused clock, for tests of waits.
 tokio = { workspace = true, features = ["test-util"] }
 

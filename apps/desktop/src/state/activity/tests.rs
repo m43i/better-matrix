@@ -61,3 +61,14 @@ fn someone_being_ignored_should_leave_the_feed_at_once() {
     s.change_safety(&AccountId::new(ADA), change, None);
     assert!(s.active_account().unwrap().shown_activity().all(|entry| entry.person.id != person));
 }
+
+#[test]
+fn another_account_should_keep_its_activity_card_short() {
+    let (mut s, _commands) = home();
+    s.toggle_all_activity();
+    assert!(s.active_account().unwrap().all_activity);
+    let other =
+        s.accounts.iter().map(|account| account.summary.id.clone()).find(|id| *id != AccountId::new(ADA)).unwrap();
+    s.switch_account(&other);
+    assert!(!s.active_account().unwrap().all_activity);
+}

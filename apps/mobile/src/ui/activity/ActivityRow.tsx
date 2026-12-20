@@ -51,7 +51,9 @@ export const ActivityRow = memo(function ActivityRow({
         words,
         listTime(entry.timestamp_ms, now),
         ...(fresh ? [t('activity.unseen')] : []),
-      ].join(', ')}
+      ]
+        .filter(Boolean)
+        .join(', ')}
       accessibilityHint={t('message.open')}
       onPress={() =>
         router.push(

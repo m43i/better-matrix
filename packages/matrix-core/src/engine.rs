@@ -3226,7 +3226,7 @@ impl State {
                             };
                             if let Some(read) = read {
                                 let read = mark_thread_read(timeline.room(), &thread, read, receipt).await?;
-                                account.reads.note(&key.room_id, Some(thread), read);
+                                account.read(&key.room_id, Some(thread), read);
                                 // The thread is read once its receipt went; the room's catch-up is
                                 // extra, and comes again with the next thread read.
                                 let reads = account.reads.of(&key.room_id);
@@ -3239,7 +3239,7 @@ impl State {
                         } else if let Some(read) =
                             mark_timeline_read(&timeline, event_id.as_deref(), fully_read, receipt).await?
                         {
-                            account.reads.note(&key.room_id, None, read);
+                            account.read(&key.room_id, None, read);
                         }
                     } else {
                         // Nothing read: the timeline isn't open here (yet, or any more).

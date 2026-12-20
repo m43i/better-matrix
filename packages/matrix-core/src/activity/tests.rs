@@ -1,6 +1,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 
+use matrix_sdk::deserialized_responses::{UnableToDecryptInfo, UnableToDecryptReason};
 use serde_json::json;
 
 use super::*;
@@ -58,11 +59,34 @@ fn deletion(id: &str, who: &str, of: &str) -> Value {
     redaction
 }
 
-/// The user having read up to `id`, just now.
-fn receipt(id: &str) -> Value {
+/// The user having read `thread` (a root, or "main") up to `id`, just now.
+fn receipt(id: &str, thread: &str) -> Value {
     json!({ "type": "m.receipt", "content": { id: {
-        "m.read": { "@a:example.org": { "ts": now_ms(), "thread_id": "main" } }
+        "m.read": { "@a:example.org": { "ts": now_ms(), "thread_id": thread } }
     } } })
+}
+
+fn answer(age_ms: u64) -> Value {
+    let content =
+        json!({ "call_id": "call", "party_id": "Q", "version": "1", "answer": { "type": "answer", "sdp": "v=0" } });
+    event("$answer", "a", age_ms, "m.call.answer", content)
+}
+
+/// `message` as it arrives without its key, and the file of keys to it.
+async fn locked(message: &Value) -> (Value, tempfile::NamedTempFile) {
+    use matrix_sdk_base::crypto::{EncryptionSettings, OlmMachine, encrypt_room_key_export};
+    let (user, room) = (UserId::parse("@b:example.org").unwrap(), RoomId::parse(ROOM).unwrap());
+    let machine = OlmMachine::new(&user, "THEIRS".into()).await;
+    machine.share_room_key(&room, std::iter::empty(), EncryptionSettings::default()).await.unwrap();
+    let content = Raw::new(&message["content"]).unwrap().cast_unchecked();
+    let encrypted = machine.encrypt_room_event_raw(&room, "m.room.message", &content).await.unwrap();
+    let mut event = message.clone();
+    event["type"] = json!("m.room.encrypted");
+    event["content"] = serde_json::from_str(encrypted.content.json().get()).unwrap();
+    let keys = machine.store().export_room_keys(|_| true).await.unwrap();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), encrypt_room_key_export(&keys, "secret", 1).unwrap()).unwrap();
+    (event, file)
 }
 
 /// A homeserver whose one room holds what [`Home::happens`] adds, and what goes to its account data.
@@ -122,6 +146,25 @@ impl Home {
         *self.next.lock().unwrap() = events;
         let settings = matrix_sdk::config::SyncSettings::default().timeout(Duration::ZERO);
         self.account.client().sync_once(settings).await.unwrap();
+    }
+
+    /// An event stored, but no longer in the part of its room held in memory.
+    async fn stores(&self, event: &Value) {
+        let raw = Raw::new(event).unwrap().cast_unchecked();
+        let missing = UnableToDecryptInfo {
+            session_id: event["content"]["session_id"].as_str().map(str::to_owned),
+            reason: UnableToDecryptReason::MissingMegolmSession { withheld_code: None },
+        };
+        let store = self.account.client().event_cache_store().lock().await.unwrap();
+        let store = store.as_clean().unwrap();
+        store.save_event(&RoomId::parse(ROOM).unwrap(), TimelineEvent::from_utd(raw, missing)).await.unwrap();
+    }
+
+    /// The keys in `file` arrive.
+    async fn unlocks(&self, file: &tempfile::NamedTempFile) {
+        let encryption = self.account.client().encryption();
+        let found = encryption.import_room_keys(file.path().to_owned(), "secret").await.unwrap();
+        assert_eq!(found.imported_count, 1);
     }
 
     fn follow(&self) -> Reports {
@@ -264,24 +307,53 @@ async fn a_reaction_to_an_edited_message_should_show_its_new_words() {
 }
 
 #[tokio::test]
+async fn a_mention_should_come_once_it_is_readable() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let (event, keys) = locked(&mentioning(text("$1", "b", 2_000, "hi Ada"))).await;
+    home.stores(&event).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    home.unlocks(&keys).await;
+    assert_eq!(feed.bodies().await, ["hi Ada"]);
+}
+
+#[tokio::test]
 async fn a_reaction_should_come_once_its_message_is_readable() {
     let home = Home::new().await;
     let mut feed = home.follow();
-    let client = home.account.client().clone();
-    // The user's message, sent from another session, before its key and after.
-    let holds = async |value: Value| {
-        let raw = Raw::new(&value).unwrap().cast_unchecked();
-        let store = client.event_cache_store().lock().await.unwrap();
-        let store = store.as_clean().unwrap();
-        store.save_event(&RoomId::parse(ROOM).unwrap(), TimelineEvent::from_plaintext(raw)).await.unwrap();
-    };
-    let locked = json!({ "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "?", "session_id": "S" });
-    holds(event("$mine", "a", 9_000, "m.room.encrypted", locked)).await;
+    let (event, keys) = locked(&text("$mine", "a", 9_000, "shipped!")).await;
+    home.stores(&event).await;
     home.happens(vec![reaction("$1", "b", 2_000, "$mine")]).await;
     assert_eq!(feed.events().await, Vec::<String>::new());
-    holds(text("$mine", "a", 9_000, "shipped!")).await;
-    home.happens(vec![text("$2", "b", 1_000, "hello")]).await;
+    home.unlocks(&keys).await;
     assert_eq!(feed.bodies().await, ["shipped!"]);
+}
+
+#[tokio::test]
+async fn an_edit_that_mentions_the_user_should_be_activity_until_deleted() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![text("$root", "c", 9_000, "a thread"), in_thread(text("$1", "b", 3_000, "hi"), "$root")]).await;
+    home.happens(vec![mentioning(edit("$edit", "b", 2_000, "$1", "hi Ada"))]).await;
+    // Edited again, it stays one mention.
+    home.happens(vec![mentioning(edit("$again", "b", 1_000, "$1", "hello Ada"))]).await;
+    let entries: Vec<_> = feed.settled().await.to_vec();
+    let [entry] = &entries[..] else { panic!("{entries:?}") };
+    assert_eq!(
+        (&entry.kind, entry.event_id.as_str(), entry.message_id.as_str(), entry.thread.as_deref(), &*entry.body),
+        (&ActivityKind::Mention, "$edit", "$1", Some("$root"), "hello Ada")
+    );
+    home.happens(vec![deletion("$gone", "b", "$edit")]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_edit_of_someone_elses_message_should_be_no_activity() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![text("$1", "b", 3_000, "hi")]).await;
+    home.happens(vec![mentioning(edit("$edit", "c", 2_000, "$1", "hi Ada"))]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -297,11 +369,42 @@ async fn a_call_that_rang_out_should_be_missed() {
 async fn a_call_answered_on_another_device_should_not_be_missed() {
     let home = Home::new().await;
     let mut feed = home.follow();
-    let answer =
-        json!({ "call_id": "call", "party_id": "Q", "version": "1", "answer": { "type": "answer", "sdp": "v=0" } });
-    home.happens(vec![invite("$ring", "b", 60_000, 30_000), event("$answer", "a", 50_000, "m.call.answer", answer)])
-        .await;
+    home.happens(vec![invite("$ring", "b", 60_000, 30_000), answer(50_000)]).await;
     assert_eq!(feed.events().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn an_answer_heard_of_late_should_take_the_missed_call_back() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![invite("$ring", "b", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$ring"]);
+    home.happens(vec![answer(50_000)]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    // For good: after a restart its room's cache brings the ring again.
+    drop(feed);
+    home.account.activity.handled.lock().unwrap().clear();
+    let mut feed = home.follow();
+    home.happens(vec![text("$1", "b", 1_000, "hello")]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn leaving_an_earlier_call_while_another_rings_should_not_answer_it() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let left = event("$left", "a", 50_000, "org.matrix.msc3401.call.member", json!({ "memberships": [] }));
+    home.happens(vec![invite("$ring", "b", 60_000, 30_000), left]).await;
+    assert_eq!(feed.events().await, ["$ring"]);
+}
+
+#[tokio::test]
+async fn an_answer_to_a_later_call_should_leave_the_missed_one() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![invite("$ring", "b", 60_000, 30_000)]).await;
+    home.happens(vec![answer(5_000)]).await;
+    assert_eq!(feed.events().await, ["$ring"]);
 }
 
 #[tokio::test]
@@ -392,11 +495,10 @@ async fn an_earlier_look_on_another_session_should_not_undo_a_later_one() {
     let mut feed = home.follow();
     home.account.see_activity(now_ms()).await.unwrap();
     let later = home.written.lock().unwrap().clone();
-    // The other session's write came after.
+    // The other session's write came after; nothing else happens.
     home.happens(vec![json!({ "type": SEEN_TYPE, "content": { "seen_ms": 5 } })]).await;
     home.account.read_activity_seen().await;
-    home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
-    assert!(!feed.settled().await[0].unseen);
+    feed.settled().await;
     assert_eq!(*home.written.lock().unwrap(), [later.clone(), later].concat());
 }
 
@@ -406,7 +508,7 @@ async fn reading_an_older_message_later_should_leave_newer_activity_unseen() {
     let mut feed = home.follow();
     home.happens(vec![text("$1", "b", 3_000, "hello"), mentioning(text("$2", "b", 2_000, "hi Ada"))]).await;
     assert!(feed.settled().await[0].unseen);
-    home.happens(vec![receipt("$1")]).await;
+    home.happens(vec![receipt("$1", "main")]).await;
     assert!(feed.settled().await[0].unseen);
 }
 
@@ -416,8 +518,28 @@ async fn reading_the_room_should_see_its_activity() {
     let mut feed = home.follow();
     home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
     assert!(feed.settled().await[0].unseen);
-    home.happens(vec![receipt("$1")]).await;
+    home.happens(vec![receipt("$1", "main")]).await;
     assert!(!feed.settled().await[0].unseen);
+}
+
+#[tokio::test]
+async fn reading_a_thread_should_see_its_activity_although_the_room_is_unread() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![
+        text("$mine", "a", 9_000, "a thread of mine"),
+        in_thread(text("$1", "b", 4_000, "one"), "$mine"),
+        in_thread(text("$2", "b", 3_000, "two"), "$mine"),
+        text("$main", "b", 2_000, "unread"),
+    ])
+    .await;
+    let unseen = async |feed: &mut Reports| feed.settled().await.iter().map(|entry| entry.unseen).collect::<Vec<_>>();
+    assert_eq!(unseen(&mut feed).await, [true, true]);
+    // On another session, then on this one.
+    home.happens(vec![receipt("$1", "$mine")]).await;
+    assert_eq!(unseen(&mut feed).await, [true, false]);
+    home.account.read(ROOM, EventId::parse("$mine").ok(), EventId::parse("$2").unwrap());
+    assert_eq!(unseen(&mut feed).await, [false, false]);
 }
 
 #[tokio::test]

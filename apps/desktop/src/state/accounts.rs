@@ -954,6 +954,8 @@ pub struct AccountData {
     pub pin_errors: HashMap<String, String>,
     /// What concerns the user across the rooms, newest first.
     pub activity: Vec<matrix_core::Activity>,
+    /// Home's Activity card lists every entry rather than the newest few.
+    pub all_activity: bool,
     /// The messages the user saved, most recently saved first, once listed.
     pub saved: Option<Vec<matrix_core::SavedMessage>>,
     /// Why the saved messages couldn't be listed, shown with the list and a retry.
@@ -1037,6 +1039,7 @@ impl AccountData {
             pins: HashMap::new(),
             pin_errors: HashMap::new(),
             activity: Vec::new(),
+            all_activity: false,
             saved: None,
             saved_error: None,
             drafts: super::drafts::DraftList::default(),

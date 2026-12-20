@@ -303,7 +303,7 @@ fn activity_card(s: &State, account: &AccountData, p: &Palette) -> El {
             .help(t!("activity.see_all"))
             .on_press(State::see_all_activity)
     });
-    let shown = if s.all_activity { entries.len() } else { entries.len().min(ACTIVITY_SHOWN) };
+    let shown = if account.all_activity { entries.len() } else { entries.len().min(ACTIVITY_SHOWN) };
     let list = if invitations.is_empty() && entries.is_empty() {
         empty_row(&icons::BELL, t!("activity.empty"), t!("activity.empty_hint"), p)
     } else {
@@ -312,11 +312,11 @@ fn activity_card(s: &State, account: &AccountData, p: &Palette) -> El {
             .children(invitations)
             .children(entries.iter().take(shown).map(|entry| activity_row(s, account, entry, p)))
             .children((entries.len() > ACTIVITY_SHOWN).then(|| {
-                let label = if s.all_activity { t!("activity.show_fewer") } else { t!("activity.show_all") };
+                let label = if account.all_activity { t!("activity.show_fewer") } else { t!("activity.show_all") };
                 row().px(8.0).child(
                     button(label, ButtonKind::Link, true, p)
                         .key("activity-show-all")
-                        .expanded(s.all_activity)
+                        .expanded(account.all_activity)
                         .on_press(State::toggle_all_activity),
                 )
             }))

@@ -1213,8 +1213,6 @@ pub struct State {
     /// Scheduled drafts the server refused while their composer held something else, by timeline:
     /// each comes back once its composer is free.
     refused: Vec<(drafts::Owner, composer::Draft)>,
-    /// Home's Activity card lists every entry rather than the newest few.
-    pub all_activity: bool,
     /// Spoilers the user revealed, by the link id their words carry in a message.
     pub revealed: HashSet<String>,
     /// The invite dialog's search.
@@ -1431,7 +1429,6 @@ impl State {
             pack_manager: None,
             location: LocationForm::default(),
             scheduled: scheduled::Scheduled::default(),
-            all_activity: false,
             revealed: HashSet::new(),
             refused: Vec::new(),
             invite_search: PeopleSearch::default(),

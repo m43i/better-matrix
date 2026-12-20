@@ -32,7 +32,11 @@ impl State {
 
     /// Lists every entry on the card, or the newest few again.
     pub fn toggle_all_activity(&mut self) {
-        self.all_activity = !self.all_activity;
+        if let Some(id) = self.nav.account.clone()
+            && let Some(account) = self.accounts.get_mut(&id)
+        {
+            account.all_activity = !account.all_activity;
+        }
     }
 }
 

@@ -59,6 +59,8 @@ export const InvitationRow = memo(function InvitationRow({
         testID={`invitation-${roomId}`}
         accessibilityRole="button"
         accessibilityLabel={from ? `${invitation.name}, ${from}` : invitation.name}
+        // Its sheet answers too: not while an answer is on its way.
+        disabled={busy !== null}
         onPress={() => router.push(routes.invitation(account, roomId))}
         style={styles.row}
       >
