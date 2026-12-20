@@ -456,6 +456,7 @@ pub(crate) async fn follow(account: Account, sink: Arc<dyn EventSink>) {
             let account = follower.account.clone();
             tokio::spawn(async move { account.tell_seen().await });
         }
+        let retry = retried.map_or(SEEN_RETRY, |(at, _)| SEEN_RETRY.saturating_sub(at.elapsed()));
         let lapse = follower.ringing.iter().map(|ring| *ring.rang.end()).min();
         let lapsed = async {
             match lapse {
@@ -504,7 +505,7 @@ pub(crate) async fn follow(account: Account, sink: Arc<dyn EventSink>) {
             () = notes.changed.notified() => {}
             () = lapsed => follower.end_rings().await,
             // Time to tell the server again what it missed.
-            () = tokio::time::sleep(SEEN_RETRY), if notes.untold() => news = false,
+            () = tokio::time::sleep(retry), if notes.untold() => news = false,
         }
     }
 }
@@ -596,6 +597,9 @@ impl Follower {
                 whole = false;
                 continue;
             };
+            if recent.is_empty() {
+                continue;
+            }
             let place = Place::new(&room, Some(&own)).await;
             let mut news = false;
             for (event, value) in recent {
@@ -653,19 +657,36 @@ impl Follower {
         let Some(room) = self.account.client().get_room(room_id).filter(|room| !room.is_space()) else { return false };
         let Ok((cache, _handles)) = room.event_cache().await else { return false };
         let oldest = now_ms().saturating_sub(REACH_MS);
+        let me = room.own_user_id().as_str();
+        let parsed = |event: TimelineEvent| {
+            let value = event.raw().deserialize_as_unchecked::<Value>().ok()?;
+            Some((event, value))
+        };
         let mut readable = Vec::new();
         for id in event_ids {
-            readable.extend(cache.find_event(id).await.ok().flatten());
+            let Some((event, value)) = cache.find_event(id).await.ok().flatten().and_then(parsed) else { continue };
             let about_it = Some(vec![RelationType::Annotation, RelationType::Replacement]);
-            readable.extend(cache.find_event_relations(id, about_it).await.unwrap_or_default());
+            let mut waited = cache.find_event_relations(id, about_it).await.unwrap_or_default();
+            // The user turns out to take part in a thread: its replies count.
+            if value["sender"] == me
+                && let Some(root) = related(&value, "m.thread").and_then(|root| EventId::parse(root).ok())
+            {
+                let replies = cache.find_event_relations(&root, Some(vec![RelationType::Thread])).await;
+                waited.extend(replies.unwrap_or_default());
+            }
+            readable.push((event, value));
+            readable.extend(waited.into_iter().filter_map(parsed));
+        }
+        readable.retain(|(event, value)| !encrypted(event) && counts(value, oldest));
+        // An edit comes after what it edits.
+        readable.sort_by_key(|(_, value)| value["origin_server_ts"].as_u64());
+        if readable.is_empty() {
+            return false;
         }
         let place = Place::new(&room, None).await;
         let mut changed = false;
-        for event in readable.iter().filter(|event| !encrypted(event)) {
-            let Ok(value) = event.raw().deserialize_as_unchecked::<Value>() else { continue };
-            if counts(&value, oldest) {
-                changed |= self.take(&place, event, &value).await;
-            }
+        for (event, value) in &readable {
+            changed |= self.take(&place, event, value).await;
         }
         if changed {
             self.keep().await;
@@ -744,7 +765,10 @@ impl Follower {
     async fn take_edit(&mut self, place: &Place<'_>, edited: &str, event: &TimelineEvent, edit: &Value) -> bool {
         let (room, mut entries) = (place.room, self.feed.entries.iter().map(|kept| &kept.entry));
         if edit["sender"] == room.own_user_id().as_str()
-            || entries.any(|entry| entry.kind == ActivityKind::Mention && entry.message_id == edited)
+            || entries.any(|entry| {
+                entry.kind == ActivityKind::Mention
+                    && (entry.room_id.as_str(), entry.message_id.as_str()) == (room.room_id().as_str(), edited)
+            })
             || !place.highlights(event).await
         {
             return false;

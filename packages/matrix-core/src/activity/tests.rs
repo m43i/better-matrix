@@ -83,6 +83,8 @@ async fn locked(message: &Value) -> (Value, tempfile::NamedTempFile) {
     let mut event = message.clone();
     event["type"] = json!("m.room.encrypted");
     event["content"] = serde_json::from_str(encrypted.content.json().get()).unwrap();
+    // Not every client says in the clear what its message is about.
+    event["content"].as_object_mut().unwrap().remove("m.relates_to");
     let keys = machine.store().export_room_keys(|_| true).await.unwrap();
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(file.path(), encrypt_room_key_export(&keys, "secret", 1).unwrap()).unwrap();
@@ -350,6 +352,33 @@ async fn a_reaction_should_come_once_its_message_is_readable() {
     assert_eq!(feed.events().await, Vec::<String>::new());
     home.unlocks(&keys).await;
     assert_eq!(feed.bodies().await, ["shipped!"]);
+}
+
+#[tokio::test]
+async fn a_reply_should_come_once_the_users_own_in_its_thread_is_readable() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let (event, keys) = locked(&in_thread(text("$mine", "a", 9_000, "me too"), "$root")).await;
+    home.stores(&event).await;
+    home.happens(vec![text("$root", "b", 10_000, "theirs"), in_thread(text("$1", "b", 2_000, "a reply"), "$root")])
+        .await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    home.unlocks(&keys).await;
+    assert_eq!(feed.bodies().await, ["a reply"]);
+}
+
+#[tokio::test]
+async fn a_message_readable_together_with_its_edit_should_be_one_mention() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let (event, keys) = locked(&mentioning(text("$z", "b", 9_000, "hi Ada"))).await;
+    home.stores(&event).await;
+    // Its ID sorts before the message's.
+    home.happens(vec![mentioning(edit("$a", "b", 2_000, "$z", "hello Ada"))]).await;
+    home.unlocks(&keys).await;
+    let entries: Vec<_> =
+        feed.settled().await.iter().map(|entry| (entry.event_id.clone(), entry.body.clone())).collect();
+    assert_eq!(entries, [("$z".to_owned(), "hello Ada".to_owned())]);
 }
 
 #[tokio::test]
