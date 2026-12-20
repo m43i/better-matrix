@@ -47,7 +47,7 @@ Date: 2026-11-22
   - The app opens on it; choosing a scope, the sidebar header's name, and leaving a room land
     on it. Rooms never open by themselves.
   - Home's **Activity card** (`activity_card`) sits above them: the account's invitations,
-    including rooms outside spaces, then the newest five entries of its activity feed (ADR 0006),
+    including rooms outside spaces, then the newest three entries of its activity feed (ADR 0006),
     Show all for the rest. One card in one list, whatever the kind. An entry not seen yet has a
     dot; opening one sees it and the older ones, and the check mark sees them all. Showing Home
     alone sees nothing, since Home opens by itself.
