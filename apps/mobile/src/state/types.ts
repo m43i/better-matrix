@@ -77,6 +77,15 @@ export interface Timeline {
 }
 
 /** One signed-in account and what it synced. */
+/** An account's drafts: as the store listed them, then changed by each draft the app writes. */
+export interface DraftList {
+  status: 'reading' | 'failed' | 'listed';
+  /** The one written last first. */
+  kept: KeptDraft[];
+  /** The timelines written while the store reads: the list that comes is older than those. */
+  written: string[];
+}
+
 export interface AccountData {
   summary: AccountSummary;
   rooms: RoomSummary[];
@@ -119,8 +128,8 @@ export interface AccountData {
   packs: Record<string, ImagePack[]>;
   /** Whether the account may add packs to a room, by the room they were listed for. */
   packsMayAdd: Record<string, boolean>;
-  /** The drafts kept on this device, the one written last first, once listed. */
-  drafts: KeptDraft[] | null;
+  /** The drafts kept on this device, for the Drafts page; `null` until they are asked for. */
+  drafts: DraftList | null;
   /** The messages the server holds to send later, soonest first, once listed. */
   scheduled: ScheduledMessage[] | null;
   /** Edited messages' versions, oldest first, by `editsKey` (room and event ID). */

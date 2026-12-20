@@ -42,7 +42,7 @@ const saves = (sent: ReturnType<typeof setup>['sent']) =>
   sent.flatMap(({ command }) => (command.type === 'SaveDraft' ? [command.data.draft] : []));
 
 // The store tells its listeners in a microtask: only timers are faked.
-beforeEach(() => jest.useFakeTimers({ doNotFake: ['queueMicrotask'] }));
+beforeEach(() => jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'setImmediate'] }));
 
 afterEach(() => jest.useRealTimers());
 
@@ -228,7 +228,7 @@ describe('the list of drafts', () => {
   }
 
   const bodies = (store: Store) =>
-    store.getState().accounts[0]?.drafts?.map((draft) => draft.draft.body);
+    store.getState().accounts[0]?.drafts?.kept.map((draft) => draft.draft.body);
 
   const asks = (sent: ReturnType<typeof setup>['sent']) =>
     sent.filter(({ command }) => command.type === 'ListDrafts').length;
@@ -254,18 +254,77 @@ describe('the list of drafts', () => {
     expect(bodies(app.store)).toEqual(['now', 'before']);
   });
 
-  it('should be read again when a draft was written before it came', async () => {
+  it('a draft written or thrown away before it came should win over it', async () => {
     const app = setup();
     listDrafts(app.store, ADA);
     followDraft(app.store, ADA, KEY);
     setDraft(app.store, ADA, KEY, 'now');
     await settle();
     flushDraft(app.store, ADA, KEY);
-    list(app, []);
-    await settle();
-    await settle();
+    discardDraft(app.store, ADA, OTHER);
+    list(app, [kept(KEY, 'older'), kept(OTHER, 'thrown away'), kept(roomKey('!third:x'), 'third')]);
 
-    expect(asks(app.sent)).toBe(2);
+    expect([asks(app.sent), bodies(app.store)]).toEqual([1, ['now', 'third']]);
+  });
+
+  it('should be read again after a failure, keeping what was written since', async () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    followDraft(app.store, ADA, KEY);
+    setDraft(app.store, ADA, KEY, 'now');
+    await settle();
+    flushDraft(app.store, ADA, KEY);
+    const asked = app.sent.find(({ command }) => command.type === 'ListDrafts')!;
+    app.engine.emit({
+      type: 'Finished',
+      data: { request: asked.request, result: { Err: 'disk' } },
+    });
+    await new Promise<void>((resolve) => setImmediate(() => resolve()));
+    const failed = app.store.getState().accounts[0]?.drafts?.status;
+    listDrafts(app.store, ADA);
+    list(app, [kept(OTHER, 'before')]);
+
+    expect([failed, asks(app.sent), bodies(app.store)]).toEqual(['failed', 2, ['now', 'before']]);
+  });
+
+  it('a listed draft should be in its composer at once, with no read to wait for', () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    list(app, [kept(KEY, 'half a thought')]);
+    followDraft(app.store, ADA, KEY);
+
+    expect([
+      composer(app.store.getState(), ADA, KEY).draft,
+      app.sent.some(({ command }) => command.type === 'LoadDraft'),
+    ]).toEqual(['half a thought', false]);
+  });
+
+  it('throwing a draft away should leave an edit under way in its composer', () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    list(app, [kept(KEY, 'half a thought')]);
+    followDraft(app.store, ADA, KEY);
+    startEdit(app.store, ADA, KEY, message('$mine'), 'old text');
+    setDraft(app.store, ADA, KEY, 'old text, better');
+    discardDraft(app.store, ADA, KEY);
+    const edit = composer(app.store.getState(), ADA, KEY).draft;
+    cancelEdit(app.store, ADA, KEY);
+
+    expect([edit, composer(app.store.getState(), ADA, KEY).draft]).toEqual([
+      'old text, better',
+      '',
+    ]);
+  });
+
+  it('a draft thrown away before its composer showed should not outlive its account', () => {
+    const app = setup();
+    discardDraft(app.store, ADA, KEY);
+    app.engine.emit({ type: 'AccountRemoved', data: ADA });
+    app.engine.emit({ type: 'AccountAdded', data: summary(ADA) });
+    followDraft(app.store, ADA, KEY);
+    answer(app, { body: 'of the new session', html: null });
+
+    expect(composer(app.store.getState(), ADA, KEY).draft).toBe('of the new session');
   });
 
   it('a discarded draft should leave the store, the list and its composer', async () => {
@@ -273,7 +332,6 @@ describe('the list of drafts', () => {
     listDrafts(app.store, ADA);
     list(app, [kept(KEY, 'half a thought'), kept(OTHER, 'before')]);
     followDraft(app.store, ADA, KEY);
-    answer(app, { body: 'half a thought', html: null });
     discardDraft(app.store, ADA, KEY);
     await settle();
 

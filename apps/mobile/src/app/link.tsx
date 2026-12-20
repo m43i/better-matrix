@@ -36,7 +36,7 @@ import { usePalette } from '../ui/theme';
 import { useShown } from '../ui/useShown';
 
 export default function LinkScreen() {
-  const params = useLocalSearchParams<{ uri: string; account?: string }>();
+  const params = useLocalSearchParams<{ uri: string; account?: string; only?: string }>();
   const store = useAppStore();
   const router = useRouter();
   const palette = usePalette();
@@ -48,8 +48,9 @@ export default function LinkScreen() {
     linkAccount(store.getState(), params.account ?? null),
   );
 
-  // Once the user picks the account, a room another account has joined no longer opens there.
-  const [chosen, setChosen] = useState(false);
+  // Once the user picks the account (or from Search, which shows one alone), a room another
+  // account has joined no longer opens there.
+  const [chosen, setChosen] = useState(params.only === '1');
 
   const [step, setStep] = useState<LinkStep>(() =>
     link?.kind === 'user' ? { type: 'person', person: null, loading: true } : { type: 'loading' },

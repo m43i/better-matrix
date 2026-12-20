@@ -17,6 +17,7 @@ import type {
 
 import { t } from '../i18n';
 import { initialCallView, keptAspects, reconcileView } from './callView';
+import { draftsListed } from './drafts';
 import { keepUnchanged } from './json';
 import { DEFAULT_SAFETY, hiddenEntry, withChange } from './safety';
 import { failureReason, newlyFailed } from './schedule';
@@ -758,7 +759,7 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
     case 'Drafts':
       return updateAccount(state, event.data.account, (a) => ({
         ...a,
-        drafts: event.data.drafts,
+        drafts: draftsListed(a.drafts, event.data.drafts),
       }));
     case 'SavedMessages':
       return updateAccount(state, event.data.account, (a) => ({

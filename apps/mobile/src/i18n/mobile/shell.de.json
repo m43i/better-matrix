@@ -26,5 +26,6 @@
   "mobile.shell.unread_count.other": "{{count}} ungelesen",
   "mobile.shell.swipe_read": "Gelesen",
   "mobile.shell.swipe_unread": "Ungelesen",
-  "mobile.shell.swipe_unmute": "Ton an"
+  "mobile.shell.swipe_unmute": "Ton an",
+  "mobile.shell.drafts_failed": "Deine Entwürfe konnten nicht gelesen werden."
 }

@@ -537,6 +537,37 @@ describe('homeSections', () => {
     expect(all.sort()).toEqual(['!a', '!b', '!c', '!d']);
   });
 
+  it('a room in several sections should be listed in the first, read or unread', () => {
+    const { layout, id: second } = addSection(EMPTY, 'home', 'Important');
+    const { layout: both, id: first } = addSection(layout, 'home', 'Work');
+
+    const sidebar = {
+      ...both,
+      scopes: {
+        home: {
+          ...both.scopes.home!,
+          sections: both.scopes.home!.sections.map((s) => ({ ...s, rooms: ['!a'] })),
+          order: [first, second],
+        },
+      },
+    };
+
+    const sectionsOf = (unread: number) =>
+      listed(accountWith([room('!a', { unread })], [], { sidebar }));
+
+    expect([sectionsOf(1), sectionsOf(0)]).toEqual([
+      [
+        ['unread', ['!a']],
+        [first, []],
+        [second, []],
+      ],
+      [
+        [first, ['!a']],
+        [second, []],
+      ],
+    ]);
+  });
+
   it('a section of the user whose rooms are all unread should not count as empty', () => {
     const { layout, id } = addSection(EMPTY, 'home', 'Work');
     const { layout: other, id: empty } = addSection(layout, 'home', 'Empty');

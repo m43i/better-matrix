@@ -29,7 +29,11 @@ Date: 2026-11-16
   (rooms, sheets, modals) is declared on the root stack and covers the tabs.
   - _One account at a time:_ every tab, list, filter and search shows the account on screen and
     nothing of another. Only the switcher names other accounts, with how many of their
-    conversations are unread, and a dot on the header's picture says one has something new.
+    conversations are unread, and a dot on the header's picture says one has something new. What
+    is typed in Search is dropped on a switch and its links and chats open in that account
+    alone; a call in another account shows in the call bar without its room's name. The one
+    exception is a session that ended or is signing back in, which Home names: the user has to
+    know which one to sign in again.
   - _Adding an account:_ sign-in opens a full-screen page with an X at the top left to cancel
     and return; it shares the first-account sign-in form (ADR 0003).
   - _Header_ (`ui/shell/TabHeader`)_:_ the tab's title over the account's ID, opening the
@@ -52,8 +56,8 @@ Date: 2026-11-16
     (`@expo/ui/community/menu`). While it filters, the button is tinted and one line above the
     list says what shows, with Show all (`FilterLine`). Direct messages filters unread chats.
   - _Home_ lists every conversation of its scope once (`homeSections`): those wanting attention in
-    an Unread section on top, with their latest message, the rest in their own sections; there is
-    no Recent section. Unread messages that don't want attention (a muted room's) leave a
+    an Unread section on top, with their latest message, the rest in their own sections (a room
+    in several shows in the first); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
     room in its section. Above them, tiles open the account's Drafts page (read once with
     `ListDrafts`, then kept by each write, as on the desktop) and Saved messages. Unlike the
     desktop, Home and spaces show no greeting, space summary or caught-up card: on a phone they
@@ -75,7 +79,7 @@ Date: 2026-11-16
     including a reply inside its thread. A pasted invitation link or a typed address (`#room:server`, `@user:server`,
     `!room`) is offered first as a link to open, and the search key opens it at once
     (`parseTyped`, [0008](0008-people-and-rooms.md)). iOS sets the tab apart (`role="search"`) and
-    uses the header's own search bar, which iOS 26 opens in the tab bar; Android has no header
+    uses the header's own search bar, which iOS 26.1 opens in the tab bar; Android has no header
     search bar there, so a Material-style field sits at the top of the tab
     (`ui/shell/ShellSearch.android.tsx`).
   - _Create:_ the desktop's create menu (a chat, a room where the scope allows, a space from

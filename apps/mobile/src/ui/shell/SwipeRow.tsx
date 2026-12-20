@@ -53,14 +53,16 @@ export function SwipeRow({
         <Panel
           icon={unread ? 'markRead' : 'markUnread'}
           label={unread ? t('mobile.shell.swipe_read') : t('mobile.shell.swipe_unread')}
-          color={palette.accent}
+          background={palette.accent}
+          color={palette.onAccent}
         />
       )}
       renderRightActions={() => (
         <Panel
           icon={muted ? 'bell' : 'bellOff'}
           label={muted ? t('mobile.shell.swipe_unmute') : t('notify.mute')}
-          color={palette.textMuted}
+          background={palette.surface}
+          color={palette.text}
         />
       )}
       onSwipeableWillOpen={(direction) => {
@@ -77,11 +79,21 @@ export function SwipeRow({
   );
 }
 
-function Panel({ icon, label, color }: { icon: IconName; label: string; color: string }) {
+function Panel({
+  icon,
+  label,
+  background,
+  color,
+}: {
+  icon: IconName;
+  label: string;
+  background: string;
+  color: string;
+}) {
   return (
-    <View style={[styles.panel, { backgroundColor: color }]}>
-      <Icon name={icon} size={22} color="#ffffff" />
-      <Text style={[font.badge, styles.label]} numberOfLines={1}>
+    <View style={[styles.panel, { backgroundColor: background }]}>
+      <Icon name={icon} size={22} color={color} />
+      <Text style={[font.badge, { color }]} numberOfLines={1}>
         {label}
       </Text>
     </View>
@@ -90,5 +102,4 @@ function Panel({ icon, label, color }: { icon: IconName; label: string; color: s
 
 const styles = StyleSheet.create({
   panel: { width: PANEL, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  label: { color: '#ffffff' },
 });

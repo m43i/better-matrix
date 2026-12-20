@@ -159,12 +159,18 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
           {summary.id}
         </Text>
       </View>
+      <Badge count={account.unread} />
     </>
   );
 
   if (!onPress)
     return (
-      <View accessibilityRole="header" style={styles.heading}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={spoken(`${name}, ${summary.id}`, account.unread)}
+        style={styles.heading}
+      >
         {content}
       </View>
     );
@@ -183,7 +189,6 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
       }}
     >
       {content}
-      <Badge count={account.unread} />
     </Touchable>
   );
 }

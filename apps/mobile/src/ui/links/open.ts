@@ -34,7 +34,8 @@ function appRouter(): typeof ExpoRouter {
 
 /**
  * Opens `link`, for `preferred` (the account it was tapped in) when given, from a screen on show
- * while `shown` says so.
+ * while `shown` says so. With `only`, it never opens in another account (the Search tab, which shows
+ * one account alone).
  */
 export function openPermalink(
   store: Store,
@@ -42,8 +43,9 @@ export function openPermalink(
   preferred: AccountId | null = null,
   shown?: () => boolean,
   navigation: Pick<typeof ExpoRouter, 'navigate' | 'push'> = appRouter(),
+  only = false,
 ): void {
-  const route = routeLink(store.getState(), parsePermalink(link), preferred);
+  const route = routeLink(store.getState(), parsePermalink(link), preferred, only);
 
   switch (route.type) {
     case 'invalid':
@@ -58,7 +60,7 @@ export function openPermalink(
     case 'screen':
       // Where the user goes now, no earlier jump's answer takes them away.
       JUMPS.begin();
-      navigation.push(routes.link(link, route.account ?? undefined));
+      navigation.push(routes.link(link, route.account ?? undefined, only));
   }
 }
 

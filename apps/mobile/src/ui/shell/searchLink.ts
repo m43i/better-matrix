@@ -11,7 +11,7 @@ import type { Store } from '../../state/store';
 import { openPermalink } from '../links/open';
 
 /**
- * Opens `link` for `account` from the search, then empties it (`close`): the jump begins at the
+ * Opens `link` for `account` alone from the search, then empties it (`close`): the jump begins at the
  * pick and goes on while the screen hosting the search is on show (`host`).
  */
 export function openSearchLink(
@@ -22,6 +22,6 @@ export function openSearchLink(
   close: () => void,
   navigation?: Pick<typeof ExpoRouter, 'navigate' | 'push'>,
 ): void {
-  openPermalink(store, permalinkUri(link), account, host, navigation);
+  openPermalink(store, permalinkUri(link), account, host, navigation, true);
   close();
 }

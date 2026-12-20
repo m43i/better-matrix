@@ -1,7 +1,7 @@
 import { detachedEngine } from '@better-matrix/matrix-native/client';
 
 import { routes } from '../../../routes';
-import { parsePermalink } from '../../../state/permalinks';
+import { parsePermalink, permalinkUri } from '../../../state/permalinks';
 import { Store } from '../../../state/store';
 import { ADA, roomSummary, summary } from '../../../test/fixtures';
 import { beginJump } from '../../links/open';
@@ -45,6 +45,14 @@ function setUp() {
 }
 
 describe('openSearchLink', () => {
+  it('an address picked in search should be looked up for the account searching alone', () => {
+    const { store, close } = setUp();
+    const link = parsePermalink('https://matrix.to/#/%23rust:matrix.org')!;
+    openSearchLink(store, link, ADA, () => true, close, navigation);
+
+    expect(navigation.push.mock.calls).toEqual([[routes.link(permalinkUri(link), ADA, true)]]);
+  });
+
   it('a message link picked in search should open once the engine answers, though the search closed', async () => {
     const { store, link, results, answer, close } = setUp();
     openSearchLink(store, link, ADA, () => true, close, navigation);

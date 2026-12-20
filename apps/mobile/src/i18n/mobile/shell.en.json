@@ -26,5 +26,6 @@
   "mobile.shell.unread_count.other": "{{count}} unread",
   "mobile.shell.swipe_read": "Read",
   "mobile.shell.swipe_unread": "Unread",
-  "mobile.shell.swipe_unmute": "Unmute"
+  "mobile.shell.swipe_unmute": "Unmute",
+  "mobile.shell.drafts_failed": "Your drafts couldn't be read."
 }

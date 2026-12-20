@@ -18,10 +18,11 @@ export function CallBar() {
   const palette = usePalette();
   const call = useStore((s) => s.call.current);
 
+  // Where the call is, unless that is another account's room: no tab names those.
   const name = useStore((s) => {
     const current = s.call.current;
 
-    if (!current) return null;
+    if (!current || current.account !== s.active) return null;
 
     return roomOf(s, current.account, current.room_id)?.name ?? current.room_id;
   });
@@ -42,9 +43,11 @@ export function CallBar() {
       <View style={[styles.dot, { backgroundColor: palette.success }]} />
       <View style={styles.text}>
         <Text style={[font.navStrong, { color: palette.text }]}>{t('call.in_call')}</Text>
-        <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
-          {name}
-        </Text>
+        {name !== null ? (
+          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+            {name}
+          </Text>
+        ) : null}
       </View>
       <IconButton
         testID="call-bar-mic"

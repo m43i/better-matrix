@@ -530,7 +530,7 @@ export function unreadRooms(account: ScopeSource, scope: Scope): RoomSummary[] {
 
 /** One section of Home's list: the Unread section, or one of `sections`. */
 export interface HomeSection extends SectionView {
-  /** Its conversations are all in the Unread section: it isn't empty, it only shows none. */
+  /** Its conversations all show in a section above: it isn't empty, it only shows none. */
   moved: boolean;
 }
 
@@ -549,11 +549,14 @@ export function homeSections(
   now: number,
 ): HomeSection[] {
   const unread = unreadRooms(account, scope);
+  // Shown so far: a room in several of the user's sections shows in the first.
   const above = new Set(unread.map((room) => room.room_id));
   const collapsed = scopeLayout(account.sidebar, scope)?.collapsed.includes(UNREAD) ?? false;
 
   const own = sections(account, scope, now).map((view) => {
     const rooms = view.rooms.filter((room) => !above.has(room.room_id));
+
+    for (const room of rooms) above.add(room.room_id);
 
     return { ...view, rooms, moved: rooms.length === 0 && view.rooms.length > 0 };
   });

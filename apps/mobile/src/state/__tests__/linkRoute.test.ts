@@ -58,6 +58,15 @@ function preview(change: Partial<RoomPreview> = {}): RoomPreview {
 }
 
 describe('routeLink', () => {
+  it('a link for one account alone should not open a room only another one has joined', () => {
+    const link = parsePermalink(`https://matrix.to/#/${CLUB}`);
+
+    expect([routeLink(signedIn(), link, ADA), routeLink(signedIn(), link, ADA, true)]).toEqual([
+      { type: 'room', account: HOBBY, roomId: CLUB, eventId: null },
+      { type: 'screen', account: ADA },
+    ]);
+  });
+
   it('should call a link that names nothing in Matrix invalid', () => {
     expect(routeLink(signedIn(), parsePermalink('https://example.org'))).toEqual({
       type: 'invalid',

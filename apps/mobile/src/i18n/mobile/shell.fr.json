@@ -26,5 +26,6 @@
   "mobile.shell.unread_count.other": "{{count}} non lus",
   "mobile.shell.swipe_read": "Lu",
   "mobile.shell.swipe_unread": "Non lu",
-  "mobile.shell.swipe_unmute": "Réactiver"
+  "mobile.shell.swipe_unmute": "Réactiver",
+  "mobile.shell.drafts_failed": "Impossible de lire vos brouillons."
 }

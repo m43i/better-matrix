@@ -17,7 +17,7 @@ import { account as accountOf, avatarId, room as roomOf } from '../state/selecto
 import { timelineId } from '../state/timeline';
 import { font } from '../theme/palette';
 import { Avatar } from '../ui/Avatar';
-import { Divider, EmptyState, IconButton, Touchable } from '../ui/components';
+import { Button, Divider, EmptyState, IconButton, Touchable } from '../ui/components';
 import { useRoomName } from '../ui/displayNames';
 import { Icon } from '../ui/icons';
 import { useNow } from '../ui/shell/useNow';
@@ -34,7 +34,7 @@ export default function DraftsScreen() {
     return data ? listedDrafts(data) : [];
   }, shallow);
 
-  const loading = useStore((s) => (accountOf(s, account)?.drafts ?? null) === null);
+  const status = useStore((s) => accountOf(s, account)?.drafts?.status ?? 'reading');
   useEffect(() => listDrafts(store, account), [store, account]);
 
   return (
@@ -49,12 +49,20 @@ export default function DraftsScreen() {
         keyExtractor={(draft) => timelineId(draft.key)}
         renderItem={({ item }) => <DraftRow account={account} draft={item} now={now} />}
         ListEmptyComponent={
-          <EmptyState
-            icon="pencil"
-            loading={loading}
-            title={loading ? t('info.loading') : t('drafts.empty')}
-            body={loading ? undefined : t('drafts.empty_hint')}
-          />
+          status === 'listed' ? (
+            <EmptyState icon="pencil" title={t('drafts.empty')} body={t('drafts.empty_hint')} />
+          ) : status === 'reading' ? (
+            <EmptyState loading title={t('info.loading')} />
+          ) : (
+            <View style={styles.failed}>
+              <EmptyState icon="pencil" title={t('mobile.shell.drafts_failed')} />
+              <Button
+                testID="drafts-retry"
+                title={t('common.try_again')}
+                onPress={() => listDrafts(store, account)}
+              />
+            </View>
+          )
         }
       />
     </>
@@ -105,37 +113,43 @@ function RoomDraft({
     ]);
 
   return (
-    <Touchable
-      testID={`draft-${id}`}
-      accessibilityRole="button"
-      accessibilityLabel={t('drafts.open', { room: name })}
-      onPress={open}
-      style={styles.row}
-    >
-      {plain ? (
-        <View style={[styles.mark, { backgroundColor: palette.bubbleOwn }]}>
-          <Icon name={room.note_to_self ? 'note' : 'hash'} size={18} color={palette.accent} />
-        </View>
-      ) : (
-        <Avatar account={account} id={avatarId(room)} name={name} media={room.avatar} size={32} />
-      )}
-      <View style={styles.text}>
-        <View style={styles.line}>
-          <Text style={[font.navStrong, styles.name, { color: palette.text }]} numberOfLines={1}>
-            {name}
+    <View style={styles.row}>
+      <Touchable
+        testID={`draft-${id}`}
+        accessibilityRole="button"
+        accessibilityLabel={[
+          t('drafts.open', { room: name }),
+          ...(thread !== null ? [t('drafts.in_thread')] : []),
+          draft.draft.body.trim(),
+        ].join(', ')}
+        onPress={open}
+        style={styles.open}
+      >
+        {plain ? (
+          <View style={[styles.mark, { backgroundColor: palette.bubbleOwn }]}>
+            <Icon name={room.note_to_self ? 'note' : 'hash'} size={18} color={palette.accent} />
+          </View>
+        ) : (
+          <Avatar account={account} id={avatarId(room)} name={name} media={room.avatar} size={32} />
+        )}
+        <View style={styles.text}>
+          <View style={styles.line}>
+            <Text style={[font.navStrong, styles.name, { color: palette.text }]} numberOfLines={1}>
+              {name}
+            </Text>
+            {thread !== null ? (
+              <Text style={[font.meta, { color: palette.textMuted }]}>{t('drafts.in_thread')}</Text>
+            ) : null}
+            <View style={styles.space} />
+            <Text style={[font.meta, { color: palette.textMuted }]}>
+              {listTime(draft.updated_ms, now)}
+            </Text>
+          </View>
+          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={3}>
+            {draft.draft.body.trim()}
           </Text>
-          {thread !== null ? (
-            <Text style={[font.meta, { color: palette.textMuted }]}>{t('drafts.in_thread')}</Text>
-          ) : null}
-          <View style={styles.space} />
-          <Text style={[font.meta, { color: palette.textMuted }]}>
-            {listTime(draft.updated_ms, now)}
-          </Text>
         </View>
-        <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={3}>
-          {draft.draft.body.trim()}
-        </Text>
-      </View>
+      </Touchable>
       <IconButton
         testID={`draft-discard-${id}`}
         icon="trash"
@@ -143,13 +157,16 @@ function RoomDraft({
         color={palette.textMuted}
         onPress={confirmDiscard}
       />
-    </Touchable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   list: { paddingVertical: 8 },
-  row: {
+  failed: { paddingHorizontal: 32, gap: 16 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 8 },
+  open: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,

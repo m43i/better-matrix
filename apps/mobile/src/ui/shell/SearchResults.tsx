@@ -1,8 +1,9 @@
 // What the Search tab finds, in the tab's place while something is typed, as the
 // desktop's top bar lists it: a typed link or address to open (a pasted invitation,
 // `#room:server`), the account's rooms, direct chats (offering the note to self until there is
-// one) and spaces by name, then people from the user directory. Picking one empties the search (`onPicked`); a link is opened by the screen
-// hosting the search (`onLink`), whose jump outlives this list.
+// one) and spaces by name, then people from the user directory. Picking one empties the search
+// (`onPicked`); a link or a chat is opened by the screen hosting the search (`onLink`, `onChat`),
+// whose jump outlives this list.
 
 import type { MessageHit, Person } from '@better-matrix/matrix-native/types';
 import { personName } from '../../state/names';
@@ -49,12 +50,15 @@ export function SearchResults({
   account,
   term,
   onPicked,
+  onChat,
   onLink,
 }: {
   account: AccountData;
   term: string;
   /** A result was picked: the search empties. */
   onPicked: () => void;
+  /** A person or the note to self was picked: the screen empties the search and opens the chat. */
+  onChat: (opening: Promise<string>) => void;
   /**
    * The link result was picked: the screen hosting the search opens it and empties the search,
    * guarding the jump by its own focus, since this list goes away with the search.
@@ -121,15 +125,6 @@ export function SearchResults({
   const loading = busy(people) || messages.status === 'waiting' || messages.status === 'searching';
   const any = foundAny(results);
 
-  const chat = (opening: Promise<string>) => {
-    onPicked();
-    opening.then(
-      (roomId) => router.push(routes.room(id, roomId)),
-      // The notice says why.
-      () => undefined,
-    );
-  };
-
   const render = (item: Item) => {
     switch (item.kind) {
       case 'link':
@@ -162,7 +157,7 @@ export function SearchResults({
             icon="note"
             title={t('note_to_self.name')}
             titleContent={<SearchHighlight text={t('note_to_self.name')} query={term} />}
-            onPress={() => chat(openNoteToSelf(store, id))}
+            onPress={() => onChat(openNoteToSelf(store, id))}
           />
         );
       case 'space':
@@ -234,7 +229,7 @@ export function SearchResults({
                 size={32}
               />
             }
-            onPress={() => chat(openDirectChat(store, id, item.person.id))}
+            onPress={() => onChat(openDirectChat(store, id, item.person.id))}
           />
         );
     }

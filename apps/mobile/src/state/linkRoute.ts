@@ -51,11 +51,15 @@ export function linkAccount(state: State, preferred: AccountId | null = null): A
   return state.accounts[0]?.summary.id ?? null;
 }
 
-/** Where `link` goes, preferring `preferred` (the account it was tapped in). */
+/**
+ * Where `link` goes, preferring `preferred` (the account it was tapped in). With `only`, a room
+ * just another account has joined is looked up for the preferred one, as any other.
+ */
 export function routeLink(
   state: State,
   link: Permalink | null,
   preferred: AccountId | null = null,
+  only = false,
 ): LinkRoute {
   if (link === null) return { type: 'invalid' };
   const account = linkAccount(state, preferred);
@@ -64,7 +68,8 @@ export function routeLink(
   if (link.kind === 'room' && link.id.startsWith('!')) {
     const joined = joinedAccounts(state, link.id, account)[0];
 
-    if (joined !== undefined) return joinedRoute(state, joined, link.id, false, link.event);
+    if (joined !== undefined && (!only || joined === account))
+      return joinedRoute(state, joined, link.id, false, link.event);
   }
 
   return { type: 'screen', account };

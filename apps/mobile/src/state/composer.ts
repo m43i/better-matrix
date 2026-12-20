@@ -116,6 +116,14 @@ export function emptied(composer: ComposerState): ComposerState {
   return { ...EMPTY_COMPOSER, kept: composer.kept, refused: composer.refused };
 }
 
+/** `composer` with its unsent draft thrown away; an edit of a sent message under way stays. */
+export function withoutDraft(composer: ComposerState): ComposerState {
+  if (!composer.editing || !composer.setAside) return emptied(composer);
+  const aside = { draft: '', pills: [], replyTo: null, attachments: [] };
+
+  return { ...composer, setAside: { ...composer.setAside, ...aside } };
+}
+
 /** Whether `composer` holds nothing: no text, reply, files or edit under way. */
 function isEmpty(composer: ComposerState): boolean {
   return (

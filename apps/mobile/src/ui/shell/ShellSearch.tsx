@@ -1,4 +1,4 @@
-// The Search tab's field, iOS: the native header's search bar, never hidden by scrolling. iOS 26
+// The Search tab's field, iOS: the native header's search bar, never hidden by scrolling. iOS 26.1
 // moves it into the tab bar, where the tab's `search` role opens it. What it finds shows in the
 // tab's own content (`SearchResults`), so the list behind stays until something is typed.
 

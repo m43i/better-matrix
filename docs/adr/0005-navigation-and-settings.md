@@ -28,7 +28,7 @@ Date: 2026-11-22
   Signing out comes last, behind a divider and in the danger colour, since it ends the session.
   Everyday destinations don't belong here: saved messages sit beside the top bar's search, as a
   bookmark button lit while the list shows. The search keeps the bar's middle: a spacer as wide
-  as the button balances it. Phones keep saved messages in their account sheet (ADR 0010).
+  as the button balances it. Phones open them from a tile on Home (ADR 0010).
 - **Scope:** what the sidebar lists, filtered in one place (`AccountData::rooms_in`).
   - Home: every direct chat, the rooms in no space, and the rooms of spaces the user added to
     Home (`SidebarLayout::home`, from the room menu's Add to Home, which a room of a space

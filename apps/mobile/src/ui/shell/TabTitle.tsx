@@ -61,6 +61,11 @@ function rowLabel(name: string, unread: number, icon: IconName): ReactElement[] 
   ];
 }
 
+/** An account's heading: how much is unread in it, whatever its spaces say beside each. */
+function withUnread(label: string, unread: number): string {
+  return unread > 0 ? `${label} · ${tp('mobile.shell.unread_count', unread)}` : label;
+}
+
 export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
   const store = useAppStore();
   const palette = usePalette();
@@ -136,7 +141,7 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
               fold && !account.active ? (
                 <Menu
                   key={account.summary.id}
-                  label={account.summary.id}
+                  label={withUnread(account.summary.id, account.unread)}
                   systemImage={icons.user.ios}
                 >
                   {scopes(account)}
@@ -144,7 +149,7 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
               ) : (
                 <Section
                   key={account.summary.id}
-                  title={`${nameOf(account)} · ${account.summary.id}`}
+                  title={withUnread(`${nameOf(account)} · ${account.summary.id}`, account.unread)}
                 >
                   {scopes(account)}
                 </Section>

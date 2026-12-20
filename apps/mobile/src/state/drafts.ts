@@ -8,7 +8,7 @@ import { type ComposerState, EMPTY_COMPOSER } from './composer';
 import { type EditDraft, editDraft } from './format';
 import { type DraftPill, escapeHtml, livePills, pillAt, placePills } from './pills';
 import { timelineId } from './timeline';
-import type { AccountData } from './types';
+import type { AccountData, DraftList } from './types';
 
 /** How often a draft that keeps changing is written to the store. */
 export const KEEP_EVERY_MS = 500;
@@ -111,24 +111,47 @@ export function withKeptDraft(composer: ComposerState | undefined, draft: Draft)
   return { ...current, draft: kept.draft, pills: kept.pills };
 }
 
+/** An account's drafts while the store reads them, keeping what a failed read left. */
+export function readingDrafts(list: DraftList | null): DraftList {
+  return { status: 'reading', kept: list?.kept ?? [], written: list?.written ?? [] };
+}
+
 /**
- * A list of kept drafts after the app wrote the one of `key`: it comes first as `draft`, or goes
- * with none. The one written last is first, as the engine lists them.
+ * An account's drafts after the app wrote the one of `key`: it comes first as `draft`, or goes
+ * with none.
  */
-export function withDraftWritten(
-  drafts: readonly KeptDraft[],
+export function draftWritten(
+  list: DraftList,
   key: TimelineKey,
   draft: Draft | null,
   now: number,
-): KeptDraft[] {
-  const others = drafts.filter((kept) => timelineId(kept.key) !== timelineId(key));
+): DraftList {
+  const id = timelineId(key);
+  const others = list.kept.filter((kept) => timelineId(kept.key) !== id);
 
-  return draft ? [{ key, draft, updated_ms: now }, ...others] : others;
+  return {
+    ...list,
+    kept: draft ? [{ key, draft, updated_ms: now }, ...others] : others,
+    written: list.status === 'listed' ? [] : [...list.written, id],
+  };
+}
+
+/** An account's drafts once the store listed `drafts`: what the app wrote meanwhile is newer. */
+export function draftsListed(list: DraftList | null, drafts: readonly KeptDraft[]): DraftList {
+  const written = new Set(list?.written);
+  const meanwhile = list?.kept.filter((kept) => written.has(timelineId(kept.key))) ?? [];
+  const stored = drafts.filter((kept) => !written.has(timelineId(kept.key)));
+
+  return {
+    status: 'listed',
+    kept: [...meanwhile, ...stored].sort((a, b) => b.updated_ms - a.updated_ms),
+    written: [],
+  };
 }
 
 /** The drafts the Drafts page lists: those of rooms the account is still in. */
 export function listedDrafts(account: Pick<AccountData, 'drafts' | 'rooms'>): KeptDraft[] {
   const rooms = new Set(account.rooms.map((room) => room.room_id));
 
-  return (account.drafts ?? []).filter((draft) => rooms.has(draft.key.room_id));
+  return (account.drafts?.kept ?? []).filter((draft) => rooms.has(draft.key.room_id));
 }

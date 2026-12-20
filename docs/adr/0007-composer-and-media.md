@@ -589,8 +589,10 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   (sidebar row, ADR 0005) lists the drafts of rooms the account is in: where (room, direct chat
   or thread), the text, and when. A row opens its room and thread, the draft back in the
   composer; its bin asks first (`Confirm::DiscardDraft`), then forgets the draft in the store and
-  drops the reply and files set aside with it (`State::discard_draft`), so a read still on its way doesn't bring it back. Phones list no
-  drafts yet; they ignore `Event::Drafts`.
+  drops the reply and files set aside with it (`State::discard_draft`), so a read still on its way doesn't bring it back. Phones
+  list them the same way (`state/drafts.ts`), from a tile on Home: asked when Home or the page
+  first shows, again after a failure (the page offers it); discarding there leaves an edit of a
+  sent message under way alone.
 - **Uploads:** `Outgoing::File` carries an `Upload`, a path on disk or bytes with a name.
   - An upload whose name says it is a picture shows in the composer as a 64-point thumbnail,
     the picture alone cropped square with rounded corners and its remove button over its corner
