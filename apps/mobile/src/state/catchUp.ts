@@ -3,7 +3,7 @@
 // under the user's finger never changes: conversations newly unread go to its end, ones read
 // elsewhere leave it.
 
-import type { Message, TimelineEntry } from '@better-matrix/matrix-native/types';
+import type { Message, RoomSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
 
 import type { Timeline } from './types';
 import { type UnreadThreads, unreadThreads } from './unreadThreads';
@@ -75,13 +75,16 @@ export type CardContent =
       more: boolean;
     };
 
+/** How much of a conversation is unread. */
+type News = Pick<RoomSummary, 'unread' | 'mentions'>;
+
 /**
  * What is new in a conversation. Not from a timeline still opening, or that couldn't be: it keeps
  * what it had when it was last open, which the user may have read.
  */
 export function cardContent(
   timeline: Timeline,
-  unread: number,
+  news: News,
   ignored: readonly string[],
   latest?: Message,
 ): CardContent {
@@ -89,7 +92,7 @@ export function cardContent(
 
   if (timeline.opening) return { kind: 'loading' };
   const threads = unreadThreads(timeline.entries, ignored, latest);
-  const messages = newMessages(timeline, unread, threads !== null);
+  const messages = newMessages(timeline, news, threads !== null);
 
   if (!threads && messages.length === 0) {
     if (timeline.historyError !== null) return { kind: 'failed' };
@@ -99,19 +102,19 @@ export function cardContent(
       return { kind: 'loading' };
   }
 
-  const more = messages.length === 0 && unread > (threads?.count ?? 0);
+  const more = Math.max(news.unread, news.mentions) > messages.length + (threads?.count ?? 0);
 
   return { kind: 'shown', threads, messages, more };
 }
 
 /**
  * The messages to show, oldest first: those after where the user read to, or the newest `unread`
- * while that isn't loaded, at least the newest one (a conversation the user marked unread). With
- * something unread `inThreads` the count doesn't say how many: the replies are in it.
+ * while that isn't loaded. With something unread `inThreads` the count doesn't say how many: the
+ * replies are in it. A conversation the user only marked unread shows its last message.
  */
 function newMessages(
   { entries, readBoundary }: Timeline,
-  unread: number,
+  { unread, mentions }: News,
   inThreads: boolean,
 ): Message[] {
   const messages = (from: readonly TimelineEntry[]) =>
@@ -131,7 +134,10 @@ function newMessages(
 
   const since = read < 0 ? [] : messages(entries.slice(read + 1));
 
-  if (since.length > 0 || inThreads || (read >= 0 && unread > 0)) return since;
+  if (since.length > 0 || inThreads) return since;
 
-  return messages(entries).slice(-Math.max(unread, 1));
+  if (unread === 0 && mentions === 0) return messages(entries).slice(-1);
+
+  // What is new came before (an edit may mention the user), or isn't loaded.
+  return read >= 0 || unread === 0 ? [] : messages(entries).slice(-unread);
 }

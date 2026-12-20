@@ -70,8 +70,12 @@ describe('a card', () => {
 
   const marker: TimelineEntry = { id: 'marker', kind: { type: 'ReadMarker' } };
 
-  const content = (entries: TimelineEntry[], unread: number, timeline?: Partial<Timeline>) =>
-    cardContent({ ...EMPTY_TIMELINE, entries, ...timeline }, unread, []);
+  const content = (
+    entries: TimelineEntry[],
+    unread: number,
+    timeline?: Partial<Timeline>,
+    mentions = 0,
+  ) => cardContent({ ...EMPTY_TIMELINE, entries, ...timeline }, { unread, mentions }, []);
 
   const shown = (entries: TimelineEntry[], unread: number, timeline?: Partial<Timeline>) => {
     const card = content(entries, unread, timeline);
@@ -110,7 +114,7 @@ describe('a card', () => {
 
   it('should show new messages beside an unread thread', () => {
     const entries = [said('$1', {}), said('$2'), said('$3')];
-    expect(content(entries, 4, readTo('$1'))).toMatchObject({
+    expect(content(entries, 3, readTo('$1'))).toMatchObject({
       messages: [{ event_id: '$2' }, { event_id: '$3' }],
       more: false,
     });
@@ -124,6 +128,26 @@ describe('a card', () => {
       messages: [],
       more: true,
     });
+  });
+
+  it('should say when it shows only some of what is unread', () => {
+    const entries = [said('$1'), said('$2')];
+    expect(content(entries, 60)).toMatchObject({
+      messages: [{ event_id: '$1' }, { event_id: '$2' }],
+      more: true,
+    });
+    // A new message, and a reply in a thread not loaded.
+    expect(content(entries, 2, readTo('$1'))).toMatchObject({
+      messages: [{ event_id: '$2' }],
+      more: true,
+    });
+    expect(content(entries, 1, readTo('$1'))).toMatchObject({ more: false });
+  });
+
+  it('should not show a message already read when only an edit mentioned the user', () => {
+    const entries = [said('$1'), said('$2')];
+    expect(content(entries, 0, readTo('$2'), 1)).toMatchObject({ messages: [], more: true });
+    expect(content(entries, 0, {}, 1)).toMatchObject({ messages: [], more: true });
   });
 
   it('should know where the user read to from a message that is hidden', () => {

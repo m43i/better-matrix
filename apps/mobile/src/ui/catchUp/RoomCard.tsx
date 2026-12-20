@@ -48,8 +48,8 @@ export function RoomCard({
   );
 
   const content = useMemo(
-    () => cardContent(timeline, unread, ignored, latest),
-    [timeline, unread, ignored, latest],
+    () => cardContent(timeline, room, ignored, latest),
+    [timeline, room, ignored, latest],
   );
 
   // Before it is drawn: what the timeline kept from before isn't new.
@@ -109,7 +109,13 @@ export function RoomCard({
           {content.threads ? (
             <UnreadThread account={account} roomId={roomId} unread={content.threads} inset={0} />
           ) : null}
-          {content.more ? <EmptyState icon="chat" title={t('mobile.shell.catch_up_more')} /> : null}
+          {!content.more ? null : content.messages.length === 0 ? (
+            <EmptyState icon="chat" title={t('mobile.shell.catch_up_more')} />
+          ) : (
+            <Text style={[font.meta, styles.more, { color: palette.textMuted }]}>
+              {t('mobile.shell.catch_up_more')}
+            </Text>
+          )}
           <ScrollView contentContainerStyle={styles.messages}>
             {content.messages.map((message) => (
               <Pressable
@@ -174,6 +180,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  more: { paddingHorizontal: 16, paddingTop: 16 },
   messages: { padding: 16, gap: 16 },
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   text: { flex: 1, gap: 2 },

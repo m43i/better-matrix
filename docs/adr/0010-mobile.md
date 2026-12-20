@@ -70,8 +70,8 @@ Date: 2026-11-16
     took the height the rooms need.
   - _Catch up_ (`state/catchUp.ts`, `ui/catchUp`)_:_ the account's unread conversations, whatever
     scope they are in, as a deck of cards in Home's Unread order. A card shows what is new in its
-    room, from its timeline (`cardContent`), under its unread threads (`unreadThreads`), paging back until there is a message; what is unread but can't be shown (in a
-    thread not loaded) it says is there. The one under it
+    room, from its timeline (`cardContent`), under its unread threads (`unreadThreads`), paging back until there is a message. When
+    more is unread than it shows (further back, or in a thread not loaded) it says so. The one under it
     loads meanwhile. Swiped right a conversation is read whole (`MarkRoomRead`) as it is let go: what
     comes after that stays unread. Left it stays unread; two buttons do the same. The
     deck keeps its order while it is open (`dealt`), so the card under a finger never changes:

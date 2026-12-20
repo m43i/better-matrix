@@ -136,13 +136,16 @@ function RoomPeople({ account, roomId }: InRoomProps) {
         ItemSeparatorComponent={({ leadingItem }: { leadingItem?: Row }) =>
           leadingItem?.kind === 'heading' ? null : <Divider inset={68} />
         }
-        ListEmptyComponent={
+        ListHeaderComponent={
           gone && failed ? (
             <View style={styles.failed}>
               <EmptyState icon="alert" title={t('mobile.people.members_failed')} />
               <Button title={t('common.try_again')} onPress={() => setFailed(false)} />
             </View>
-          ) : gone ? (
+          ) : undefined
+        }
+        ListEmptyComponent={
+          gone && failed ? undefined : gone ? (
             <EmptyState loading title={t('members.loading')} />
           ) : (
             <EmptyState icon="users" title={t('mobile.people.no_members')} />

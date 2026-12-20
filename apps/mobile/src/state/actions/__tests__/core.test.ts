@@ -207,7 +207,10 @@ describe('loadOlder', () => {
 
 it('a Catch up card should load until a page of its conversation has something to show', async () => {
   const { store, engine, sent } = setup();
-  const card = () => cardContent(timeline(store.getState(), ADA, room), 1, []);
+
+  const card = () =>
+    cardContent(timeline(store.getState(), ADA, room), { unread: 1, mentions: 0 }, []);
+
   const loaded = { account: ADA, key: room, reached_start: false };
   openTimeline(store, ADA, room);
   engine.emit({ type: 'Finished', data: { request: sent[0]!.request, result: { Ok: null } } });
