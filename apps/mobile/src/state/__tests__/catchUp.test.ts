@@ -148,6 +148,13 @@ describe('a card', () => {
     expect(content(after, 1)).toMatchObject({ more: false });
   });
 
+  it('should say that something may be missing when more follows the marker than is unread', () => {
+    // Read to its end from below, the marker stayed; then a reply in a thread not loaded came, and
+    // one message.
+    const entries = [said('$1'), marker, said('$2'), said('$3'), said('$4')];
+    expect(content(entries, 2)).toMatchObject({ messages: { length: 3 }, more: true });
+  });
+
   it('should show only the newest message for sure when the room was read to a reply in a thread', () => {
     const boundary = { readBoundary: { kind: 'unresolved', eventId: '$reply' } as const };
     const entries = [said('$1'), said('$2'), said('$3')];

@@ -76,7 +76,7 @@ export type CardContent =
       kind: 'shown';
       threads: UnreadThreads | null;
       messages: Message[];
-      /** More is unread than `messages`: which messages those are can't be told. */
+      /** Something unread may not be among `messages`. */
       more: boolean;
     };
 
@@ -108,9 +108,10 @@ export function cardContent(
       return { kind: 'loading' };
   }
 
-  // The replies of unread threads aren't on the card, and may not be in the count.
+  // Off only when the messages are just those counted. The replies of unread threads aren't among
+  // them, and more messages than unread ones may hide a reply: some of them were read.
   const more =
-    news.unread > unreadAmong(account, messages).length ||
+    (news.unread > 0 && news.unread !== unreadAmong(account, messages).length) ||
     news.mentions > messages.filter((message) => message.highlighted).length;
 
   return { kind: 'shown', threads, messages, more };

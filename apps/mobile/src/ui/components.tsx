@@ -115,7 +115,7 @@ export function Button({
       ) : (
         <View style={styles.buttonContent}>
           {icon ? <Icon name={icon} size={18} color={fg} /> : null}
-          <Text style={[font.bodyStrong, { color: fg }]}>{title}</Text>
+          <Text style={[font.bodyStrong, styles.buttonTitle, { color: fg }]}>{title}</Text>
         </View>
       )}
     </Pressable>
@@ -447,6 +447,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   buttonSmall: { minHeight: 34, paddingHorizontal: 12, borderRadius: 8 },
+  // A long title wraps in a narrow button.
+  buttonTitle: { flexShrink: 1 },
   buttonContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   field: { gap: 6 },
   input: {

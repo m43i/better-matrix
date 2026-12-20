@@ -40,6 +40,8 @@ function RoomPeople({ account, roomId }: InRoomProps) {
   // A list may hold some of them only, as an invitation from elsewhere left it.
   const gone = !members?.complete;
   const [failed, setFailed] = useState(false);
+
+  if (failed && !gone) setFailed(false);
   useEffect(() => {
     if (gone && !failed) listAllMembers(store, account, roomId, () => setFailed(true));
   }, [store, account, roomId, gone, failed]);
