@@ -40,5 +40,6 @@
   "mobile.shell.catch_up_keep": "Ungelesen lassen",
   "mobile.shell.catch_up_kept.one": "{{count}} Unterhaltung ungelesen gelassen",
   "mobile.shell.catch_up_kept.other": "{{count}} Unterhaltungen ungelesen gelassen",
+  "mobile.shell.catch_up_elsewhere": "Das Neue lässt sich hier nicht zeigen. Öffne die Unterhaltung, um es zu sehen.",
   "mobile.shell.catch_up_failed": "{{room}} konnte nicht als gelesen markiert werden. Die Karte kommt noch einmal."
 }

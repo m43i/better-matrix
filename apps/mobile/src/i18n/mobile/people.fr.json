@@ -11,6 +11,7 @@
   "mobile.people.invited_to": "{{name}} a été invité·e dans {{room}}.",
   "mobile.people.space": "Espace",
   "mobile.people.no_space": "Aucun",
+  "mobile.people.members_failed": "Impossible de charger les personnes.",
   "mobile.people.no_members": "Personne ne correspond à votre recherche.",
   "mobile.people.verify": "Vérifier",
   "mobile.people.verify_hint": "Vérifiez que {{name}} est bien la personne qu'elle prétend être, en scannant un code QR ou en comparant des emoji ensemble.",

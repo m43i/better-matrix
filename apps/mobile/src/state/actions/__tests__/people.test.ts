@@ -95,6 +95,16 @@ describe('people actions', () => {
     expect(app.sent.length).toBe(before);
   });
 
+  it('should say that the members could not be fetched to who asked alone', async () => {
+    const app = setUp();
+    const failed = jest.fn();
+    listAllMembers(app.store, ADA, ROOM, failed);
+    const { request } = last(app);
+    app.engine.emit({ type: 'Finished', data: { request, result: { Err: 'offline' } } });
+    await Promise.resolve();
+    expect([failed.mock.calls.length, app.store.getState().notices]).toEqual([1, []]);
+  });
+
   it('should end the threads loading with an empty list when listing them fails', async () => {
     const app = setUp();
     listThreads(app.store, ADA, ROOM);

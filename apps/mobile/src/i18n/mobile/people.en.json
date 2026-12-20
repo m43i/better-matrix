@@ -11,6 +11,7 @@
   "mobile.people.invited_to": "{{name}} was invited to {{room}}.",
   "mobile.people.space": "Space",
   "mobile.people.no_space": "None",
+  "mobile.people.members_failed": "The people couldn’t be loaded.",
   "mobile.people.no_members": "Nobody matches your search.",
   "mobile.people.verify": "Verify",
   "mobile.people.verify_hint": "Verify that {{name}} is who they say, by scanning a QR code or comparing emoji together.",

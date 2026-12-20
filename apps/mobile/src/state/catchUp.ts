@@ -87,8 +87,9 @@ export function cardContent(
   if (!threads && messages.length === 0) {
     if (timeline.historyError !== null) return { kind: 'failed' };
 
-    // A page of history may hold nothing to show: the card asks for the next one.
-    if (!timeline.reachedStart) return { kind: 'loading' };
+    // A page of history may hold no messages: the card asks for the next one.
+    if (!timeline.reachedStart && !timeline.entries.some(({ kind }) => kind.type === 'Message'))
+      return { kind: 'loading' };
   }
 
   return { kind: 'shown', threads, messages };
@@ -97,7 +98,7 @@ export function cardContent(
 /**
  * The messages to show, oldest first: those after where the user read to, or the newest `unread`
  * while that isn't loaded, at least the newest one (a conversation the user marked unread)
- * unless what is unread is in `threads`.
+ * unless what is unread is in `threads`. None when what is unread is in a thread not loaded.
  */
 function newMessages(
   { entries, readBoundary }: Timeline,
@@ -119,7 +120,7 @@ function newMessages(
 
   const since = read < 0 ? [] : messages(entries.slice(read + 1));
 
-  if (since.length > 0 || (read >= 0 && threads > 0)) return since;
+  if (since.length > 0 || (read >= 0 && (threads > 0 || unread > 0))) return since;
   // At least one message is unread in each of the threads.
   const newest = Math.max(unread - threads, threads > 0 ? 0 : 1);
 

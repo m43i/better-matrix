@@ -16,6 +16,7 @@ import { shownFiles } from '../state/selectors';
 import { Divider, EmptyState } from '../ui/components';
 import { inRoom, type InRoomProps } from '../ui/inRoom';
 import { FileRow } from '../ui/people/details';
+import { useShown } from '../ui/useShown';
 
 export default inRoom(RoomFiles);
 
@@ -25,6 +26,7 @@ function RoomFiles({ account, roomId }: InRoomProps) {
   // What people the user ignores shared stays out of the list (ADR 0011).
   const files = useStore((s) => shownFiles(s, account, roomId));
   const [sharing, setSharing] = useState<string | null>(null);
+  const shown = useShown();
   useEffect(() => listFiles(store, account, roomId), [store, account, roomId]);
 
   const openFile = (file: SharedFile) => {
@@ -38,7 +40,9 @@ function RoomFiles({ account, roomId }: InRoomProps) {
     setSharing(file.event_id);
     fileForSharing(store, account, file.attachment)
       .then((uri) =>
-        uri ? Sharing.shareAsync(uri, { dialogTitle: file.attachment.name }) : undefined,
+        uri && shown.current
+          ? Sharing.shareAsync(uri, { dialogTitle: file.attachment.name })
+          : undefined,
       )
       // Closing the share sheet without sharing is no failure; a failed fetch was told already.
       .catch(() => {})

@@ -104,6 +104,8 @@ export function RoomCard({
         </View>
       ) : content.kind === 'loading' ? (
         <EmptyState loading title={t('timeline.loading')} />
+      ) : !content.threads && content.messages.length === 0 ? (
+        <EmptyState icon="chat" title={t('mobile.shell.catch_up_elsewhere')} />
       ) : (
         <>
           {content.threads ? (

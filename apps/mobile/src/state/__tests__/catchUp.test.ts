@@ -101,6 +101,10 @@ describe('a card', () => {
     expect(shown(entries, 2, readTo('$2'))).toEqual([]);
   });
 
+  it('should not show a message already read when what is unread is in a thread not loaded', () => {
+    expect(shown([said('$1'), said('$2')], 1, readTo('$2'))).toEqual([]);
+  });
+
   it('should show new messages beside an unread thread', () => {
     const entries = [said('$1', {}), said('$2'), said('$3')];
     expect(shown(entries, 2)).toEqual(['$3']);

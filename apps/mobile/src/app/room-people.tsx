@@ -4,7 +4,7 @@
 import type { Moderation, RoomMember } from '@better-matrix/matrix-native/types';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, FlatList, Platform, StyleSheet, Text } from 'react-native';
+import { Alert, FlatList, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { routes } from '../routes';
@@ -14,7 +14,7 @@ import { useAppStore, useStore } from '../state/react';
 import { account as accountOf } from '../state/selectors';
 import { font } from '../theme/palette';
 import { RequestRow } from '../ui/admin/RequestRow';
-import { Divider, EmptyState } from '../ui/components';
+import { Button, Divider, EmptyState } from '../ui/components';
 import { inRoom, type InRoomProps } from '../ui/inRoom';
 import { MemberRow } from '../ui/people/rows';
 import { ShellSearch } from '../ui/shell/ShellSearch';
@@ -38,9 +38,10 @@ function RoomPeople({ account, roomId }: InRoomProps) {
   // Sync changing who is in the room drops the list (a request approved, someone unbanned): it is
   // asked for again while the screen shows.
   const gone = members === undefined;
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (gone) listAllMembers(store, account, roomId);
-  }, [store, account, roomId, gone]);
+    if (gone && !failed) listAllMembers(store, account, roomId, () => setFailed(true));
+  }, [store, account, roomId, gone, failed]);
 
   const act = (member: RoomMember, action: Moderation) => {
     const run = () => moderate(store, account, roomId, member.person.id, action).catch(() => {});
@@ -135,7 +136,12 @@ function RoomPeople({ account, roomId }: InRoomProps) {
           leadingItem?.kind === 'heading' ? null : <Divider inset={68} />
         }
         ListEmptyComponent={
-          gone ? (
+          gone && failed ? (
+            <View style={styles.failed}>
+              <EmptyState icon="alert" title={t('mobile.people.members_failed')} />
+              <Button title={t('common.try_again')} onPress={() => setFailed(false)} />
+            </View>
+          ) : gone ? (
             <EmptyState loading title={t('members.loading')} />
           ) : (
             <EmptyState icon="users" title={t('mobile.people.no_members')} />
@@ -219,4 +225,5 @@ function RoomPeople({ account, roomId }: InRoomProps) {
 const styles = StyleSheet.create({
   list: { paddingBottom: 32 },
   heading: { marginTop: 14, marginBottom: 4, marginHorizontal: 18 },
+  failed: { padding: 24, gap: 16 },
 });

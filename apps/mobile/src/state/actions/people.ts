@@ -53,15 +53,20 @@ export async function attempt(
 
 // ----- a room's details ----------------------------------------------------------------------
 
-/** Fetches everyone in a room, unless the account's list already has them all. */
-export function listAllMembers(store: Store, account: AccountId, roomId: string): void {
+/**
+ * Fetches everyone in a room, unless the account's list already has them all. A failure is told
+ * to `failed` alone.
+ */
+export function listAllMembers(
+  store: Store,
+  account: AccountId,
+  roomId: string,
+  failed: () => void = () => {},
+): void {
   const known = store.getState().accounts.find((a) => a.summary.id === account)?.members[roomId];
 
   if (known?.complete) return;
-  store.send(
-    { type: 'ListMembers', data: { account, room_id: roomId, all: true } },
-    { quiet: true },
-  );
+  store.run({ type: 'ListMembers', data: { account, room_id: roomId, all: true } }).catch(failed);
 }
 
 /** Fetches a room's threads afresh. A failure ends the loading with an empty list, and says why. */
