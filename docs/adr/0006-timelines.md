@@ -29,7 +29,11 @@ see who is typing there.
   - The desktop applies them to a mirror (`RoomTimeline::apply`). Entries it doesn't draw stay
     as `Other`, so indices line up.
   - Sync reports each room's newest message (`Event::LatestMessage`) for the room list and the
-    overview, which open no timeline. Across restarts the room list's order comes from the
+    overview, which open no timeline. It says whether the same sender sent files of its kind right
+    before it (`Message::several`: at most five minutes earlier, in the same timeline, nothing
+    said between), from the events it came with and the room's event cache, so previews can say
+    "Sent images". The apps' own timelines don't work that out again: a file's preview is sync's
+    copy of the message, even while its timeline is open. Across restarts the room list's order comes from the
     store's latest event (`RoomSummary::activity_ms`; the room list re-reads a room when the SDK
     says its latest event changed). That latest event, when it is a message, is reported as
     `LatestMessage` too, once per event (the room cache holds what was reported): from the start,

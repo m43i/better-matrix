@@ -73,6 +73,11 @@ thread: ThreadSummary | null,
  */
 unread_thread?: string, 
 /**
+ * On a room preview, whether its sender sent others of its [`NotificationKind`] right before
+ * this attachment, which the preview then says together ("Sent images").
+ */
+several?: boolean, 
+/**
  * It mentions the account (by name, `@room` or the account's keywords), as the
  * account's push rules decide.
  */

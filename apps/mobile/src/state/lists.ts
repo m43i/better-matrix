@@ -12,6 +12,7 @@ import type {
 import { locale, t } from '../i18n';
 import { spoilerSafeText } from './html';
 import { AS_SET, type NameFormat, roomName } from './names';
+import { kindOf, mediaWords } from './kinds';
 import { fuzzyMatch } from './search';
 import { byRecency } from './sections';
 import { hides } from './selectors';
@@ -24,7 +25,7 @@ function oneLine(text: string): string {
 
 /**
  * A message as one line of plain text, as the desktop's overview shows it: a spoiler as
- * `[Spoiler]`, never its words.
+ * `[Spoiler]`, never its words, and a file by what it is ("Sent an image"), never its name.
  */
 export function messageText(message: Message, sender = message.sender_name): string {
   const content = message.content;
@@ -36,9 +37,9 @@ export function messageText(message: Message, sender = message.sender_name): str
     case 'Emote':
       return `* ${sender} ${oneLine(spoilerSafeText(content.data.body, content.data.html))}`;
     case 'Location':
-      return content.data.description ?? t('mobile.conversation.location');
+      return content.data.description ?? mediaWords('Location', false);
     case 'Attachment':
-      return content.data.name;
+      return mediaWords(kindOf(content), message.several ?? false);
     case 'Poll':
       return content.data.question;
     case 'Redacted':

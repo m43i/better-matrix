@@ -444,6 +444,8 @@ function dm(id: string, withId: string, name: string, unread: number): RoomSumma
     kind: 'Direct',
     name_from_member: true,
     dm_users: [withId],
+    member_count: 2,
+    active_member_count: 2,
   };
 }
 

@@ -4,11 +4,15 @@
 //!
 //! [`Shell::notify`]: crate::platform::Shell::notify
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use matrix_core::{AccountId, Command, IncomingCall, MediaRef, Notification, NotificationKind, RequestId, TimelineKey};
+use matrix_core::{
+    AccountId, Command, IncomingCall, Location, MediaRef, Message, MessageContent, Notification, NotificationKind,
+    RequestId, TimelineKey,
+};
 use rune::Tx;
 
 use super::accounts::attention_count;
@@ -43,24 +47,74 @@ pub(crate) fn message_text(kind: NotificationKind, one_to_one: bool, sender: &st
         (Kind::Emote, _) => tf!("notify.emote", sender = sender, body = body),
         (Kind::Poll, true) => tf!("notify.kind.poll", body = body),
         (Kind::Poll, false) => tf!("notify.kind_by.poll", sender = sender, body = body),
-        (Kind::Image, true) => t!("notify.kind.image").to_owned(),
-        (Kind::Image, false) => tf!("notify.kind_by.image", sender = sender),
-        (Kind::Video, true) => t!("notify.kind.video").to_owned(),
-        (Kind::Video, false) => tf!("notify.kind_by.video", sender = sender),
-        (Kind::Audio, true) => t!("notify.kind.audio").to_owned(),
-        (Kind::Audio, false) => tf!("notify.kind_by.audio", sender = sender),
-        (Kind::Voice, true) => t!("notify.kind.voice").to_owned(),
-        (Kind::Voice, false) => tf!("notify.kind_by.voice", sender = sender),
-        (Kind::File, true) => t!("notify.kind.file").to_owned(),
-        (Kind::File, false) => tf!("notify.kind_by.file", sender = sender),
-        (Kind::Sticker, true) => t!("notify.kind.sticker").to_owned(),
-        (Kind::Sticker, false) => tf!("notify.kind_by.sticker", sender = sender),
-        (Kind::Location, true) => t!("notify.kind.location").to_owned(),
-        (Kind::Location, false) => tf!("notify.kind_by.location", sender = sender),
+        (media, true) => media_text(media, false).to_owned(),
+        (media, false) => media_text_by(media, false, sender),
     }
 }
 
-/// A message as one line of its conversation's notification: in a group, after its sender
+/// What media says without its sender, one or `several` sent together; empty for what has words
+/// of its own.
+fn media_text(kind: NotificationKind, several: bool) -> &'static str {
+    use NotificationKind as Kind;
+    match (kind, several) {
+        (Kind::Text | Kind::Emote | Kind::Poll, _) => "",
+        (Kind::Image, false) => t!("notify.kind.image"),
+        (Kind::Image, true) => t!("notify.kinds.image"),
+        (Kind::Video, false) => t!("notify.kind.video"),
+        (Kind::Video, true) => t!("notify.kinds.video"),
+        (Kind::Audio, false) => t!("notify.kind.audio"),
+        (Kind::Audio, true) => t!("notify.kinds.audio"),
+        (Kind::Voice, false) => t!("notify.kind.voice"),
+        (Kind::Voice, true) => t!("notify.kinds.voice"),
+        (Kind::File, false) => t!("notify.kind.file"),
+        (Kind::File, true) => t!("notify.kinds.file"),
+        (Kind::Sticker, _) => t!("notify.kind.sticker"),
+        (Kind::Location, _) => t!("notify.kind.location"),
+    }
+}
+
+/// [`media_text`] after its `sender`'s name.
+fn media_text_by(kind: NotificationKind, several: bool, sender: &str) -> String {
+    use NotificationKind as Kind;
+    match (kind, several) {
+        (Kind::Text | Kind::Emote | Kind::Poll, _) => String::new(),
+        (Kind::Image, false) => tf!("notify.kind_by.image", sender = sender),
+        (Kind::Image, true) => tf!("notify.kinds_by.image", sender = sender),
+        (Kind::Video, false) => tf!("notify.kind_by.video", sender = sender),
+        (Kind::Video, true) => tf!("notify.kinds_by.video", sender = sender),
+        (Kind::Audio, false) => tf!("notify.kind_by.audio", sender = sender),
+        (Kind::Audio, true) => tf!("notify.kinds_by.audio", sender = sender),
+        (Kind::Voice, false) => tf!("notify.kind_by.voice", sender = sender),
+        (Kind::Voice, true) => tf!("notify.kinds_by.voice", sender = sender),
+        (Kind::File, false) => tf!("notify.kind_by.file", sender = sender),
+        (Kind::File, true) => tf!("notify.kinds_by.file", sender = sender),
+        (Kind::Sticker, _) => tf!("notify.kind_by.sticker", sender = sender),
+        (Kind::Location, _) => tf!("notify.kind_by.location", sender = sender),
+    }
+}
+
+/// What a message says where a list previews it: media by its kind, as its notification does,
+/// unless a place has a name; everything else its plain text.
+pub(crate) fn preview_text(message: &Message) -> Cow<'_, str> {
+    match &message.content {
+        MessageContent::Call(card) => Cow::Borrowed(super::call_title(card)),
+        MessageContent::Location(Location { description: Some(name), .. }) => Cow::Borrowed(name),
+        content => match NotificationKind::of(content).0 {
+            kind if kind.is_media() => Cow::Borrowed(media_text(kind, message.several)),
+            _ => content.plain(),
+        },
+    }
+}
+
+/// `words` after the emoji of what it is about, if it isn't text: a notification has no icons.
+fn marked(kind: NotificationKind, words: String) -> String {
+    match kind.emoji() {
+        Some(emoji) => format!("{emoji} {words}"),
+        None => words,
+    }
+}
+
+/// A message in a notification that lists several of its conversation's: in a group by whom,
 /// unless its words name them already.
 fn message_line(kind: NotificationKind, one_to_one: bool, sender: &str, body: &str) -> String {
     let text = message_text(kind, one_to_one, sender, body);
@@ -111,6 +165,9 @@ struct Line {
     /// Its words alone ([`message_text`]), and as one line among others ([`message_line`]).
     text: String,
     line: String,
+    /// The kind of media its words only name: next to others of it from the same sender, they
+    /// share one line ("Grace sent images").
+    unnamed: Option<NotificationKind>,
     /// The message, as the notification's actions take it.
     kind: ToastKind,
     /// Its sender's picture.
@@ -294,8 +351,9 @@ impl State {
         let (kind, one_to_one, body) = (notification.kind, notification.one_to_one, notification.body);
         let line = Line {
             sent_ms: notification.sent_ms,
-            text: message_text(kind, one_to_one, &sender, &body),
-            line: message_line(kind, one_to_one, &sender, &body),
+            text: marked(kind, message_text(kind, one_to_one, &sender, &body)),
+            line: marked(kind, message_line(kind, one_to_one, &sender, &body)),
+            unnamed: (kind.is_media() && body.trim().is_empty()).then_some(kind),
             sender,
             kind: ToastKind::Message { event_id: notification.event_id, thread_root: notification.thread_root },
             avatar: notification.sender_avatar,
@@ -318,7 +376,23 @@ impl State {
             1 if unseen.one_to_one => (newest.sender.clone(), newest.text.clone()),
             1 => (tf!("notify.message_in_room", sender = newest.sender, room = unseen.room_name), newest.text.clone()),
             _ => {
-                let lines = unseen.lines.iter().map(|line| line.line.as_str()).collect::<Vec<_>>().join("\n");
+                let lines = unseen.lines.iter().collect::<Vec<_>>();
+                let lines = lines
+                    .chunk_by(|a, b| a.unnamed.is_some() && (a.unnamed, &a.sender) == (b.unnamed, &b.sender))
+                    .filter_map(|run| match run {
+                        [line] => Some(line.line.clone()),
+                        [line, ..] => line.unnamed.map(|kind| {
+                            let words = if unseen.one_to_one {
+                                media_text(kind, true).to_owned()
+                            } else {
+                                media_text_by(kind, true, &line.sender)
+                            };
+                            marked(kind, words)
+                        }),
+                        [] => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 (if unseen.one_to_one { newest.sender.clone() } else { unseen.room_name.clone() }, lines)
             }
         };

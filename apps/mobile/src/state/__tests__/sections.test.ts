@@ -8,6 +8,7 @@ import {
   spaceSummary,
   summary,
   timelineOf,
+  withContent,
 } from '../../test/fixtures';
 import { apply, initialState } from '../reducer';
 import {
@@ -252,6 +253,29 @@ describe('lastMessage', () => {
     });
 
     expect(lastMessage(account, '!a')?.event_id).toBe('$new');
+  });
+
+  it('a file in an open timeline should still say others were sent with it', () => {
+    const file = withContent('$file', {
+      type: 'Attachment',
+      data: {
+        kind: 'File',
+        name: 'plan.pdf',
+        size: null,
+        media: null,
+        thumbnail: null,
+        dimensions: null,
+        audio: null,
+        sticker: false,
+      },
+    });
+
+    const account = accountWith([room('!a')], [], {
+      latest: { '!a': { ...file, several: true } },
+      timelines: { '!a': timelineOf([messageEntry('$file', { content: file.content })]) },
+    });
+
+    expect(lastMessage(account, '!a')?.several).toBe(true);
   });
 });
 

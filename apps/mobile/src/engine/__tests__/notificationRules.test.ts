@@ -270,21 +270,23 @@ describe('tapRoute', () => {
 describe('messageBody', () => {
   it('an image in a one-to-one chat should say it was sent rather than its file name', () => {
     expect(messageBody(notification({ kind: 'Image', body: '', one_to_one: true }))).toBe(
-      'Sent an image',
+      '📷 Sent an image',
     );
   });
 
   it('an image in a group should name who sent it', () => {
-    expect(messageBody(notification({ kind: 'Image', body: '' }))).toBe('Grace sent an image');
+    expect(messageBody(notification({ kind: 'Image', body: '' }))).toBe('📷 Grace sent an image');
   });
 
   it('a captioned image should show its caption', () => {
-    expect(messageBody(notification({ kind: 'Image', body: 'the view' }))).toBe('Grace: the view');
+    expect(messageBody(notification({ kind: 'Image', body: 'the view' }))).toBe(
+      '📷 Grace: the view',
+    );
   });
 
-  it('a voice memo should be called one', () => {
+  it('a voice message should be called one', () => {
     expect(messageBody(notification({ kind: 'Voice', body: '', one_to_one: true }))).toBe(
-      'Sent a voice memo',
+      '🎤 Sent a voice message',
     );
   });
 
@@ -294,7 +296,7 @@ describe('messageBody', () => {
 
   it('a poll should say its question', () => {
     expect(messageBody(notification({ kind: 'Poll', body: 'Lunch?' }))).toBe(
-      'Grace started a poll: Lunch?',
+      '📊 Grace started a poll: Lunch?',
     );
   });
 });

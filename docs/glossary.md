@@ -806,7 +806,12 @@ a room and an event ID (`event_id_only`), which the phone fetches and decrypts i
 **Notification kind**
 : What a notified message is (`NotificationKind`): text, an emote, a picture, a video, an audio
 clip, a voice memo, a file, a sticker, a place or a poll. The apps word media by its kind ("Sent an
-image", "Grace sent an image") rather than its file's name; a caption shows as text.
+image", "Grace sent an image") rather than its file's name; a caption shows as text. Notifications
+put the kind's emoji first, previews (a room list's newest message, the activity feed) its icon.
+
+**Several**
+: Files of one kind their sender sent in a row (`Message::several`), previewed together ("Sent
+images") rather than as the last of them.
 
 **Notification action**
 : Something the user does on a notification without opening the app: Reply and Reply in thread on

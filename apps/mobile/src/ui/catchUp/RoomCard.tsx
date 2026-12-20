@@ -11,6 +11,7 @@ import { routes } from '../../routes';
 import { loadOlder } from '../../state/actions/core';
 import { releaseTimeline, retainTimeline, retryHistory } from '../../state/actions/timeline';
 import { cardContent } from '../../state/catchUp';
+import { kindOf } from '../../state/kinds';
 import { listTime, messageText } from '../../state/lists';
 import { shallow, useAppStore, useStore } from '../../state/react';
 import { account as accountOf, avatarId, shownIgnored, shownTimeline } from '../../state/selectors';
@@ -20,6 +21,7 @@ import { Avatar } from '../Avatar';
 import { Badge, Button, EmptyState, Touchable } from '../components';
 import { usePersonName, useRoomName } from '../displayNames';
 import { Icon } from '../icons';
+import { KindIcon } from '../KindIcon';
 import { usePalette } from '../theme';
 import { UnreadThread } from '../timeline/UnreadThread';
 
@@ -158,9 +160,12 @@ function Line({ account, message, now }: { account: AccountId; message: Message;
             {listTime(message.timestamp_ms, now)}
           </Text>
         </View>
-        <Text style={[font.body, { color: palette.text }]} numberOfLines={8}>
-          {messageText(message, name)}
-        </Text>
+        <View style={styles.said}>
+          <KindIcon kind={kindOf(message.content)} size={16} color={palette.textMuted} />
+          <Text style={[font.body, styles.words, { color: palette.text }]} numberOfLines={8}>
+            {messageText(message, name)}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -188,5 +193,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   who: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   name: { flexShrink: 1 },
+  said: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  words: { flex: 1 },
   failed: { padding: 24, gap: 16 },
 });

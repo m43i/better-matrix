@@ -1,6 +1,6 @@
 //! What the main pane shows when no room is open: the current scope at a glance.
 
-use matrix_core::{Activity, ActivityKind, Message, RoomKind, RoomSummary};
+use matrix_core::{Activity, ActivityKind, Message, NotificationKind, RoomKind, RoomSummary};
 use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
 
 use super::components::{ButtonKind, account_avatar, badge, button, clock_time, icon_button, local_ms, media_avatar};
@@ -233,10 +233,7 @@ fn room_card(
     let mut titles =
         col().grow(1.0).min_w(0.0).gap(3.0).child(text(name.as_ref()).font(font::BODY_STRONG).color(p.text).truncate());
     if let Some(message) = last {
-        let body = match &message.content {
-            matrix_core::MessageContent::Call(card) => std::borrow::Cow::Borrowed(crate::state::call_title(card)),
-            content => content.plain(),
-        };
+        let body = crate::state::preview_text(message);
         let preview = if super::sidebar::dm_partner(room) == Some(message.sender_id.as_str()) {
             body.into_owned()
         } else {
@@ -247,7 +244,8 @@ fn room_card(
             };
             tf!("overview.preview", sender = sender, body = body)
         };
-        titles = titles.child(text(preview).font(font::META).color(p.text_muted).truncate());
+        let kind = NotificationKind::of(&message.content).0;
+        titles = titles.child(with_kind(kind, text(preview).font(font::META).color(p.text_muted).truncate(), p));
     }
     let time = activity.map(|at| text(clock_time(local_ms(at))).font(font::META).color(p.text_muted));
     let counts = unread.then(|| badge(room.mentions, p)).flatten();
@@ -260,6 +258,22 @@ fn room_card(
         .children(counts)
         .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(p.text_muted))
         .on_press(crate::state::navigate(move |s| s.select_room(&room_id)))
+}
+
+/// `words` previewing a message of `kind`, after its icon unless it is text.
+pub(super) fn with_kind(kind: NotificationKind, words: El, p: &Palette) -> El {
+    let mark = match kind {
+        NotificationKind::Text | NotificationKind::Emote => return words,
+        NotificationKind::Image => &icons::IMAGE,
+        NotificationKind::Video => &icons::VIDEO,
+        NotificationKind::Audio => &icons::AUDIO,
+        NotificationKind::Voice => &icons::MIC,
+        NotificationKind::File => &icons::FILE,
+        NotificationKind::Sticker => &icons::STICKER,
+        NotificationKind::Location => &icons::MAP_PIN,
+        NotificationKind::Poll => &icons::POLL,
+    };
+    row().gap(5.0).center_y().min_w(0.0).child(icon(mark, 13.0).color(p.text_muted)).child(words.shrink())
 }
 
 /// A card's row: something to press, across the card.
@@ -352,7 +366,7 @@ fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette)
     };
     let when = super::components::when(entry.timestamp_ms);
     let mut spoken = vec![title.clone(), words.clone(), when.clone()];
-    let said = text(words).font(font::META).color(p.text_muted).truncate();
+    let said = with_kind(entry.message, text(words).font(font::META).color(p.text_muted).truncate(), p);
     let detail = match &entry.kind {
         ActivityKind::Reaction { key } => {
             let custom = key.starts_with("mxc://");

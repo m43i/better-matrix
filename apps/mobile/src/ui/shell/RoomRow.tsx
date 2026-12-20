@@ -13,6 +13,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
 import { routes } from '../../routes';
+import { kindOf } from '../../state/kinds';
 import { listTime, messageText, previewLine } from '../../state/lists';
 import { avatarId } from '../../state/selectors';
 import { wantsAttention } from '../../state/sections';
@@ -20,6 +21,7 @@ import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { Badge, Touchable } from '../components';
 import { Icon } from '../icons';
+import { KindIcon } from '../KindIcon';
 import { usePalette } from '../theme';
 import { SearchHighlight } from './SearchHighlight';
 
@@ -164,6 +166,12 @@ export const RoomRow = memo(function RoomRow({
             {/* No second line until the room's newest message is known: the name centres. */}
             {preview || badge > 0 ? (
               <View style={styles.line}>
+                {preview && last ? (
+                  <KindIcon
+                    kind={kindOf(last.content)}
+                    color={attention ? palette.text : palette.textMuted}
+                  />
+                ) : null}
                 <Text
                   style={[
                     font.meta,

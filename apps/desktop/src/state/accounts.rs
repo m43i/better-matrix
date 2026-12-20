@@ -1519,6 +1519,13 @@ impl AccountData {
             .find(|(key, _)| key.thread.is_none() && key.room_id == room_id)
             .and_then(|(_, timeline)| timeline.messages().rev().find(heard));
         match (from_timeline, self.latest.get(room_id).filter(heard)) {
+            // Only sync's copy knows whether others were sent with a file (`Message::several`),
+            // which is never edited.
+            (Some(a), Some(b))
+                if a.event_id == b.event_id && matches!(a.content, matrix_core::MessageContent::Attachment(_)) =>
+            {
+                Some(b)
+            }
             (Some(a), Some(b)) => Some(if a.timestamp_ms >= b.timestamp_ms { a } else { b }),
             (a, b) => a.or(b),
         }

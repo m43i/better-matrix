@@ -129,7 +129,9 @@ Date: 2026-11-16
     images, so the Material Symbol is drawn to one (`ui/shell/toolbarIcon`). Room lists are as
     compact as the desktop's sidebar (`#` for rooms, a small avatar for direct chats); the DMs
     and Search tabs and Unread add the latest message once it is known (no empty line
-    while it isn't). Rooms keep `#` there too, whatever picture they have. In a conversation, a
+    while it isn't); a file reads as what it is after its kind's icon ("Sent an image", "Sent
+    images", `state/kinds.ts`, `KindIcon`), as in the unread thread, Catch up and the activity
+    feed. Rooms keep `#` there too, whatever picture they have. In a conversation, a
     phone puts the read indicator on a line under the read message, at the end of its reactions'
     line when it has some (they keep to that line and scroll under it); only a tablet keeps the
     readers' column beside every message, which on a phone pulled every bubble in from the edge. Every avatar is the desktop's rounded square. The desktop's
@@ -1034,7 +1036,7 @@ Date: 2026-11-16
     for a one-to-one direct chat. Group notifications show the room and sender. Media is worded
     by its kind with the desktop's keys (`notify.kind.*` alone, `notify.kind_by.*` in a group:
     "Sent an image", "Grace sent an image"), never by its file's name; a caption shows as text
-    (a spoiler in it hidden, as in text),
+    (a spoiler in it hidden, as in text), both after the kind's emoji ("📷 Sent an image"),
     an emote after the sender's name (`messageBody`, and `matrix_ffi::push::message_body` from
     `push-strings.json` in the extension).
   - _Pictures:_ a push handled without the engine copies the sender's (or caller's) picture,

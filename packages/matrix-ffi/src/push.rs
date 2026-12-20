@@ -138,7 +138,7 @@ pub struct PushStrings {
     /// An invite, `{{sender}}`.
     pub invite: String,
     /// What media says in a one-to-one chat, by [`NotificationKind`] as JSON names it
-    /// (`Image`: "Sent an image"); a poll's takes `{{body}}`.
+    /// (`Image`: "📷 Sent an image"); a poll's takes `{{body}}`.
     pub kinds: BTreeMap<String, String>,
     /// What media says in a group, by kind, with `{{sender}}` ("{{sender}} sent an image").
     pub kinds_by: BTreeMap<String, String>,
@@ -162,7 +162,7 @@ impl Default for PushStrings {
                 ("Image", "Sent an image"),
                 ("Video", "Sent a video"),
                 ("Audio", "Sent an audio clip"),
-                ("Voice", "Sent a voice memo"),
+                ("Voice", "Sent a voice message"),
                 ("File", "Sent a file"),
                 ("Sticker", "Sent a sticker"),
                 ("Location", "Shared a location"),
@@ -172,7 +172,7 @@ impl Default for PushStrings {
                 ("Image", "{{sender}} sent an image"),
                 ("Video", "{{sender}} sent a video"),
                 ("Audio", "{{sender}} sent an audio clip"),
-                ("Voice", "{{sender}} sent a voice memo"),
+                ("Voice", "{{sender}} sent a voice message"),
                 ("File", "{{sender}} sent a file"),
                 ("Sticker", "{{sender}} sent a sticker"),
                 ("Location", "{{sender}} shared a location"),
@@ -193,13 +193,14 @@ pub const THREAD_MESSAGE_CATEGORY: &str = "message-in-thread";
 
 /// The body of a message's notification, as `apps/mobile/src/engine/notificationRules.ts`
 /// words it: the text (after the sender in a group), an emote after the sender's name, and
-/// media by its kind ("Sent an image", "Grace sent an image") unless it has a caption.
+/// media by its kind ("Sent an image", "Grace sent an image") unless it has a caption, all but text
+/// and emotes after the kind's emoji.
 pub fn message_body(n: &Notification, strings: &PushStrings) -> String {
     let group = !(n.one_to_one || n.sender_name == n.room_name);
     let fill = |template: &str| template.replace("{{sender}}", &n.sender_name).replace("{{body}}", &n.body);
     let kind = serde_json::to_value(n.kind).ok().and_then(|kind| kind.as_str().map(str::to_owned)).unwrap_or_default();
     let worded = if group { strings.kinds_by.get(&kind) } else { strings.kinds.get(&kind) };
-    match n.kind {
+    let words = match n.kind {
         NotificationKind::Emote => fill(&strings.emote),
         NotificationKind::Text => {
             if group {
@@ -217,6 +218,10 @@ pub fn message_body(n: &Notification, strings: &PushStrings) -> String {
             }
         }
         _ => worded.map_or_else(|| n.body.clone(), |template| fill(template)),
+    };
+    match n.kind.emoji() {
+        Some(emoji) => format!("{emoji} {words}"),
+        None => words,
     }
 }
 
@@ -574,19 +579,19 @@ mod tests {
         if let PushContent::Message(n) = &mut push.content {
             n.one_to_one = true;
         }
-        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "Sent an image");
+        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "📷 Sent an image");
     }
 
     #[test]
     fn an_image_in_a_group_should_name_who_sent_it() {
         let push = media("Grace", "Team", NotificationKind::Image, "");
-        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "Grace sent an image");
+        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "📷 Grace sent an image");
     }
 
     #[test]
     fn a_captioned_image_should_show_its_caption() {
         let push = media("Grace", "Team", NotificationKind::Image, "the view from here");
-        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "Grace: the view from here");
+        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "📷 Grace: the view from here");
     }
 
     #[test]
@@ -598,7 +603,7 @@ mod tests {
     #[test]
     fn a_poll_should_say_its_question() {
         let push = media("Grace", "Team", NotificationKind::Poll, "Lunch?");
-        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "Grace started a poll: Lunch?");
+        assert_eq!(shown(&push, &PushStrings::default()).unwrap().body, "📊 Grace started a poll: Lunch?");
     }
 
     #[test]

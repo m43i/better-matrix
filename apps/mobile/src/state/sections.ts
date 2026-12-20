@@ -359,7 +359,11 @@ export function newestMessages(
   return newest;
 }
 
-/** The newest message in a room: from its timeline when open, else from sync. */
+/**
+ * The newest message in a room: from its timeline when open, else from sync. A file, which is
+ * never edited, is sync's copy of it: only that one knows whether others were sent with it
+ * (`several`).
+ */
 export function lastMessage(
   account: TimelineSource & Pick<AccountData, 'latest'>,
   roomId: string,
@@ -374,6 +378,13 @@ export function lastMessage(
   }
 
   const synced = account.latest[roomId];
+
+  if (
+    fromTimeline &&
+    fromTimeline.event_id === synced?.event_id &&
+    fromTimeline.content.type === 'Attachment'
+  )
+    return synced;
 
   if (fromTimeline && synced)
     return fromTimeline.timestamp_ms >= synced.timestamp_ms ? fromTimeline : synced;

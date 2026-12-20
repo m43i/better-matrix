@@ -12,7 +12,6 @@
   "mobile.conversation.open_thread": "Open thread",
   "mobile.conversation.preview_gallery": "Sent together",
   "mobile.conversation.preview_item": "{{name}}, {{index}} of {{count}}",
-  "mobile.conversation.location": "Location",
   "mobile.conversation.location_open": "Open in OpenStreetMap",
   "mobile.conversation.spoiler": "Spoiler, tap to show",
   "mobile.conversation.edit_history": "Edit history",

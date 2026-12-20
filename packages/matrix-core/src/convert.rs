@@ -283,7 +283,7 @@ pub(crate) async fn latest_message(
     reads: &crate::account::SentReads,
 ) -> Option<Message> {
     for event in events.iter().rev() {
-        if let Some(message) = preview(room, event, reads).await {
+        if let Some(message) = preview(room, events, event, reads).await {
             return Some(message);
         }
     }
@@ -295,12 +295,20 @@ pub(crate) async fn stored_latest_message(room: &Room, reads: &crate::account::S
     let matrix_sdk_base::latest_event::LatestEventValue::Remote(event) = room.latest_event() else {
         return None;
     };
-    preview(room, &event, reads).await
+    preview(room, &[], &event, reads).await
 }
 
-/// A reply may be the only trace of a thread whose root is outside the room's loaded history.
-async fn preview(room: &Room, event: &TimelineEvent, reads: &crate::account::SentReads) -> Option<Message> {
+/// The message of `event`, which sync brought among `events` (none: the store kept it), as a room
+/// list previews it. A reply may be the only trace of a thread whose root is outside the room's
+/// loaded history.
+async fn preview(
+    room: &Room,
+    events: &[TimelineEvent],
+    event: &TimelineEvent,
+    reads: &crate::account::SentReads,
+) -> Option<Message> {
     let mut message = message(room, event).await?;
+    message.several = matches!(message.content, MessageContent::Attachment(_)) && several(room, events, event).await;
     if let Some(root) = matrix_sdk::serde_helpers::extract_thread_root(event.raw())
         && crate::timeline::thread_unread(
             room,
@@ -314,6 +322,61 @@ async fn preview(room: &Room, event: &TimelineEvent, reads: &crate::account::Sen
         message.unread_thread = Some(root.to_string());
     }
     Some(message)
+}
+
+/// Whether the message right before `event` is of its kind and from its sender, sent soon before
+/// in the same timeline: looked for among the `events` it came with, then in what the room's event
+/// cache holds before them.
+async fn several(room: &Room, events: &[TimelineEvent], event: &TimelineEvent) -> bool {
+    /// As far apart as the apps show messages under one header.
+    const TOGETHER_MS: u64 = 5 * 60_000;
+    let Some(sent) = sent(event) else { return false };
+    let before = |events: &[TimelineEvent]| {
+        let at = events.iter().position(|other| other.event_id() == event.event_id()).unwrap_or(events.len());
+        events[..at].iter().rev().find_map(self::sent)
+    };
+    let previous = match before(events) {
+        Some(previous) => previous,
+        None => {
+            let Ok((cache, _handles)) = room.event_cache().await else { return false };
+            let Ok(cached) = cache.events().await else { return false };
+            // The cache may hold all, some or none of `events` by now.
+            let known = cached
+                .iter()
+                .position(|other| events.iter().any(|event| event.event_id() == other.event_id()))
+                .unwrap_or(cached.len());
+            let Some(previous) = before(&cached[..known]) else { return false };
+            previous
+        }
+    };
+    sent.at_ms.saturating_sub(previous.at_ms) < TOGETHER_MS && Sent { at_ms: sent.at_ms, ..previous } == sent
+}
+
+/// What [`several`] compares of a message.
+#[derive(PartialEq, Eq)]
+struct Sent {
+    sender: String,
+    kind: crate::NotificationKind,
+    thread: Option<String>,
+    at_ms: u64,
+}
+
+/// The message an event sent, if it is one; an edit isn't.
+fn sent(event: &TimelineEvent) -> Option<Sent> {
+    use matrix_sdk::ruma::events::room::message::Relation;
+    let Ok(AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncRoomMessageEvent::Original(
+        event,
+    )))) = event.raw().deserialize()
+    else {
+        return None;
+    };
+    let relation = event.content.relates_to.as_ref();
+    (!matches!(relation, Some(Relation::Replacement(_)))).then(|| Sent {
+        sender: event.sender.to_string(),
+        kind: notification_text(&event.content.msgtype).0,
+        thread: thread_root(relation),
+        at_ms: u64::from(event.origin_server_ts.0),
+    })
 }
 
 /// The event as a message, if it is one ([`messages`]).
@@ -732,6 +795,69 @@ mod tests {
         let events = [message("$a"), message("$b"), reaction];
         let latest = latest_message(&room, &events, &account.reads).await;
         assert!(latest.is_some() && latest == messages(&room, &events).await.pop(), "{latest:?}");
+    }
+
+    /// Whether the newest of the messages `sent` (sender, type, minute), the last `synced` of them
+    /// new and the others in the event cache, previews as one of several.
+    async fn previews_several(sent: &[(&str, &str, u64)], synced: usize) -> bool {
+        let sent: Vec<_> = sent
+            .iter()
+            .enumerate()
+            .map(|(n, (sender, msgtype, minute))| {
+                serde_json::json!({"type":"m.room.message", "event_id":format!("$sent{n}"),
+                    "sender":format!("@{sender}:example.org"), "origin_server_ts":minute * 60_000,
+                    "content":{"msgtype":msgtype, "body":"a.bin", "url":"mxc://example.org/a"}})
+            })
+            .collect();
+        let (cached, new) = sent.split_at(sent.len() - synced);
+        let cached = cached.to_vec();
+        let server = crate::test_server::Server::new(move |request| {
+            let mut reply = crate::test_server::thread_response(request);
+            if request.contains("/sync?") {
+                reply["rooms"]["join"]["!room:example.org"]["timeline"]["events"] = cached.clone().into();
+            }
+            reply
+        });
+        let account = crate::Account::for_test(&server.url()).await;
+        account
+            .client()
+            .sync_once(matrix_sdk::config::SyncSettings::default().timeout(std::time::Duration::ZERO))
+            .await
+            .expect("sync room");
+        let room = account.client().get_room(matrix_sdk::ruma::room_id!("!room:example.org")).expect("room");
+        let (cache, _handles) = room.event_cache().await.expect("event cache");
+        while cache.events().await.expect("cached events").len() < sent.len() - synced {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let new: Vec<_> = new.iter().cloned().map(event).collect();
+        latest_message(&room, &new, &account.reads).await.expect("a message").several
+    }
+
+    #[tokio::test]
+    async fn images_sent_in_a_row_should_preview_as_several() {
+        assert!(previews_several(&[("b", "m.image", 1), ("b", "m.image", 2)], 2).await);
+    }
+
+    #[tokio::test]
+    async fn an_image_after_one_synced_earlier_should_preview_as_several() {
+        assert!(previews_several(&[("b", "m.image", 1), ("b", "m.image", 2)], 1).await);
+    }
+
+    #[tokio::test]
+    async fn an_image_after_something_else_should_preview_alone() {
+        for before in [("b", "m.file", 1), ("c", "m.image", 1), ("b", "m.text", 1)] {
+            assert!(!previews_several(&[("b", "m.image", 1), before, ("b", "m.image", 2)], 3).await, "{before:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_image_long_after_another_should_preview_alone() {
+        assert!(!previews_several(&[("b", "m.image", 1), ("b", "m.image", 9)], 2).await);
+    }
+
+    #[tokio::test]
+    async fn texts_in_a_row_should_not_preview_as_several() {
+        assert!(!previews_several(&[("b", "m.text", 1), ("b", "m.text", 2)], 2).await);
     }
 
     #[tokio::test]

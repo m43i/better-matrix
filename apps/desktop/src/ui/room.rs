@@ -125,8 +125,9 @@ fn unread_thread(s: &State, account: &AccountData, room: &RoomSummary, p: &Palet
     let (root, message, count) = account.unread_threads(room, s.active_thread())?;
     let title = tp!("thread.unread", count);
     let sender = s.settings.person_name(&message.sender_name);
-    let body = message.content.plain().split_whitespace().collect::<Vec<_>>().join(" ");
+    let body = crate::state::preview_text(message).split_whitespace().collect::<Vec<_>>().join(" ");
     let preview = tf!("overview.preview", sender = sender, body = body);
+    let kind = matrix_core::NotificationKind::of(&message.content).0;
     let root = root.to_owned();
     Some(
         row()
@@ -144,7 +145,9 @@ fn unread_thread(s: &State, account: &AccountData, room: &RoomSummary, p: &Palet
             .cursor(rune::Cursor::Pointer)
             .child(icon(&icons::THREAD, 17.0).color(p.accent))
             .child(text(title).font(font::BODY_STRONG).color(p.accent))
-            .child(text(preview).font(font::BODY).color(p.text).grow(1.0).truncate())
+            .child(
+                super::overview::with_kind(kind, text(preview).font(font::BODY).color(p.text).truncate(), p).grow(1.0),
+            )
             .child(icon(&icons::CHEVRON_RIGHT, 16.0).color(p.text_muted))
             .on_press(move |s: &mut State| s.open_thread(&root)),
     )

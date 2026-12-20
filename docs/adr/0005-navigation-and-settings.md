@@ -311,7 +311,14 @@ Date: 2026-11-22
     token when the service sends one. The action's label is a catalog key.
   - Media is worded by its kind (`state::notifications::message_text`: "Sent an image" in a
     one-to-one chat, "Grace sent an image" in a group), never by its file's name; a caption shows
-    as text, an emote after the sender's name.
+    as text, an emote after the sender's name. All but text and emotes start with the kind's emoji
+    (`NotificationKind::emoji`: "📷 Sent an image"), as a notification is plain text. Files of one
+    kind their sender sent in a row share a line of the conversation's notification ("📷 Grace
+    sent images").
+  - Where a list previews a message (the overview's rooms and activity, the unread thread over a
+    timeline), a file has the same words (`state::preview_text`, "Grace: Sent an image") after the
+    kind's line icon (`with_kind`), and "Sent images" when others came right before it
+    (`Message::several`, ADR 0006). Timelines, search, copying and the files lists keep file names.
   - Actions come back as a typed `ToastAction` (`clicked` maps each OS's action id and typed
     text) and run in `State::toast_action`. Messages offer Reply (into the room, or the message's
     thread when it is in one) and Reply in thread (not for a message already in a thread): text

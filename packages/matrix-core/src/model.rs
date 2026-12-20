@@ -410,6 +410,28 @@ impl NotificationKind {
     pub fn is_media(self) -> bool {
         !matches!(self, Self::Text | Self::Emote | Self::Poll)
     }
+
+    /// The emoji a system notification, which is plain text, starts with to show the kind; none
+    /// for text.
+    ///
+    /// ```
+    /// use matrix_core::NotificationKind;
+    /// assert_eq!(NotificationKind::Voice.emoji(), Some("🎤"));
+    /// assert_eq!(NotificationKind::Text.emoji(), None);
+    /// ```
+    pub fn emoji(self) -> Option<&'static str> {
+        match self {
+            Self::Text | Self::Emote => None,
+            Self::Image => Some("📷"),
+            Self::Video => Some("🎥"),
+            Self::Audio => Some("🎵"),
+            Self::Voice => Some("🎤"),
+            Self::File => Some("📎"),
+            Self::Sticker => Some("😊"),
+            Self::Location => Some("📍"),
+            Self::Poll => Some("📊"),
+        }
+    }
 }
 
 /// Where an account's pushes for this device go: the app's push gateway, which hands them to
@@ -652,6 +674,14 @@ pub struct Message {
     /// On a room preview, the root this unread reply belongs to, even outside loaded history.
     #[cfg_attr(feature = "ffi", serde(default, skip_serializing_if = "Option::is_none"), ts(optional))]
     pub unread_thread: Option<String>,
+    /// On a room preview, whether its sender sent others of its [`NotificationKind`] right before
+    /// this attachment, which the preview then says together ("Sent images").
+    #[cfg_attr(
+        feature = "ffi",
+        serde(default, skip_serializing_if = "std::ops::Not::not"),
+        ts(as = "Option<bool>", optional)
+    )]
+    pub several: bool,
     /// It mentions the account (by name, `@room` or the account's keywords), as the
     /// account's push rules decide.
     #[cfg_attr(feature = "ffi", serde(default))]

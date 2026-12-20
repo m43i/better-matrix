@@ -7,7 +7,6 @@ import type {
   AccountId,
   IncomingCall,
   Notification,
-  NotificationKind,
   PushCall,
   PushContent,
 } from '@better-matrix/matrix-native/types';
@@ -17,7 +16,8 @@ import type {
   MessageNotification,
   RingingCall,
 } from '../../modules/system-notifications';
-import { type Key, t } from '../i18n';
+import { t } from '../i18n';
+import { KIND_EMOJI, kindWords, wordsAlone } from '../state/kinds';
 import { AS_SET, type NameFormat, personName } from '../state/names';
 import type { AccountData, State } from '../state/types';
 
@@ -86,36 +86,6 @@ export interface NotificationContent {
   };
 }
 
-/** What media says, in a one-to-one chat and in a group (`{{sender}}`), by kind. */
-const KIND_WORDS: Partial<Record<NotificationKind, { alone: Key; by: Key }>> = {
-  Image: { alone: 'notify.kind.image', by: 'notify.kind_by.image' },
-  Video: { alone: 'notify.kind.video', by: 'notify.kind_by.video' },
-  Audio: { alone: 'notify.kind.audio', by: 'notify.kind_by.audio' },
-  Voice: { alone: 'notify.kind.voice', by: 'notify.kind_by.voice' },
-  File: { alone: 'notify.kind.file', by: 'notify.kind_by.file' },
-  Sticker: { alone: 'notify.kind.sticker', by: 'notify.kind_by.sticker' },
-  Location: { alone: 'notify.kind.location', by: 'notify.kind_by.location' },
-  Poll: { alone: 'notify.kind.poll', by: 'notify.kind_by.poll' },
-};
-
-/**
- * A message's words without saying whose: the text, an emote after its sender's name, media by its
- * kind ("Sent an image") unless it has a caption. `null`: the body says it all.
- */
-function kindWords(kind: NotificationKind, body: string): { alone: Key; by: Key } | null {
-  if (kind === 'Emote') return { alone: 'notify.emote', by: 'notify.emote' };
-  const words = KIND_WORDS[kind];
-
-  return words && (kind === 'Poll' || body.trim() === '') ? words : null;
-}
-
-/** What a message says where its sender is named already. */
-export function wordsAlone(kind: NotificationKind, sender: string, body: string): string {
-  const words = kindWords(kind, body);
-
-  return words ? t(words.alone, { sender, body }) : body;
-}
-
 /** Whether a notification is in a group: it then names its sender in the body. */
 function inGroup(n: Notification): boolean {
   return !(n.one_to_one || n.sender_name === n.room_name);
@@ -124,15 +94,19 @@ function inGroup(n: Notification): boolean {
 /**
  * What a message's notification says, as the desktop and the iOS extension word it: the text
  * (after the sender in a group), an emote after the sender's name, and media by its kind
- * ("Sent an image", "Grace sent an image") rather than its file's name, unless it has a caption.
+ * ("Sent an image", "Grace sent an image") rather than its file's name, unless it has a caption;
+ * all but text and emotes after the kind's emoji.
  */
 export function messageBody(n: Notification, format: NameFormat = AS_SET): string {
   const sender = personName(n.sender_name, format);
 
-  if (!inGroup(n)) return wordsAlone(n.kind, sender, n.body);
-  const by = kindWords(n.kind, n.body)?.by ?? 'overview.preview';
+  const words = inGroup(n)
+    ? t(kindWords(n.kind, n.body)?.by ?? 'overview.preview', { sender, body: n.body })
+    : wordsAlone(n.kind, sender, n.body);
 
-  return t(by, { sender, body: n.body });
+  const emoji = KIND_EMOJI[n.kind];
+
+  return emoji ? `${emoji} ${words}` : words;
 }
 
 /**

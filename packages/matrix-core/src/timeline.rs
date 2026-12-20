@@ -241,6 +241,7 @@ fn base_message(event: &EventTimelineItem, me: &UserId) -> Message {
         reply_to: None,
         thread: None,
         unread_thread: None,
+        several: false,
         highlighted: event.is_highlighted(),
     }
 }

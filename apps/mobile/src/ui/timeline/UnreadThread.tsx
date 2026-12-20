@@ -4,12 +4,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { tp } from '../../i18n';
 import { routes } from '../../routes';
+import { kindOf } from '../../state/kinds';
 import { previewLine } from '../../state/lists';
 import type { UnreadThreads } from '../../state/unreadThreads';
 import { font } from '../../theme/palette';
 import { Touchable } from '../components';
 import { usePersonName } from '../displayNames';
 import { Icon } from '../icons';
+import { KindIcon } from '../KindIcon';
 import { usePalette } from '../theme';
 
 export function UnreadThread({
@@ -46,9 +48,12 @@ export function UnreadThread({
         <Icon name="threadFilled" size={20} color={palette.accent} />
         <View style={styles.summary}>
           <Text style={[font.section, { color: palette.accent }]}>{title}</Text>
-          <Text style={[font.meta, { color: palette.text }]} numberOfLines={1}>
-            {preview}
-          </Text>
+          <View style={styles.preview}>
+            <KindIcon kind={kindOf(unread.preview.content)} color={palette.text} />
+            <Text style={[font.meta, styles.words, { color: palette.text }]} numberOfLines={1}>
+              {preview}
+            </Text>
+          </View>
         </View>
         <Icon name="chevronRight" size={16} color={palette.textMuted} />
       </Touchable>
@@ -65,4 +70,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   summary: { flex: 1, gap: 2 },
+  preview: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  words: { flex: 1 },
 });

@@ -1,4 +1,4 @@
-import type { RoomSummary } from '@better-matrix/matrix-native/types';
+import type { Attachment, RoomSummary } from '@better-matrix/matrix-native/types';
 
 import {
   ADA,
@@ -59,11 +59,11 @@ describe('messageText', () => {
     expect(messageText(message('$m', 'hello\n\nthere'))).toBe('hello there');
   });
 
-  it('an attachment should read as its file name', () => {
-    const content = {
-      type: 'Attachment' as const,
+  const attachment = (data: Partial<Attachment>) =>
+    withContent('$m', {
+      type: 'Attachment',
       data: {
-        kind: 'File' as const,
+        kind: 'File',
         name: 'plan.pdf',
         size: null,
         media: null,
@@ -71,10 +71,29 @@ describe('messageText', () => {
         dimensions: null,
         audio: null,
         sticker: false,
+        ...data,
       },
-    };
+    });
 
-    expect(messageText(withContent('$m', content))).toBe('plan.pdf');
+  it.each<[Partial<Attachment>, string]>([
+    [{}, 'Sent a file'],
+    [{ kind: 'Image' }, 'Sent an image'],
+    [{ kind: 'Image', sticker: true }, 'Sent a sticker'],
+    [
+      { kind: 'Audio', audio: { voice: true, duration_ms: null, waveform: [] } },
+      'Sent a voice message',
+    ],
+  ])('an attachment should read as what it is, not its file name', (data, expected) => {
+    expect(messageText(attachment(data))).toBe(expected);
+  });
+
+  it('an image sent with others should read as several', () => {
+    expect(messageText({ ...attachment({ kind: 'Image' }), several: true })).toBe('Sent images');
+  });
+
+  it('a place without a name should read as a shared location', () => {
+    const data = { geo_uri: 'geo:1,2', description: null, map: null };
+    expect(messageText(withContent('$m', { type: 'Location', data }))).toBe('Shared a location');
   });
 
   it('a spoiler should read as [Spoiler] when the plain body holds its words', () => {

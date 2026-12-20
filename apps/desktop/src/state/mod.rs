@@ -115,7 +115,7 @@ pub use media::{MAX_PICTURE, MediaCache, THUMBNAIL_SIZE, UploadThumbnails, read_
 pub use message_actions::CODE_COPIED_FOR;
 pub use navigation::{navigate, navigate_now};
 pub use newest::{JumpButton, NewestJump, ROOM_TIMELINE, UNREAD_TOP};
-pub(crate) use notifications::message_text;
+pub(crate) use notifications::{message_text, preview_text};
 pub use pack_manager::{ImageForm, PackField, PackManager};
 pub use packs::{PACK_IMAGE_SIZE, RecentStickers};
 pub use panes::{Pane, PaneLayout, PaneSize, PaneWidths};

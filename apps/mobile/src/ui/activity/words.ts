@@ -2,9 +2,9 @@
 
 import type { Activity } from '@better-matrix/matrix-native/types';
 
-import { wordsAlone } from '../../engine/notificationRules';
 import { t } from '../../i18n';
 import { filterOf, missedCallOf, reactionOf } from '../../state/activity';
+import { wordsAlone } from '../../state/kinds';
 
 /** Who did what: `name` as shown, `room` by name, `null` in a chat with that person alone. */
 export function activityTitle(entry: Activity, name: string, room: string | null): string {

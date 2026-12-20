@@ -775,7 +775,60 @@ fn media_in_a_conversations_notification_should_name_its_sender_once() {
     apply(&mut s, Event::Notification(captioned));
     burst_over(&mut s);
     let last = posted.lock().unwrap().posted.last().cloned().unwrap();
-    assert_eq!(last.body, "Grace: look\nGrace sent an image\nGrace: the view");
+    assert_eq!(last.body, "Grace: look\n📷 Grace sent an image\n📷 Grace: the view");
+}
+
+#[test]
+fn files_sent_in_a_row_should_share_a_line_of_a_conversations_notification() {
+    use matrix_core::NotificationKind::{File, Image};
+    let (mut s, posted) = recording_state();
+    for (n, kind) in [Image, Image, File].into_iter().enumerate() {
+        apply(
+            &mut s,
+            Event::Notification(Notification { kind, one_to_one: true, ..message_in("!dm:x", &format!("$a{n}"), "") }),
+        );
+        apply(&mut s, Event::Notification(Notification { kind, ..message_in("!two:x", &format!("$b{n}"), "") }));
+    }
+    burst_over(&mut s);
+    let bodies: HashSet<_> = posted.lock().unwrap().posted.iter().map(|toast| toast.body.clone()).collect();
+    assert!(bodies.contains("📷 Sent images\n📎 Sent a file"), "{bodies:?}");
+    assert!(bodies.contains("📷 Grace sent images\n📎 Grace sent a file"), "{bodies:?}");
+}
+
+fn an_attachment(kind: matrix_core::AttachmentKind) -> matrix_core::MessageContent {
+    matrix_core::MessageContent::Attachment(matrix_core::Attachment {
+        kind,
+        name: "a.bin".into(),
+        size: None,
+        media: None,
+        thumbnail: None,
+        dimensions: None,
+        audio: None,
+        sticker: false,
+    })
+}
+
+#[test]
+fn a_previewed_file_should_say_what_it_is_rather_than_its_name() {
+    let message = Message { content: an_attachment(matrix_core::AttachmentKind::File), ..Message::default() };
+    assert_eq!(notifications::preview_text(&message), "Sent a file");
+    assert_eq!(notifications::preview_text(&Message { several: true, ..message }), "Sent files");
+}
+
+#[test]
+fn a_file_in_an_open_timeline_should_still_say_others_were_sent_with_it() {
+    let (mut s, _) = recording_state();
+    let id = AccountId::new("@a:example.org");
+    let content = an_attachment(matrix_core::AttachmentKind::Image);
+    let message = Message { event_id: "$1".into(), content, ..Message::default() };
+    let diffs = vec![TimelineDiff::Reset(vec![TimelineEntry {
+        id: "$1".into(),
+        kind: matrix_core::EntryKind::Message(Box::new(message.clone())),
+    }])];
+    apply(&mut s, Event::TimelineChanged { account: id.clone(), key: TimelineKey::room("!one:x"), diffs });
+    let synced = Box::new(Message { several: true, ..message });
+    apply(&mut s, Event::LatestMessage { account: id.clone(), room_id: "!one:x".into(), message: synced });
+    assert!(s.accounts.get(&id).unwrap().last_message("!one:x").unwrap().several);
 }
 
 #[test]

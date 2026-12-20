@@ -8,7 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
 import { routes } from '../../routes';
-import { reactionOf } from '../../state/activity';
+import { missedCallOf, reactionOf } from '../../state/activity';
 import { listTime } from '../../state/lists';
 import { useStore } from '../../state/react';
 import { room as roomOf } from '../../state/selectors';
@@ -17,6 +17,7 @@ import { Avatar } from '../Avatar';
 import { Touchable } from '../components';
 import { usePersonName, useRoomName } from '../displayNames';
 import { ReactionImage } from '../emoji/ReactionImage';
+import { KindIcon } from '../KindIcon';
 import { usePalette } from '../theme';
 import { activityTitle, activityWords } from './words';
 
@@ -80,6 +81,7 @@ export const ActivityRow = memo(function ActivityRow({
               {reaction}
             </Text>
           )}
+          {missedCallOf(entry) ? null : <KindIcon kind={entry.message} color={palette.textMuted} />}
           <Text style={[font.meta, styles.words, { color: palette.textMuted }]} numberOfLines={2}>
             {words}
           </Text>
