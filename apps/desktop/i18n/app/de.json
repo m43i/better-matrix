@@ -1530,7 +1530,7 @@
   "activity.missed_call": "Verpasster Anruf von {{name}}",
   "activity.missed_call_in": "Verpasster Anruf von {{name}} in {{room}}",
   "activity.see_all": "Alle als gesehen markieren",
-  "activity.show_all": "Alle anzeigen",
-  "activity.show_fewer": "Weniger anzeigen",
+  "activity.show_more": "Mehr anzeigen",
+  "activity.back": "Zurück zur Startseite",
   "activity.unseen": "Neu"
 }

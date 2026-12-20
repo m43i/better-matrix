@@ -1,11 +1,31 @@
-//! Home's Activity card: what concerns the user across the active account's rooms
+//! Home's Activity card and list: what concerns the user across the active account's rooms
 //! ([`matrix_core::Activity`]), opening an entry and marking them seen.
 
 use matrix_core::{Activity, Command, TimelineKey};
 
-use super::{Purpose, State};
+use super::{MainPage, Purpose, State};
+
+const BATCH: usize = 100;
+/// About one window of rows ahead of the user.
+const PREFETCH: usize = 12;
 
 impl State {
+    pub fn open_activity_list(&mut self) {
+        self.show_main_page(MainPage::Activity { limit: BATCH });
+    }
+
+    /// Extend the list before the last loaded row comes into view. Scrolling within the
+    /// loaded rows needs no new view, and loading more leaves the scroll position alone.
+    pub fn activity_visible(&mut self, end: usize) -> bool {
+        let Some(account) = &self.nav.account else { return false };
+        let Some(MainPage::Activity { limit }) = self.nav.pages.get_mut(account) else { return false };
+        if end + PREFETCH < *limit {
+            return false;
+        }
+        *limit += BATCH;
+        true
+    }
+
     /// Opens the message an entry is about. The user saw that entry and the older ones.
     pub fn open_activity(&mut self, entry: &Activity) {
         self.see_activity(entry.timestamp_ms);
@@ -27,15 +47,6 @@ impl State {
         if account.shown_activity().any(|entry| entry.unseen && entry.timestamp_ms <= up_to_ms) {
             let account = account.summary.id.clone();
             self.dispatch(Command::SeeActivity { account, up_to_ms }, Purpose::Activity);
-        }
-    }
-
-    /// Lists every entry on the card, or the newest few again.
-    pub fn toggle_all_activity(&mut self) {
-        if let Some(id) = self.nav.account.clone()
-            && let Some(account) = self.accounts.get_mut(&id)
-        {
-            account.all_activity = !account.all_activity;
         }
     }
 }

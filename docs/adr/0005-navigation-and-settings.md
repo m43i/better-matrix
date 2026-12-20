@@ -46,11 +46,13 @@ Date: 2026-11-22
     message preview when one is available. Home offers shortcuts to New chat and Saved messages.
   - The app opens on it; choosing a scope, the sidebar header's name, and leaving a room land
     on it. Rooms never open by themselves.
-  - Home's **Activity card** (`activity_card`) sits above them: the account's invitations,
-    including rooms outside spaces, then the newest three entries of its activity feed (ADR 0006),
-    Show all for the rest. One card in one list, whatever the kind. An entry not seen yet has a
-    dot; opening one sees it and the older ones, and the check mark sees them all. Showing Home
-    alone sees nothing, since Home opens by itself.
+  - Home's **Activity card** (`activity_card`) previews three rows, invitations first (including
+    rooms outside spaces), then the newest activity (ADR 0006). Show more opens **Activity** in
+    the main pane, with a way back to Home. Like Drafts, it belongs to the account that opened it.
+    The list loads up to 100 rows at a time, including invitations. With twelve rows left it
+    loads the next batch automatically. Rune builds only rows in and near the viewport.
+    Unseen entries have a dot. Opening one sees it and the older ones, and the check mark sees
+    them all. Showing Home or scrolling through Activity sees nothing.
   - A space's Overview suggests up to five unjoined rooms the account can join, most members
     first; More opens the complete list for that space ("Rooms you can join"), with Join on each
     room (see 0008).

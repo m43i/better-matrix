@@ -172,11 +172,7 @@ impl State {
 
     /// Shows the active account's Drafts page in the main pane, closing the room open.
     pub fn open_drafts(&mut self) {
-        let Some(account) = self.nav.account.clone() else { return };
-        self.nav.rooms.remove(&account);
-        self.nav.drafts.insert(account);
-        self.popover = None;
-        self.sync_timeline();
+        self.show_main_page(super::MainPage::Drafts);
     }
 
     /// Opens a draft from the Drafts page where it was being written: its room (in a scope that

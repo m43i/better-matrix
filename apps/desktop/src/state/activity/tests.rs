@@ -63,12 +63,27 @@ fn someone_being_ignored_should_leave_the_feed_at_once() {
 }
 
 #[test]
-fn another_account_should_keep_its_activity_card_short() {
+fn the_activity_page_should_belong_to_the_account_that_opened_it() {
     let (mut s, _commands) = home();
-    s.toggle_all_activity();
-    assert!(s.active_account().unwrap().all_activity);
+    s.open_activity_list();
+    s.activity_visible(90);
     let other =
         s.accounts.iter().map(|account| account.summary.id.clone()).find(|id| *id != AccountId::new(ADA)).unwrap();
     s.switch_account(&other);
-    assert!(!s.active_account().unwrap().all_activity);
+    assert_eq!(s.main_page(), None);
+    s.switch_account(&AccountId::new(ADA));
+    assert_eq!(s.main_page(), Some(MainPage::Activity { limit: 200 }));
+}
+
+#[test]
+fn approaching_the_end_of_activity_should_load_only_one_more_batch() {
+    let (mut s, mut commands) = home();
+    s.open_activity_list();
+    assert!(!s.activity_visible(70));
+    assert!(s.activity_visible(90));
+    assert!(!s.activity_visible(99));
+    assert_eq!(s.main_page(), Some(MainPage::Activity { limit: 200 }));
+    assert!(s.activity_visible(190));
+    assert_eq!(s.main_page(), Some(MainPage::Activity { limit: 300 }));
+    assert!(seen(&mut commands).is_empty());
 }

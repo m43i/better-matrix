@@ -1,5 +1,7 @@
 //! What the main pane shows when no room is open: the current scope at a glance.
 
+use std::rc::Rc;
+
 use matrix_core::{Activity, ActivityKind, Message, NotificationKind, RoomKind, RoomSummary};
 use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
 
@@ -7,9 +9,9 @@ use super::components::{ButtonKind, account_avatar, badge, button, clock_time, i
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf, tp};
-use crate::state::{AccountData, Scope, State};
+use crate::state::{AccountData, Scope, State, navigate};
 
-/// How many entries the Activity card lists before Show all, so Unread below stays in sight.
+/// How many entries the Activity card lists before Show more, so Unread below stays in sight.
 const ACTIVITY_SHOWN: usize = 3;
 
 pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: bool, p: &Palette) -> El {
@@ -304,38 +306,123 @@ pub(super) fn card_row(key: String, title: String, picture: El, detail: El, p: &
     )
 }
 
-/// What concerns the user across the account's rooms, in one card: the invitations, then the
-/// newest activity, a dot at each entry they haven't seen.
+/// Invitations come first and share the same row budget as the feed, even on Home.
+#[derive(Clone, Copy)]
+enum ActivityItem {
+    Invitation(usize),
+    Entry(usize),
+}
+
+impl ActivityItem {
+    fn key(self, account: &AccountData) -> Option<String> {
+        match self {
+            Self::Invitation(i) => Some(format!("overview-invitation-{}", account.invitations.get(i)?.room_id)),
+            Self::Entry(i) => Some(format!("activity-{}", account.activity.get(i)?.event_id)),
+        }
+    }
+
+    fn row(self, s: &State, account: &AccountData, p: &Palette) -> El {
+        match self {
+            Self::Invitation(i) => account
+                .invitations
+                .get(i)
+                .map_or_else(el, |invite| super::room_discovery::invitation_row(s, account, invite, p)),
+            Self::Entry(i) => account.activity.get(i).map_or_else(el, |entry| activity_row(s, account, entry, p)),
+        }
+    }
+}
+
+fn activity_items(account: &AccountData) -> impl Iterator<Item = ActivityItem> {
+    account
+        .shown_invitation_indices()
+        .map(ActivityItem::Invitation)
+        .chain(account.shown_activity_indices().map(ActivityItem::Entry))
+}
+
+fn empty_activity(p: &Palette) -> El {
+    empty_row(&icons::BELL, t!("activity.empty"), t!("activity.empty_hint"), p)
+}
+
+fn see_all(p: &Palette) -> El {
+    icon_button(&icons::CHECK, t!("activity.see_all"), false, p.text_muted, p)
+        .key("activity-see-all")
+        .help(t!("activity.see_all"))
+        .on_press(State::see_all_activity)
+}
+
 fn activity_card(s: &State, account: &AccountData, p: &Palette) -> El {
-    let invitations = super::room_discovery::invitation_rows(s, account, p);
-    let entries: Vec<_> = account.shown_activity().collect();
-    let unseen = entries.iter().filter(|entry| entry.unseen).count();
-    let count = u64::try_from(invitations.len() + unseen).unwrap_or_default();
-    let see = (unseen > 0).then(|| {
-        icon_button(&icons::CHECK, t!("activity.see_all"), false, p.text_muted, p)
-            .key("activity-see-all")
-            .help(t!("activity.see_all"))
-            .on_press(State::see_all_activity)
-    });
-    let shown = if account.all_activity { entries.len() } else { entries.len().min(ACTIVITY_SHOWN) };
-    let list = if invitations.is_empty() && entries.is_empty() {
-        empty_row(&icons::BELL, t!("activity.empty"), t!("activity.empty_hint"), p)
+    let invitations = account.shown_invitations().count();
+    let unseen = account.shown_activity().filter(|entry| entry.unseen).count();
+    let count = u64::try_from(invitations + unseen).unwrap_or_default();
+    let see = (unseen > 0).then(|| see_all(p));
+    let mut items = activity_items(account).peekable();
+    let list = if items.peek().is_none() {
+        empty_activity(p)
     } else {
-        col()
-            .w_full()
-            .children(invitations)
-            .children(entries.iter().take(shown).map(|entry| activity_row(s, account, entry, p)))
-            .children((entries.len() > ACTIVITY_SHOWN).then(|| {
-                let label = if account.all_activity { t!("activity.show_fewer") } else { t!("activity.show_all") };
-                row().px(8.0).child(
-                    button(label, ButtonKind::Link, true, p)
-                        .key("activity-show-all")
-                        .expanded(account.all_activity)
-                        .on_press(State::toggle_all_activity),
-                )
-            }))
+        let rows = col().w_full().children(items.by_ref().take(ACTIVITY_SHOWN).map(|item| item.row(s, account, p)));
+        rows.children(items.next().map(|_| {
+            row().px(8.0).child(
+                button(t!("activity.show_more"), ButtonKind::Link, true, p)
+                    .key("activity-show-all")
+                    .on_press(navigate(State::open_activity_list)),
+            )
+        }))
     };
     section(&icons::BELL, t!("activity.title"), count, see, list, p).key("overview-activity")
+}
+
+/// Keep just the indices of loaded entries. Rune builds the rows in and around the viewport.
+pub fn activity_page(account: &AccountData, limit: usize, p: &Palette) -> El {
+    let items: Rc<[_]> = activity_items(account).take(limit).collect();
+    let rows = if items.is_empty() {
+        empty_activity(p)
+    } else {
+        let keys = Rc::clone(&items);
+        let palette = *p;
+        col()
+            .key("activity-list")
+            .w_full()
+            .growth(rune::GrowthSpec::default())
+            .virtual_rows(
+                items.len(),
+                53.0,
+                move |s: &State, i| s.active_account().and_then(|a| keys[i].key(a)).unwrap_or_default().into(),
+                move |s: &State, i| s.active_account().map_or_else(el, |a| items[i].row(s, a, &palette)),
+            )
+            .on_visible_rows(|s: &mut State, range| s.activity_visible(range.end))
+    };
+    let header = row()
+        .key("activity-header")
+        .w_full()
+        .h(super::theme::HEADER_HEIGHT)
+        .px(16.0)
+        .gap(8.0)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
+        .child(
+            icon_button(&icons::CHEVRON_LEFT, t!("activity.back"), false, p.text, p)
+                .key("activity-back")
+                .help(t!("activity.back"))
+                .on_press(navigate(State::show_overview)),
+        )
+        .child(text(t!("activity.title")).font(font::HEADER).color(p.text).grow(1.0).min_w(0.0).truncate())
+        .children(account.shown_activity().any(|entry| entry.unseen).then(|| see_all(p)));
+    col().key("activity").grow(1.0).h_full().min_w(0.0).fill(p.bg).child(header).child(
+        col()
+            .key("activity-body")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .items_center()
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(
+                col()
+                    .w_full()
+                    .max_w(880.0)
+                    .padding(16.0)
+                    .child(rows.padding(8.0).radius(12.0).fill(p.surface).border(1.0, p.divider)),
+            ),
+    )
 }
 
 /// One entry: who did what and where, then the message's words; pressing it opens the message.

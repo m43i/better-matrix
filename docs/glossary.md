@@ -124,7 +124,8 @@ messages. Desktop only: a phone's Home is the sidebar.
 **Activity**
 : What concerns the user across one account's rooms, newest first: mentions, replies in threads
 they take part in, reactions to their messages and missed calls, with the account's invitations
-before them. A card on the desktop's Home, a tab on phones. An entry is _unseen_ until the user
+before them. On desktop, Home's card previews the first three rows and Show more opens the
+Activity page in the main pane. On phones, Activity has its own tab. An entry is _unseen_ until the user
 looks at the feed or reads that far in its room. `Activity` in code; see
 [ADR 0006](adr/0006-timelines.md).
 

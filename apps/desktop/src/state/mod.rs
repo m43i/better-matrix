@@ -1129,6 +1129,13 @@ enum Purpose {
     Cancel,
 }
 
+/// What replaces the overview while no room is open, remembered per account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainPage {
+    Drafts,
+    Activity { limit: usize },
+}
+
 /// Where the user is: the active account and, per account, the scope and open room.
 #[derive(Debug, Default)]
 pub struct Nav {
@@ -1139,8 +1146,7 @@ pub struct Nav {
     threads: HashMap<AccountId, String>,
     /// The shown room whose visit has been recorded, independent of subscription retries.
     visited: Option<(AccountId, String)>,
-    /// Accounts showing their Drafts page in place of the overview, while no room is open.
-    drafts: HashSet<AccountId>,
+    pages: HashMap<AccountId, MainPage>,
 }
 
 /// A thread's read on its way: the thread, and the reply it reads to (`None`: the newest).
@@ -1583,9 +1589,24 @@ impl State {
         self.nav.account.as_ref().and_then(|id| self.nav.rooms.get(id)).map(String::as_str)
     }
 
+    pub fn main_page(&self) -> Option<MainPage> {
+        if self.active_room_id().is_some() {
+            return None;
+        }
+        self.nav.pages.get(self.nav.account.as_ref()?).copied()
+    }
+
+    pub fn show_main_page(&mut self, page: MainPage) {
+        let Some(account) = self.nav.account.clone() else { return };
+        self.nav.rooms.remove(&account);
+        self.nav.pages.insert(account, page);
+        self.popover = None;
+        self.sync_timeline();
+    }
+
     /// Whether the main pane shows the active account's Drafts page.
     pub fn drafts_open(&self) -> bool {
-        self.active_room_id().is_none() && self.nav.account.as_ref().is_some_and(|id| self.nav.drafts.contains(id))
+        self.main_page() == Some(MainPage::Drafts)
     }
 
     /// The open thread's root event ID, if a thread is open beside the room.
@@ -1833,7 +1854,7 @@ impl State {
                 }
                 self.nav.rooms.remove(&id);
                 self.nav.scopes.remove(&id);
-                self.nav.drafts.remove(&id);
+                self.nav.pages.remove(&id);
                 if self.nav.account.as_ref() == Some(&id) {
                     self.reset_search();
                     self.newest_jump.timeline_changed();
@@ -4994,7 +5015,7 @@ impl State {
         let Some(account) = self.nav.account.clone() else { return };
         self.nav.scopes.insert(account.clone(), scope);
         self.nav.rooms.remove(&account);
-        self.nav.drafts.remove(&account);
+        self.nav.pages.remove(&account);
         self.sync_timeline();
         self.discover_scope();
         self.breath.ask();
@@ -5004,7 +5025,7 @@ impl State {
     pub fn show_overview(&mut self) {
         if let Some(account) = &self.nav.account {
             self.nav.rooms.remove(account);
-            self.nav.drafts.remove(account);
+            self.nav.pages.remove(account);
         }
         self.sync_timeline();
         self.discover_scope();
@@ -5074,7 +5095,7 @@ impl State {
             self.nav.threads.remove(&account);
         }
         self.nav.rooms.insert(account.clone(), room_id.to_owned());
-        self.nav.drafts.remove(&account);
+        self.nav.pages.remove(&account);
         // The new room is ready to type into.
         self.composer.edit.focused = true;
         self.sync_timeline();

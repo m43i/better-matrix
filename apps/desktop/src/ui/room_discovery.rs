@@ -73,28 +73,23 @@ fn invitation_name(invite: &matrix_core::Invitation) -> String {
     }
 }
 
-/// The account's invitations, as rows of Home's Activity card; each opens its preview.
-pub fn invitation_rows(s: &State, account: &AccountData, p: &Palette) -> Vec<El> {
-    account
-        .shown_invitations()
-        .map(|invite| {
-            let room_id = invite.room_id.clone();
-            let detail = invite
-                .inviter
-                .as_ref()
-                .map(|inviter| tf!("invitations.from", name = inviter.name, user = inviter.id))
-                .unwrap_or_default();
-            super::overview::card_row(
-                format!("overview-invitation-{room_id}"),
-                invitation_name(invite),
-                invitation_picture(s, account, invite, 34.0),
-                text(detail).font(font::META).color(p.text_muted).truncate(),
-                p,
-            )
-            .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(p.text_muted))
-            .on_press(move |s: &mut State| s.show_invitation(&room_id))
-        })
-        .collect()
+/// An invitation in Activity opens its preview.
+pub fn invitation_row(s: &State, account: &AccountData, invite: &matrix_core::Invitation, p: &Palette) -> El {
+    let room_id = invite.room_id.clone();
+    let detail = invite
+        .inviter
+        .as_ref()
+        .map(|inviter| tf!("invitations.from", name = inviter.name, user = inviter.id))
+        .unwrap_or_default();
+    super::overview::card_row(
+        format!("overview-invitation-{room_id}"),
+        invitation_name(invite),
+        invitation_picture(s, account, invite, 34.0),
+        text(detail).font(font::META).color(p.text_muted).truncate(),
+        p,
+    )
+    .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(p.text_muted))
+    .on_press(move |s: &mut State| s.show_invitation(&room_id))
 }
 
 pub fn invitation(s: &State, account: &AccountId, room_id: &str, p: &Palette) -> Option<El> {

@@ -485,6 +485,26 @@ pub fn seed(s: &mut State) {
     s.select_account(&AccountId::new(ADA));
 }
 
+/// A full local feed plus an invitation, enough for a second page.
+pub fn busy_activity(s: &mut State) {
+    invitation(s);
+    s.close_modal();
+    let entries = activity()
+        .into_iter()
+        .filter(|entry| entry.room_id != "!design:example.org")
+        .cycle()
+        .take(100)
+        .enumerate()
+        .map(|(i, mut entry)| {
+            entry.event_id = format!("$busy-{i}");
+            entry.timestamp_ms = DEMO_DAY_MS + 15 * 3_600_000 - i as u64 * 30 * 60_000;
+            entry.unseen = i < 2;
+            entry
+        })
+        .collect();
+    apply(s, Event::Activity { account: AccountId::new(ADA), entries });
+}
+
 /// What concerned Ada lately, one of each kind: the newest two not seen yet.
 fn activity() -> Vec<matrix_core::Activity> {
     use matrix_core::{Activity, ActivityKind, NotificationKind};

@@ -954,8 +954,6 @@ pub struct AccountData {
     pub pin_errors: HashMap<String, String>,
     /// What concerns the user across the rooms, newest first.
     pub activity: Vec<matrix_core::Activity>,
-    /// Home's Activity card lists every entry rather than the newest few.
-    pub all_activity: bool,
     /// The messages the user saved, most recently saved first, once listed.
     pub saved: Option<Vec<matrix_core::SavedMessage>>,
     /// Why the saved messages couldn't be listed, shown with the list and a retry.
@@ -1039,7 +1037,6 @@ impl AccountData {
             pins: HashMap::new(),
             pin_errors: HashMap::new(),
             activity: Vec::new(),
-            all_activity: false,
             saved: None,
             saved_error: None,
             drafts: super::drafts::DraftList::default(),
@@ -1310,7 +1307,11 @@ impl AccountData {
     ///
     /// [`ignores`]: AccountData::ignores
     pub fn shown_activity(&self) -> impl Iterator<Item = &matrix_core::Activity> {
-        self.activity.iter().filter(|entry| !self.ignores(&entry.person.id))
+        self.shown_activity_indices().map(|i| &self.activity[i])
+    }
+
+    pub fn shown_activity_indices(&self) -> impl Iterator<Item = usize> {
+        (0..self.activity.len()).filter(|&i| !self.ignores(&self.activity[i].person.id))
     }
 
     /// The room log of `room_id` as it lists: the room events of its main timeline, newest
@@ -1377,15 +1378,22 @@ impl AccountData {
     ///
     /// [`ignores`]: AccountData::ignores
     pub fn listed_invitations(&self) -> impl Iterator<Item = &matrix_core::Invitation> {
-        self.invitations
-            .iter()
-            .filter(|invite| invite.inviter.as_ref().is_none_or(|inviter| !self.ignores(&inviter.id)))
+        self.listed_invitation_indices().map(|i| &self.invitations[i])
+    }
+
+    fn listed_invitation_indices(&self) -> impl Iterator<Item = usize> {
+        (0..self.invitations.len())
+            .filter(|&i| self.invitations[i].inviter.as_ref().is_none_or(|inviter| !self.ignores(&inviter.id)))
     }
 
     /// The invitations the sidebar and Home list: all but strangers' when the user hides them,
     /// and never those of people the user ignores.
     pub fn shown_invitations(&self) -> impl Iterator<Item = &matrix_core::Invitation> {
-        self.listed_invitations().filter(|invite| self.safety.shows_invitation(invite))
+        self.shown_invitation_indices().map(|i| &self.invitations[i])
+    }
+
+    pub fn shown_invitation_indices(&self) -> impl Iterator<Item = usize> {
+        self.listed_invitation_indices().filter(|&i| self.safety.shows_invitation(&self.invitations[i]))
     }
 
     /// Strangers' invitations the user hides, which only Settings → Safety lists (not those of

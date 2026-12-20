@@ -17,14 +17,16 @@ use super::thread::thread_panel;
 use super::timeline::{Context, timeline};
 use crate::i18n::{t, tf, tp};
 use crate::state::{
-    AccountData, ComposerTarget, EmojiFor, JumpButton, PaneLayout, Popover, ROOM_TIMELINE, RichText, Settings,
-    SidePanel, State,
+    AccountData, ComposerTarget, EmojiFor, JumpButton, MainPage, PaneLayout, Popover, ROOM_TIMELINE, RichText,
+    Settings, SidePanel, State,
 };
 
 pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<State>, layout: &PaneLayout) -> El {
     let Some(room) = s.active_room_id().and_then(|id| account.room(id)) else {
-        if s.drafts_open() {
-            return super::drafts::drafts_page(s, account, p);
+        match s.main_page() {
+            Some(MainPage::Drafts) => return super::drafts::drafts_page(s, account, p),
+            Some(MainPage::Activity { limit }) => return super::overview::activity_page(account, limit, p),
+            None => {}
         }
         let window_width = ui.layout_size("root").map_or(1200.0, |size| size[0]);
         let width = window_width - super::rail::WIDTH - layout.sidebar.map_or(0.0, |size| size.width);

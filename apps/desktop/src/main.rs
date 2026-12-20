@@ -70,6 +70,10 @@ fn spec() -> AppSpec<State> {
                     at: Some((600, 280)),
                 });
             }),
+            ("demo-activity", |s| {
+                demo::busy_activity(s);
+                s.open_activity_list();
+            }),
             ("demo-drafts", |s| {
                 demo::drafts(s);
                 s.open_drafts();
@@ -3146,10 +3150,41 @@ mod tests {
     }
 
     #[test]
-    fn the_activity_card_should_show_every_entry_when_asked() {
+    fn showing_more_activity_should_leave_home_and_return_to_a_short_card() {
         let mut rt = runtime(demo::seed);
         press(&mut rt, "activity-show-all");
+        assert!(rt.find("overview").is_none());
         assert!(rt.find("activity-$activity-mention-old").is_some());
+        press(&mut rt, "activity-back");
+        assert!(rt.find("overview").is_some() && rt.find("activity-$activity-mention-old").is_none());
+    }
+
+    #[test]
+    fn activity_should_load_more_as_the_user_nears_the_bottom() {
+        let mut rt = runtime(demo::busy_activity);
+        assert!(rt.find("activity-$busy-2").is_none());
+        press(&mut rt, "activity-show-all");
+        assert!(rt.find("overview-invitation-!design:example.org").is_some());
+        assert_eq!(rt.state.main_page(), Some(state::MainPage::Activity { limit: 100 }));
+        assert!(rt.find("activity-$busy-80").is_none());
+        rt.update(|_, tx| tx.scroll_to_instant("activity-body", 0.0, 4200.0));
+        rt.frame(0.0);
+        assert_eq!(rt.state.main_page(), Some(state::MainPage::Activity { limit: 200 }));
+        assert!(rt.find("activity-$busy-80").is_some());
+        rt.update(|_, tx| tx.scroll_to_instant("activity-body", 0.0, 6000.0));
+        rt.frame(0.0);
+        press(&mut rt, "activity-$busy-99");
+        assert_eq!(rt.state.active_room_id(), Some("!dm-grace:example.org"));
+    }
+
+    #[test]
+    fn activity_should_keep_invitations_when_the_feed_empties() {
+        let mut rt = runtime(demo::busy_activity);
+        press(&mut rt, "activity-show-all");
+        rt.update(|s, _| s.accounts.set_activity(&matrix_core::AccountId::new(demo::ADA), Vec::new()));
+        rt.frame(0.0);
+        press(&mut rt, "overview-invitation-!design:example.org");
+        assert!(matches!(rt.state.modal, Some(state::Modal::Invitation { .. })));
     }
 
     #[test]

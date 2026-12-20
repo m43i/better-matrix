@@ -313,7 +313,7 @@ Date: 2026-11-22
 - **Inviting:** a dialog searches people, a typed user ID among them (`Command::Invite`).
 - **Received invitations:** `RoomList::invitations` carries invited rooms and spaces, their
   stripped name/topic/picture, inviter and receiving account. The fixed Invitations section
-  and the rows of Home's Activity card open a preview with Accept and Decline. Accept uses `Command::JoinRoom`;
+  and the invitation rows on Home and in Activity open a preview with Accept and Decline. Accept uses `Command::JoinRoom`;
   Decline leaves without forgetting the room. Buttons wait for completion and failures keep
   the invite available to retry. Joining refreshes the room feed before navigation, and late
   completion does not move another account or room.

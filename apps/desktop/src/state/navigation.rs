@@ -31,7 +31,7 @@ pub(super) struct Location {
     account: Option<AccountId>,
     scope: Scope,
     room: Option<String>,
-    drafts: bool,
+    page: Option<super::MainPage>,
 }
 
 impl Location {
@@ -41,7 +41,7 @@ impl Location {
             account: state.nav.account.clone(),
             scope: state.active_scope(),
             room: state.active_room_id().map(str::to_owned),
-            drafts: state.drafts_open(),
+            page: state.main_page(),
         }
     }
 
@@ -51,6 +51,6 @@ impl Location {
             && self.account == state.nav.account
             && &self.scope == scope.unwrap_or(&Scope::Home)
             && self.room.as_deref() == state.active_room_id()
-            && self.drafts == state.drafts_open()
+            && self.page == state.main_page()
     }
 }

@@ -1530,7 +1530,7 @@
   "activity.missed_call": "Missed call from {{name}}",
   "activity.missed_call_in": "Missed call from {{name}} in {{room}}",
   "activity.see_all": "Mark all as seen",
-  "activity.show_all": "Show all",
-  "activity.show_fewer": "Show fewer",
+  "activity.show_more": "Show more",
+  "activity.back": "Back to Home",
   "activity.unseen": "New"
 }
