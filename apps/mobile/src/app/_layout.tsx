@@ -98,6 +98,10 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="room/[account]/[roomId]" />
           <Stack.Screen name="thread/[account]/[roomId]/[root]" />
           <Stack.Screen name="room-info/[account]/[roomId]" />
+          <Stack.Screen name="room-people" />
+          <Stack.Screen name="room-threads" />
+          <Stack.Screen name="room-files" />
+          <Stack.Screen name="room-search" />
           <Stack.Screen name="account-menu" options={fittedSheet} />
           <Stack.Screen name="status-message" options={{ presentation: 'modal' }} />
           <Stack.Screen name="room-menu" options={fittedSheet} />
@@ -108,6 +112,8 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="pinned-messages" />
           <Stack.Screen name="room-log" />
           <Stack.Screen name="drafts" />
+          {/* Swiping right marks a card read, so on iOS only the back button leaves. */}
+          <Stack.Screen name="catch-up" options={{ gestureEnabled: false }} />
           <Stack.Screen name="saved-messages" />
           <Stack.Screen name="widgets" />
           <Stack.Screen

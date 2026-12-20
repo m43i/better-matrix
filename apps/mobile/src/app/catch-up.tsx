@@ -1,0 +1,138 @@
+// Catch up, from Home's tile: the account's unread conversations as a deck of cards. A swipe to
+// the right marks one read, to the left leaves it unread; the buttons do the same.
+
+import type { AccountId, RoomSummary } from '@better-matrix/matrix-native/types';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { t, tp } from '../i18n';
+import { markRoomRead } from '../state/actions/shell';
+import { type Choice, dealt, decide, keptUnread, NEW_DECK, undecide } from '../state/catchUp';
+import { addNotice } from '../state/reducer';
+import { useAppStore, useStore } from '../state/react';
+import { unreadOf } from '../state/sections';
+import { account as accountOf } from '../state/selectors';
+import { font } from '../theme/palette';
+import { RoomCard } from '../ui/catchUp/RoomCard';
+import { SwipeCard, type SwipeCardHandle } from '../ui/catchUp/SwipeCard';
+import { Button, EmptyState } from '../ui/components';
+import { useHeaderInset } from '../ui/shell/header';
+import { useNow } from '../ui/shell/useNow';
+import { usePalette } from '../ui/theme';
+
+export default function CatchUpScreen() {
+  const { account } = useLocalSearchParams<{ account: string }>();
+  const palette = usePalette();
+  const inset = useHeaderInset();
+  const { bottom } = useSafeAreaInsets();
+  const rooms = useStore((s) => accountOf(s, account)?.rooms);
+  const loaded = useStore((s) => accountOf(s, account)?.roomsLoaded ?? true);
+
+  return (
+    <View
+      testID="catch-up"
+      style={[
+        styles.screen,
+        { backgroundColor: palette.bg, paddingTop: inset + 8, paddingBottom: bottom + 12 },
+      ]}
+    >
+      <Stack.Screen options={{ title: t('mobile.shell.catch_up') }} />
+      {loaded ? (
+        <Cards account={account} rooms={rooms ?? []} />
+      ) : (
+        <EmptyState loading title={t('sidebar.syncing')} />
+      )}
+    </View>
+  );
+}
+
+function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSummary[] }) {
+  const store = useAppStore();
+  const palette = usePalette();
+  const now = useNow();
+  const top = useRef<SwipeCardHandle>(null);
+  const [kept, setDeck] = useState(NEW_DECK);
+  const unread = useMemo(() => unreadOf(rooms).map((room) => room.room_id), [rooms]);
+  const deck = dealt(kept, unread);
+
+  if (deck !== kept) setDeck(deck);
+
+  const onDecide = async (room: RoomSummary, choice: Choice) => {
+    setDeck((d) => decide(d, room.room_id, choice));
+
+    if (choice === 'keep' || (await markRoomRead(store, account, room.room_id))) return;
+    setDeck((d) => undecide(d, room.room_id));
+    store.update((s) =>
+      addNotice(s, t('mobile.shell.catch_up_failed', { room: room.name }), account),
+    );
+  };
+
+  // The one on top and the one under it, which loads meanwhile and is drawn first.
+  const cards = deck.left
+    .slice(0, 2)
+    .flatMap((id) => rooms.find((room) => room.room_id === id) ?? []);
+
+  if (cards.length === 0) {
+    const left = keptUnread(deck);
+
+    return (
+      <EmptyState
+        icon="check"
+        title={t('overview.caught_up')}
+        body={left > 0 ? tp('mobile.shell.catch_up_kept', left) : t('overview.caught_up_hint')}
+      />
+    );
+  }
+
+  return (
+    <>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={[font.meta, styles.left, { color: palette.textMuted }]}
+      >
+        {tp('mobile.shell.catch_up_left', deck.left.length)}
+      </Text>
+      <View style={styles.deck}>
+        {cards.toReversed().map((room) => (
+          <SwipeCard
+            key={room.room_id}
+            ref={room === cards[0] ? top : undefined}
+            top={room === cards[0]}
+            onDecide={(choice) => void onDecide(room, choice)}
+          >
+            <RoomCard account={account} room={room} now={now} />
+          </SwipeCard>
+        ))}
+      </View>
+      <View style={styles.choices}>
+        <View style={styles.choice}>
+          <Button
+            testID="catch-up-keep"
+            kind="secondary"
+            icon="markUnread"
+            title={t('mobile.shell.catch_up_keep')}
+            onPress={() => top.current?.send('keep')}
+          />
+        </View>
+        <View style={styles.choice}>
+          <Button
+            testID="catch-up-read"
+            icon="markRead"
+            title={t('room_menu.mark_read')}
+            onPress={() => top.current?.send('read')}
+          />
+        </View>
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingHorizontal: 16, gap: 12 },
+  left: { textAlign: 'center' },
+  deck: { flex: 1 },
+  choices: { flexDirection: 'row', gap: 12 },
+  choice: { flex: 1 },
+});

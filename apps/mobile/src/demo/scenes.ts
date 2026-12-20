@@ -400,6 +400,10 @@ export const scenes = {
       'The activity tab: an invitation, a mention, a thread reply, reactions and a missed call',
     routes: [routes.activity()],
   },
+  'catch-up': {
+    about: 'Catching up: the account’s unread conversations as cards to swipe',
+    routes: [routes.catchUp(ADA)],
+  },
   'activity-threads': {
     about: 'The activity tab with its filter on: replies in threads, as Home’s tile opens it',
     routes: [routes.activity('threads')],
@@ -753,8 +757,24 @@ export const scenes = {
     routes: [routes.room(ADA, GENERAL), routes.newPoll(ADA, GENERAL)],
   },
   'room-info': {
-    about: 'Room details and members',
+    about: 'Room details: tiles, quick actions and the rest',
     routes: [routes.room(ADA, GENERAL), routes.roomInfo(ADA, GENERAL)],
+  },
+  'room-people': {
+    about: 'A room’s people, with a search by name',
+    routes: [routes.roomInfo(ADA, GENERAL), routes.roomPeople(ADA, GENERAL)],
+  },
+  'room-threads': {
+    about: 'A room’s threads',
+    routes: [routes.roomInfo(ADA, GENERAL), routes.roomThreads(ADA, GENERAL)],
+  },
+  'room-files': {
+    about: 'The files shared in a room',
+    routes: [routes.roomInfo(ADA, GENERAL), routes.roomFiles(ADA, GENERAL)],
+  },
+  'room-search': {
+    about: 'Searching one room’s messages',
+    routes: [routes.roomInfo(ADA, GENERAL), routes.roomSearch(ADA, GENERAL)],
   },
   'room-log': {
     about: 'A room’s log: its changes, newest first, from room info',
@@ -873,7 +893,7 @@ export const scenes = {
   },
   'member-requests': {
     about: 'Requests to join and someone banned, in #design’s member list',
-    routes: [routes.room(ADA, DESIGN), routes.roomInfo(ADA, DESIGN)],
+    routes: [routes.roomInfo(ADA, DESIGN), routes.roomPeople(ADA, DESIGN)],
   },
   tombstone: {
     about: 'An upgraded room: the banner to its successor instead of the composer',

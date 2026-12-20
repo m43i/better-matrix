@@ -156,8 +156,13 @@ spaces, and how many conversations want attention in each. The system's menu on 
 on Android. The only place that shows more than the account on screen.
 
 **Home tiles**
-: On phones, the cards at the top of Home that open the account's own pages: Threads (Activity,
-filtered), Drafts and Saved.
+: On phones, the cards at the top of Home that open the account's own pages: Catch up, Threads
+(Activity, filtered), Drafts and Saved. Room info has the same for a room: Threads, Pinned, Files
+and People.
+
+**Catch up**
+: On phones, an account's unread conversations as a deck of cards: swiped right one is read, left
+it stays unread. See [ADR 0010](adr/0010-mobile.md).
 
 **Filter**
 : On phones, the header button narrowing a tab's list, with the system's menu. While it does, a

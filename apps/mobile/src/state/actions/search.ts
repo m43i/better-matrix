@@ -23,6 +23,8 @@ export class MessageSearcher {
     private readonly store: Store,
     private readonly account: AccountId,
     private readonly onChange: (search: MessageSearch) => void,
+    /** Searches this room alone; every room without one. */
+    private readonly room?: string,
   ) {}
 
   type(text: string): void {
@@ -43,7 +45,11 @@ export class MessageSearcher {
       const done = this.store.run(
         {
           type: 'SearchMessages',
-          data: { account: this.account, term, scope: { rooms: [], senders: [] } },
+          data: {
+            account: this.account,
+            term,
+            scope: { rooms: this.room === undefined ? [] : [this.room], senders: [] },
+          },
         },
         (event) => {
           if (event.type !== 'MessagesFound' || generation !== this.generation) return;

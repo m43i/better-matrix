@@ -41,6 +41,16 @@ it('should search local messages once after typing rests', () => {
   ]);
 });
 
+it('should search one room alone for that room', () => {
+  const app = detachedEngine();
+  const search = new MessageSearcher(new Store(app.engine), ADA, () => {}, '!room:example.org');
+  search.type('device');
+  jest.advanceTimersByTime(SEARCH_PAUSE_MS);
+  expect(app.sent[0]!.command).toMatchObject({
+    data: { scope: { rooms: ['!room:example.org'], senders: [] } },
+  });
+});
+
 it('should clear hits immediately and cancel an obsolete request', () => {
   const app = setup();
   app.search.type('device');

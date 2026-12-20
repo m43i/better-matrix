@@ -294,17 +294,20 @@ export function setNotificationMode(
 
 /**
  * Marks a whole room read from the room list, threads included, and takes away a mark the user
- * set (`Command::MarkRoomRead`); the room list follows from the engine.
+ * set (`Command::MarkRoomRead`); the room list follows from the engine. Says whether it worked.
  */
 export async function markRoomRead(
   store: Store,
   account: AccountId,
   roomId: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     await store.run({ type: 'MarkRoomRead', data: { account, room_id: roomId } });
+
+    return true;
   } catch {
     // The room stays unread, as it shows.
+    return false;
   }
 }
 

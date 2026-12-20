@@ -63,11 +63,24 @@ Date: 2026-11-16
   - _Home_ lists every conversation of its scope once (`homeSections`): those wanting attention in
     an Unread section on top, with their latest message, the rest in their own sections (a room
     in several shows in the first); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
-    room in its section. Above them, tiles open the replies in the account's threads (Activity,
-    filtered), its Drafts page (read once with
+    room in its section. Above them, tiles open Catch up, the replies in the account's threads
+    (Activity, filtered), its Drafts page (read once with
     `ListDrafts`, then kept by each write, as on the desktop) and Saved messages. Unlike the
     desktop, Home and spaces show no greeting, space summary or caught-up card: on a phone they
     took the height the rooms need.
+  - _Catch up_ (`state/catchUp.ts`, `ui/catchUp`)_:_ the account's unread conversations, whatever
+    scope they are in, as a deck of cards in Home's Unread order. A card shows what is new in its
+    room, from its timeline (`cardMessages`); the one under it loads meanwhile. Swiped right a
+    conversation is read whole (`MarkRoomRead`), left it stays unread; two buttons do the same. The
+    deck keeps its order while it is open (`dealt`), so the card under a finger never changes:
+    what comes in goes to its end, what is read elsewhere leaves it, and a conversation that
+    couldn't be marked read is dealt again. Only showing a card reads nothing. iOS's swipe back is
+    off there, as it would mark a card read.
+  - _Room info_ (`app/room-info`) starts with tiles for its Threads, Pinned, Files and People, each
+    a screen of its own (`room-threads`, `pinned-messages`, `room-files`, `room-people`), then
+    what is done often (call, search in the room, notifications, invite, share its link), then
+    the rest as a list, with Leave and Report last. Tiles are shared with Home (`ui/Tiles`), the
+    search in a room with the Search tab's messages (`useMessageSearch`, `MessageHitRow`).
   - _Swipes:_ a direct chat's row swipes right to mark it read or unread and left to mute it or let
     it notify (`SwipeRow`); its long-press sheet has both too.
   - _Status message:_ the account menu opens an editor with the calendar button at the end
@@ -110,7 +123,7 @@ Date: 2026-11-16
     `settingsParts`) and keeps each change's value on screen until the engine's fresh
     `RoomSettings` confirms it (`withPending`); permissions are their own page. A space's rooms
     move with up and down buttons, each move sending the whole order. Join requests and bans
-    sit under their headings in room info's member list. An upgraded room shows a banner with
+    sit under their headings on the People screen, which room info points to while anyone asks. An upgraded room shows a banner with
     Go to the new room in the composer's place.
 - **The engine is `matrix-core`, unchanged in shape.** `packages/matrix-ffi` wraps it in one
   UniFFI object, `Bridge`; `uniffi-bindgen-react-native` (ubrn) builds it for Android
@@ -201,7 +214,7 @@ Date: 2026-11-16
     bar (`solidHeader`). Elsewhere the bar is the palette's background.
   - _Single-line text fields and picker searches_ use native line metrics on iOS. The
     paragraph line height pushes the text below the caret, so a minimum height keeps the
-    field size stable instead. Room info also lets iOS adjust the list's keyboard insets
+    field size stable instead. The People screen also lets iOS adjust the list's keyboard insets
     to keep the member search visible while typing.
   - _Sheets_ are the platform's own (`presentation: 'formSheet'`): UIKit's sheet on iOS with
     the system's corner radius, Material's bottom sheet on Android with the app's 16. iOS 26

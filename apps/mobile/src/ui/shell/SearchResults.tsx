@@ -15,7 +15,7 @@ import { t } from '../../i18n';
 import { routes } from '../../routes';
 import { setScope } from '../../state/actions/core';
 import { openDirectChat, openNoteToSelf } from '../../state/actions/people';
-import { foundAny, listTime, searchResults } from '../../state/lists';
+import { foundAny, searchResults } from '../../state/lists';
 import { busy } from '../../state/people';
 import type { Permalink } from '../../state/permalinks';
 import { shallow, useAppStore, useStore } from '../../state/react';
@@ -28,6 +28,7 @@ import { CallBar } from '../call/CallBar';
 import { EmptyState, ListRow } from '../components';
 import { usePeopleSearch } from '../people/usePeopleSearch';
 import { usePalette } from '../theme';
+import { MessageHitRow } from './MessageHitRow';
 import { RoomRow } from './RoomRow';
 import { SearchHighlight } from './SearchHighlight';
 import { useMessageSearch } from './useMessageSearch';
@@ -184,26 +185,16 @@ export function SearchResults({
           />
         );
       case 'message': {
-        const hit = item.hit;
+        const { hit } = item;
         const room = account.rooms.find((r) => r.room_id === hit.room_id);
 
-        const sender =
-          account.members[hit.room_id]?.people.find((m) => m.person.id === hit.sender)?.person
-            .name ?? hit.sender;
-
         return (
-          <ListRow
-            testID={`search-message-${hit.event_id}`}
-            title={hit.body}
-            titleContent={<SearchHighlight text={hit.body} positions={hit.highlights} />}
-            subtitle={`${room?.name ?? hit.room_id} · ${sender} · ${listTime(hit.timestamp_ms, now)}`}
-            onPress={() => {
-              onPicked();
-
-              if (hit.thread)
-                router.push(routes.thread(id, hit.room_id, hit.thread, hit.event_id, 'local'));
-              else router.push(routes.room(id, hit.room_id, hit.event_id, 'local'));
-            }}
+          <MessageHitRow
+            account={id}
+            hit={hit}
+            place={room?.name ?? hit.room_id}
+            now={now}
+            onPicked={onPicked}
           />
         );
       }

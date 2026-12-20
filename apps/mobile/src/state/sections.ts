@@ -519,13 +519,18 @@ export function sections(
 }
 
 /**
- * The rooms of a scope wanting attention: mentions first, then by unread count. The note to self
- * says so in its own row above them.
+ * Those of `rooms` wanting attention: mentions first, then by unread count. The note to self says
+ * so in its own row on Home.
  */
-export function unreadRooms(account: ScopeSource, scope: Scope): RoomSummary[] {
-  return roomsInScope(account, scope)
+export function unreadOf(rooms: readonly RoomSummary[]): RoomSummary[] {
+  return rooms
     .filter((room) => wantsAttention(room) && !room.note_to_self)
     .sort((a, b) => b.mentions - a.mentions || b.unread - a.unread);
+}
+
+/** The rooms of a scope wanting attention (`unreadOf`). */
+export function unreadRooms(account: ScopeSource, scope: Scope): RoomSummary[] {
+  return unreadOf(roomsInScope(account, scope));
 }
 
 /** One section of Home's list: the Unread section, or one of `sections`. */

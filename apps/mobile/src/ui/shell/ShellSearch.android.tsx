@@ -1,4 +1,4 @@
-// The Search tab's field, Android: a field at the top of the tab, under the header,
+// A screen's search field (the Search tab's, a room's), Android: at its top, under the header,
 // as Material's search bar sits. What it finds shows below it in the tab's own content
 // (`SearchResults`), so the list stays until something is typed.
 
@@ -12,7 +12,13 @@ import { Icon } from '../icons';
 import { usePalette } from '../theme';
 import type { ShellSearchProps } from './ShellSearch';
 
-export function ShellSearch({ ref, placeholder, onChange, onSubmit }: ShellSearchProps) {
+export function ShellSearch({
+  ref,
+  autoFocus = false,
+  placeholder,
+  onChange,
+  onSubmit,
+}: ShellSearchProps) {
   const palette = usePalette();
   const field = useRef<TextInputInstance>(null);
   const [text, setText] = useState('');
@@ -35,6 +41,7 @@ export function ShellSearch({ ref, placeholder, onChange, onSubmit }: ShellSearc
       <Icon name="search" size={20} color={palette.textMuted} />
       <TextInput
         ref={field}
+        autoFocus={autoFocus}
         testID="shell-search"
         value={text}
         onChangeText={change}

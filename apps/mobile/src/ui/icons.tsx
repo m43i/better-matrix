@@ -101,6 +101,8 @@ export const icons = {
   compose: { ios: 'square.and.pencil', android: 'edit_square' },
   markRead: { ios: 'checkmark.message', android: 'mark_chat_read' },
   markUnread: { ios: 'message.badge', android: 'mark_chat_unread' },
+  /** Catch up: a deck of cards. */
+  cards: { ios: 'rectangle.stack', android: 'stacks' },
   star: { ios: 'star', android: 'star' },
   starOff: { ios: 'star.slash', android: 'star_half' },
   lowPriority: { ios: 'arrow.down', android: 'low_priority' },

@@ -180,11 +180,12 @@ describe('room actions', () => {
     ]);
   });
 
-  it('a room read that failed should settle quietly', async () => {
+  it('a room read that failed should say so, without a notice', async () => {
     const { store, sent, finish } = setUp();
     const done = markRoomRead(store, ADA, '!a');
     finish(sent.find((s) => s.command.type === 'MarkRoomRead')!.request, 'offline');
-    await expect(done).resolves.toBeUndefined();
+    await expect(done).resolves.toBe(false);
+    expect(store.getState().notices).toEqual([]);
   });
 
   it('deleting a direct chat should also forget it', () => {

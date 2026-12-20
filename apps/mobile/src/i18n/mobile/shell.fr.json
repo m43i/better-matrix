@@ -33,5 +33,12 @@
   "mobile.shell.activity_all": "Tout",
   "mobile.shell.activity_reactions": "Réactions",
   "mobile.shell.activity_invitations": "Invitations",
-  "mobile.shell.activity_calls": "Appels manqués"
+  "mobile.shell.activity_calls": "Appels manqués",
+  "mobile.shell.catch_up": "Rattraper",
+  "mobile.shell.catch_up_left.one": "Encore {{count}}",
+  "mobile.shell.catch_up_left.other": "Encore {{count}}",
+  "mobile.shell.catch_up_keep": "Laisser non lu",
+  "mobile.shell.catch_up_kept.one": "{{count}} conversation laissée non lue",
+  "mobile.shell.catch_up_kept.other": "{{count}} conversations laissées non lues",
+  "mobile.shell.catch_up_failed": "Impossible de marquer {{room}} comme lu. La carte revient."
 }

@@ -33,5 +33,12 @@
   "mobile.shell.activity_all": "Alles",
   "mobile.shell.activity_reactions": "Reaktionen",
   "mobile.shell.activity_invitations": "Einladungen",
-  "mobile.shell.activity_calls": "Verpasste Anrufe"
+  "mobile.shell.activity_calls": "Verpasste Anrufe",
+  "mobile.shell.catch_up": "Aufholen",
+  "mobile.shell.catch_up_left.one": "Noch {{count}}",
+  "mobile.shell.catch_up_left.other": "Noch {{count}}",
+  "mobile.shell.catch_up_keep": "Ungelesen lassen",
+  "mobile.shell.catch_up_kept.one": "{{count}} Unterhaltung ungelesen gelassen",
+  "mobile.shell.catch_up_kept.other": "{{count}} Unterhaltungen ungelesen gelassen",
+  "mobile.shell.catch_up_failed": "{{room}} konnte nicht als gelesen markiert werden. Die Karte kommt noch einmal."
 }

@@ -103,6 +103,8 @@ export const routes = {
   }),
   /** The messages started on an account and not sent, from Home's tile. */
   drafts: (account: AccountId): Href => ({ pathname: '/drafts', params: { account } }),
+  /** The account's unread conversations as cards, from Home's tile. */
+  catchUp: (account: AccountId): Href => ({ pathname: '/catch-up', params: { account } }),
   /** The messages the account saved, from Home's tile. */
   saved: (account: AccountId): Href => ({ pathname: '/saved-messages', params: { account } }),
   /** File actions over an attachment preview. */
@@ -211,6 +213,24 @@ export const routes = {
   }),
   roomInfo: (account: AccountId, roomId: string): Href => ({
     pathname: '/room-info/[account]/[roomId]',
+    params: { account, roomId },
+  }),
+  /** A room's people, with requests to join and those banned, from its details. */
+  roomPeople: (account: AccountId, roomId: string): Href => ({
+    pathname: '/room-people',
+    params: { account, roomId },
+  }),
+  roomThreads: (account: AccountId, roomId: string): Href => ({
+    pathname: '/room-threads',
+    params: { account, roomId },
+  }),
+  roomFiles: (account: AccountId, roomId: string): Href => ({
+    pathname: '/room-files',
+    params: { account, roomId },
+  }),
+  /** Searching one room's messages. */
+  roomSearch: (account: AccountId, roomId: string): Href => ({
+    pathname: '/room-search',
     params: { account, roomId },
   }),
   /** Who has read up to a message in a room's timeline. */

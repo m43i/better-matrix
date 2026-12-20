@@ -4,15 +4,16 @@ import { useEffect, useState } from 'react';
 import { EMPTY_MESSAGE_SEARCH, MessageSearcher } from '../../state/actions/search';
 import { useAppStore } from '../../state/react';
 
-export function useMessageSearch(account: AccountId, term: string) {
+/** The messages matching `term`, in `room` alone when given. */
+export function useMessageSearch(account: AccountId, term: string, room?: string) {
   const store = useAppStore();
   const [search, setSearch] = useState(EMPTY_MESSAGE_SEARCH);
   useEffect(() => {
-    const searcher = new MessageSearcher(store, account, setSearch);
+    const searcher = new MessageSearcher(store, account, setSearch, room);
     searcher.type(term);
 
     return () => searcher.close();
-  }, [store, account, term]);
+  }, [store, account, term, room]);
 
   // An old answer never appears for even one frame after the term changes.
   return search.term === term.trim()

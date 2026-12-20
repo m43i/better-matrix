@@ -33,5 +33,12 @@
   "mobile.shell.activity_all": "Everything",
   "mobile.shell.activity_reactions": "Reactions",
   "mobile.shell.activity_invitations": "Invitations",
-  "mobile.shell.activity_calls": "Missed calls"
+  "mobile.shell.activity_calls": "Missed calls",
+  "mobile.shell.catch_up": "Catch up",
+  "mobile.shell.catch_up_left.one": "{{count}} left",
+  "mobile.shell.catch_up_left.other": "{{count}} left",
+  "mobile.shell.catch_up_keep": "Keep unread",
+  "mobile.shell.catch_up_kept.one": "{{count}} conversation kept unread",
+  "mobile.shell.catch_up_kept.other": "{{count}} conversations kept unread",
+  "mobile.shell.catch_up_failed": "Couldn't mark {{room}} as read. It comes up again."
 }
