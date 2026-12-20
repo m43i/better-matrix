@@ -1,47 +1,19 @@
-// An account's avatar, and a dot over a tile's corner when there is something new (the header's
-// profile button, the account menu); the user's status as a dot, as the desktop's rail shows it.
+// The user on the account on screen as a picture, marked as the desktop's rail marks it: their
+// status as a dot at the bottom right, the emoji their status message starts with at the bottom
+// left, and a dot at the top right when another account has something new.
 
-import type { AccountSummary, Status } from '@better-matrix/matrix-native/types';
-import { usePersonName } from '../displayNames';
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import type { Status } from '@better-matrix/matrix-native/types';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { leadingEmoji } from '../../state/emojiOnly';
+import { useStore } from '../../state/react';
+import { activeAccount } from '../../state/selectors';
+import { liveStatusMessage } from '../../state/statusMessage';
+import { othersUnread } from '../../state/switcher';
 import { Avatar } from '../Avatar';
+import { usePersonName } from '../displayNames';
 import { usePalette } from '../theme';
-
-/** A dot over the top right corner of `children`, when `on`. */
-export function WithDot({
-  on,
-  size,
-  children,
-}: {
-  on: boolean;
-  size: number;
-  children: ReactNode;
-}) {
-  const palette = usePalette();
-  const dot = Math.max(8, size * 0.3);
-
-  return (
-    <View style={{ width: size, height: size }}>
-      {children}
-      {on ? (
-        <View
-          style={[
-            styles.dot,
-            {
-              width: dot,
-              height: dot,
-              borderRadius: dot / 2,
-              borderColor: palette.bg,
-              backgroundColor: palette.mention,
-            },
-          ]}
-        />
-      ) : null}
-    </View>
-  );
-}
+import { useNow } from './useNow';
 
 /**
  * The user's status: filled green when online, amber when away, a hollow ring when hidden (as
@@ -66,25 +38,63 @@ export function StatusDot({ status, size, ring }: { status: Status; size: number
   );
 }
 
-/** An account's picture; with `status`, the user's status over its bottom right corner. */
-export function AccountAvatar({
-  summary,
-  size,
-  status,
-}: {
-  summary: AccountSummary;
-  size: number;
-  status?: Status;
-}) {
+/** How far the marks reach past the picture's corners: room its container has to leave. */
+export const OVERHANG = 4;
+
+export function CurrentAvatar({ size }: { size: number }) {
   const palette = usePalette();
-  const name = usePersonName(summary.display_name || summary.id);
+  const now = useNow();
+  const summary = useStore((s) => activeAccount(s)?.summary);
+  const status = useStore((s) => activeAccount(s)?.status);
+
+  const emoji = useStore((s) => {
+    const account = activeAccount(s);
+
+    return leadingEmoji((account && liveStatusMessage(account, now)) ?? '');
+  });
+
+  const unread = useStore(othersUnread);
+  const name = usePersonName(summary?.display_name || summary?.id || '');
+
+  if (!summary) return null;
+  // The desktop's sizes over its 38 point tile.
+  const of = (points: number) => Math.round((points * size) / 38);
+  const badge = of(18);
 
   return (
     <View style={{ width: size, height: size }}>
       <Avatar account={summary.id} id={summary.id} name={name} media={summary.avatar} size={size} />
+      {unread ? (
+        <View
+          testID="others-unread"
+          style={[
+            styles.unread,
+            {
+              width: of(10),
+              height: of(10),
+              borderRadius: of(5),
+              borderColor: palette.bg,
+              backgroundColor: palette.mention,
+            },
+          ]}
+        />
+      ) : null}
+      {emoji ? (
+        <View
+          testID="status-emoji"
+          style={[
+            styles.emoji,
+            { width: badge, height: badge, borderRadius: badge / 2, backgroundColor: palette.bg },
+          ]}
+        >
+          <Text allowFontScaling={false} style={{ fontSize: of(11), lineHeight: badge }}>
+            {emoji}
+          </Text>
+        </View>
+      ) : null}
       {status ? (
         <View style={styles.status}>
-          <StatusDot status={status} size={Math.max(10, size * 0.36)} ring={palette.bg} />
+          <StatusDot status={status} size={of(14)} ring={palette.bg} />
         </View>
       ) : null}
     </View>
@@ -92,6 +102,13 @@ export function AccountAvatar({
 }
 
 const styles = StyleSheet.create({
-  dot: { position: 'absolute', top: -2, right: -2, borderWidth: 2 },
-  status: { position: 'absolute', right: 0, bottom: 0 },
+  unread: { position: 'absolute', top: -3, right: -3, borderWidth: 2 },
+  emoji: {
+    position: 'absolute',
+    left: -OVERHANG,
+    bottom: -OVERHANG,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  status: { position: 'absolute', right: -OVERHANG, bottom: -OVERHANG },
 });

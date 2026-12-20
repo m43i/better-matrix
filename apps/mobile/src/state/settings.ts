@@ -7,6 +7,7 @@ import type { PackImage } from '@better-matrix/matrix-native/types';
 
 import type { Language } from '../i18n';
 import { AS_SET, type CustomNames, type NameFormat } from './names';
+import type { RecentStatus } from './statusMessage';
 import type { PlaybackSpeed } from './voiceCard';
 
 export type Appearance = 'system' | 'light' | 'dark';
@@ -53,6 +54,8 @@ export interface Settings {
   showHiddenEvents: boolean;
   /** The stickers each account sent lately, newest first: the sticker picker shows them first. */
   recentStickers: Record<string, PackImage[]>;
+  /** The status messages each account saved lately, newest first. */
+  recentStatuses: Record<string, RecentStatus[]>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -72,6 +75,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showRoomChanges: false,
   showHiddenEvents: false,
   recentStickers: {},
+  recentStatuses: {},
 };
 
 const packImage = z.object({
@@ -119,6 +123,17 @@ const savedSettings = z
     showRoomChanges: z.boolean().catch(DEFAULT_SETTINGS.showRoomChanges),
     showHiddenEvents: z.boolean().catch(DEFAULT_SETTINGS.showHiddenEvents),
     recentStickers: z.record(z.string(), z.array(packImage)).catch(() => ({})),
+    recentStatuses: z
+      .record(
+        z.string(),
+        z.array(
+          z.object({
+            message: z.string(),
+            lasts: z.enum(['never', 'hour', 'today', 'week']).catch('never'),
+          }),
+        ),
+      )
+      .catch(() => ({})),
   })
   .transform(({ reverseDisplayNames, nameFormat, customNames, ...settings }): Settings => ({
     ...settings,

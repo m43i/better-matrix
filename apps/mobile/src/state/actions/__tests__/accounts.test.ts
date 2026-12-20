@@ -23,6 +23,7 @@ import {
   SignInFlow,
   signOut,
 } from '../accounts';
+import { rememberStatus, STATUS_DURATIONS } from '../../statusMessage';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -758,6 +759,33 @@ describe('status messages', () => {
     });
     finish(last().request);
     await save;
+  });
+
+  it('should remember a status message only once the server took it', async () => {
+    const { store, last, finish } = setup();
+    const recent = () => store.getState().settings.recentStatuses[ADA];
+    const refused = setStatusMessage(store, ADA, 'Lunch', null, STATUS_DURATIONS[0]);
+    finish(last().request, 'offline');
+    await expect(refused).rejects.toThrow();
+    const before = recent();
+    const save = setStatusMessage(store, ADA, 'Lunch', null, STATUS_DURATIONS[0]);
+    finish(last().request);
+    await save;
+
+    expect([before, recent()]).toEqual([undefined, [{ message: 'Lunch', lasts: 'never' }]]);
+  });
+
+  it('should forget an account’s recent status messages with it', () => {
+    const { store } = setup();
+
+    store.update((s) => ({
+      ...s,
+      settings: rememberStatus(s.settings, ADA, 'Lunch', STATUS_DURATIONS[0]),
+    }));
+
+    signOut(store, ADA);
+
+    expect(store.getState().settings.recentStatuses).toEqual({});
   });
 
   it('should drop a past deadline when saving a new status message', async () => {

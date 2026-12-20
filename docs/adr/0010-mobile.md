@@ -42,12 +42,16 @@ Date: 2026-11-16
     the picture is a `Stack.Toolbar.View` without the shared glass background; on Android all
     three are one row (`TabHeader.android`), since the native stack lays a custom title across
     the whole bar and a right item lands at its start.
-  - _Account menu_ (`app/account-menu`)_:_ the sheet the picture opens, with the user's status
-    message, status, settings and signing out. Its first row is the account, and tapping it opens
-    the system's menu with every account, how many conversations are unread in each, and Add
-    account (`ui/accounts/AccountPicker`). The app draws the row itself, as neither toolkit sizes
-    a hosted row to its sheet: SwiftUI's `Menu` lies over it unseen, and Material's
-    (`@expo/ui/community/menu`) hangs from its chevron. Picking one closes the sheet over the same tab.
+  - _Account menu_ (`app/account-menu`)_:_ the sheet the picture opens, laid out as the desktop's:
+    the account, its status message as a field (a tap writes it, its cross clears it), the
+    statuses as rows with a check on the chosen one, settings and signing out. Tapping the account
+    drops a list with every account, a dot on those with something unread, and Add account
+    (`ui/accounts/AccountPicker`). Picking one closes the sheet over the same tab. The app draws
+    that list in the sheet itself: iOS 26 turns whatever holds a system menu into that menu, which
+    made the whole sheet vanish under it, and neither toolkit sizes a hosted row to its sheet.
+  - _The picture's marks_ (`CurrentAvatar`)_:_ the desktop rail's, in its sizes: the status at the
+    bottom right, the emoji the status message starts with at the bottom left, and a dot at the
+    top right when another account has something new.
   - _Switcher_ (`state/switcher.ts`)_:_ behind Home's title, the one tab where spaces apply: Home
     and the spaces of the account on screen, how many conversations want attention in each, and
     New space; never another account's. iOS: a menu of the system's (`TabTitle`, SwiftUI's
@@ -92,8 +96,10 @@ Date: 2026-11-16
     search in a room with the Search tab's messages (`useMessageSearch`, `MessageHitRow`).
   - _Swipes:_ a direct chat's row swipes right to mark it read or unread and left to mute it or let
     it notify (`SwipeRow`); its long-press sheet has both too.
-  - _Status message:_ the account menu opens an editor with the calendar button at the end
-    of its text field. Presets and native date/time pickers set the same optional expiry the
+  - _Status message:_ the account menu opens an editor: the emoji the message starts with as a
+    button that opens the picker, its words, and the calendar button at the field's end. Below are
+    the account's recent messages, kept on this device with how long each lasted, and
+    suggestions; signing out forgets them. Presets and native date/time pickers set the same optional expiry the
     desktop passes to the engine. The per-account engine task handles the deadline while
     the app is running, and the editor keeps a failed save open for retry (ADR 0008).
   - _Settings:_ a single column groups preferences and account pages. General holds language,

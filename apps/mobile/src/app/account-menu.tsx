@@ -1,10 +1,12 @@
-// The account menu, opened from the avatar in a tab's header: the account on screen, whose row
-// opens the picker to switch to another or add one (`ui/accounts/AccountPicker`), the user's
-// status message and status on it, settings, and signing out.
+// The account menu, opened from the avatar in a tab's header and laid out as the desktop's: the
+// account on screen, whose row drops the list to switch to another or add one
+// (`ui/accounts/AccountPicker`), the user's status message and status on it, settings, and signing
+// out.
 
 import type { Status } from '@better-matrix/matrix-native/types';
 import { personName } from '../state/names';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 
 import { t } from '../i18n';
@@ -12,13 +14,12 @@ import { routes } from '../routes';
 import { setStatus, signOut } from '../state/actions/accounts';
 import { setActive } from '../state/actions/core';
 import { useAppStore, useStore } from '../state/react';
-import { sendTimeText } from '../state/schedule';
 import { activeAccount } from '../state/selectors';
-import { statusMessageDeadline } from '../state/statusMessage';
-import { AccountPicker } from '../ui/accounts/AccountPicker';
-import { Divider, ListRow, ListSection } from '../ui/components';
+import { AccountList, AccountRow } from '../ui/accounts/AccountPicker';
+import { MenuHeading, MenuRow } from '../ui/accounts/MenuRow';
+import { StatusField } from '../ui/accounts/StatusField';
+import { Divider } from '../ui/components';
 import { StatusDot } from '../ui/shell/AccountButton';
-import { useNow } from '../ui/shell/useNow';
 import { usePalette } from '../ui/theme';
 
 /** The statuses to choose from, in order, with their stable IDs and titles' catalog keys. */
@@ -40,14 +41,9 @@ export default function AccountMenuScreen() {
   const nameFormat = useStore((s) => s.settings.nameFormat);
   const current = useStore((s) => activeAccount(s)?.summary);
   const status = useStore((s) => activeAccount(s)?.status);
-  const now = useNow();
-  const message = useStore((s) => activeAccount(s)?.statusMessage);
-
-  const clearAt = useStore((s) => {
-    const data = activeAccount(s);
-
-    return data ? statusMessageDeadline(data, now) : null;
-  });
+  const [listing, setListing] = useState(false);
+  /** Where the list of accounts drops from: the first row's end. */
+  const [drop, setDrop] = useState(0);
 
   const confirmSignOut = () => {
     if (!current) return;
@@ -70,81 +66,64 @@ export default function AccountMenuScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
-      <AccountPicker
-        onPick={(account) => {
-          router.back();
-          setActive(store, account);
-        }}
-        onAdd={() => go(routes.signIn())}
+      <View onLayout={({ nativeEvent: { layout } }) => setDrop(layout.y + layout.height)}>
+        <AccountRow open={listing} onPress={() => setListing(!listing)} />
+      </View>
+      {current ? <StatusField account={current.id} /> : null}
+      {current && status ? (
+        <>
+          <Divider />
+          <MenuHeading title={t('status.heading')} />
+          {STATUSES.map((choice) => (
+            <MenuRow
+              key={choice.id}
+              testID={`status-${choice.id}`}
+              mark={<StatusDot status={choice.status} size={12} ring={palette.sheet} />}
+              title={t(choice.title)}
+              subtitle={choice.status === 'Hidden' ? t('status.hidden_hint') : undefined}
+              checked={choice.status === status}
+              onPress={() => {
+                setStatus(store, current.id, choice.status);
+                router.back();
+              }}
+            />
+          ))}
+        </>
+      ) : null}
+      <Divider />
+      <MenuRow
+        testID="account-menu-settings"
+        icon="settings"
+        title={t('settings.title')}
+        onPress={() => go(routes.settings())}
       />
       {current ? (
-        <ListSection>
-          <ListRow
-            testID="open-status-message"
-            icon="sticker"
-            title={message ?? t('status_message.set')}
-            subtitle={
-              clearAt === null
-                ? undefined
-                : t('status_message.expires_at', { time: sendTimeText(clearAt, now) })
-            }
-            onPress={() => router.push(routes.statusMessage(current.id))}
+        <>
+          <Divider />
+          <MenuRow
+            testID="account-menu-sign-out"
+            icon="signOut"
+            title={t('accounts.sign_out', {
+              name: personName(current.display_name || current.id, nameFormat),
+            })}
+            danger
+            onPress={confirmSignOut}
           />
-        </ListSection>
+        </>
       ) : null}
-      {current && status ? (
-        <ListSection title={t('status.heading')}>
-          {STATUSES.map((choice, i) => (
-            <View key={choice.id}>
-              {i > 0 ? <Divider inset={52} /> : null}
-              <ListRow
-                testID={`status-${choice.id}`}
-                title={t(choice.title)}
-                subtitle={choice.status === 'Hidden' ? t('status.hidden_hint') : undefined}
-                leading={
-                  <View style={styles.status}>
-                    <StatusDot status={choice.status} size={12} ring={palette.surface} />
-                  </View>
-                }
-                selected={choice.status === status}
-                chevron={false}
-                onPress={() => {
-                  setStatus(store, current.id, choice.status);
-                  router.back();
-                }}
-              />
-            </View>
-          ))}
-        </ListSection>
-      ) : null}
-      <ListSection>
-        <ListRow
-          testID="account-menu-settings"
-          icon="settings"
-          title={t('settings.title')}
-          onPress={() => go(routes.settings())}
+      {listing ? (
+        <AccountList
+          top={drop}
+          onPick={(account) => {
+            router.back();
+            setActive(store, account);
+          }}
+          onAdd={() => go(routes.signIn())}
+          onClose={() => setListing(false)}
         />
-        {current ? (
-          <>
-            <Divider inset={52} />
-            <ListRow
-              testID="account-menu-sign-out"
-              icon="signOut"
-              title={t('accounts.sign_out', {
-                name: personName(current.display_name || current.id, nameFormat),
-              })}
-              danger
-              chevron={false}
-              onPress={confirmSignOut}
-            />
-          </>
-        ) : null}
-      </ListSection>
+      ) : null}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  content: { paddingTop: 16, paddingBottom: 24 },
-  status: { width: 22, alignItems: 'center' },
-});
+const styles = StyleSheet.create({ content: { paddingTop: 16, paddingBottom: 24 } });

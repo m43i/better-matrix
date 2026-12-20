@@ -23,6 +23,7 @@ import { pathFromUri } from '../state/outgoing';
 import { pillAt, userPill } from '../state/pills';
 import type { Settings } from '../state/settings';
 import { showGiphyKey } from '../state/actions/stickers';
+import { rememberStatus, STATUS_DURATIONS } from '../state/statusMessage';
 import type { Store } from '../state/store';
 import { roomKey, threadKey } from '../state/timeline';
 import { widgetLaunches } from '../ui/widgets/launch';
@@ -95,6 +96,9 @@ export interface Scene {
 
 /** A custom name format: "Jane Doe" as "Doe, Jane". */
 const NAME_RULE = { pattern: '^(\\S+)\\s+(\\S+)$', replacement: '$2, $1' };
+
+const showStatus = (store: Store, statusMessage: string) =>
+  store.update((s) => updateAccount(s, ADA, (a) => ({ ...a, statusMessage })));
 
 const general = (store: Store) => setScope(store, ADA, { space: WORK_SPACE });
 
@@ -410,6 +414,11 @@ export const scenes = {
   },
   'account-menu': {
     about: 'The account menu, from the avatar in the header',
+    routes: [routes.accountMenu()],
+  },
+  'account-menu-status': {
+    about: 'The account menu with a status message set, its emoji on the avatar too',
+    setup: (store) => showStatus(store, '🌴 On vacation until Monday'),
     routes: [routes.accountMenu()],
   },
   search: { about: 'The search tab before anything is typed', routes: [routes.search()] },
@@ -909,7 +918,19 @@ export const scenes = {
     routes: [routes.leaveSpace(ADA, WORK_SPACE)],
   },
   'status-message': {
-    about: 'Editing a status message with a calendar button for expiry',
+    about: 'Editing a status message: its emoji button, expiry, recent ones and suggestions',
+    setup: (store) => {
+      showStatus(store, '🏠 Im Homeoffice');
+      store.update((s) => ({
+        ...s,
+        settings: rememberStatus(
+          rememberStatus(s.settings, ADA, '🍕 Lunch', STATUS_DURATIONS[1]),
+          ADA,
+          '🏠 Im Homeoffice',
+          STATUS_DURATIONS[2],
+        ),
+      }));
+    },
     routes: [routes.accountMenu(), routes.statusMessage(ADA)],
   },
   settings: { about: 'Settings', routes: [routes.settings()] },

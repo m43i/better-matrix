@@ -1,6 +1,5 @@
-// The account on screen at the left of each tab's header: its picture, with the user's status and
-// a dot when another account has something new, opening the account menu (other accounts, status,
-// settings, sign out).
+// The account on screen at the left of each tab's header: the user's picture with its marks
+// (`CurrentAvatar`), opening the account menu (other accounts, status, settings, sign out).
 
 import { router } from 'expo-router';
 import { Pressable } from 'react-native';
@@ -11,14 +10,10 @@ import { useStore } from '../../state/react';
 import { activeAccount } from '../../state/selectors';
 import { othersUnread } from '../../state/switcher';
 import { usePersonName } from '../displayNames';
-import { AccountAvatar, WithDot } from './AccountButton';
-
-const SIZE = 32;
+import { CurrentAvatar, OVERHANG } from './AccountButton';
 
 export function ProfileButton() {
   const summary = useStore((s) => activeAccount(s)?.summary);
-  const status = useStore((s) => activeAccount(s)?.status);
-
   const unread = useStore(othersUnread);
   const name = usePersonName(summary?.display_name || summary?.id || '');
 
@@ -32,11 +27,10 @@ export function ProfileButton() {
       accessibilityValue={unread ? { text: t('mobile.shell.others_unread') } : undefined}
       hitSlop={8}
       onPress={() => router.push(routes.accountMenu())}
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      // The bar may cut off what leaves the button.
+      style={({ pressed }) => ({ padding: OVERHANG, opacity: pressed ? 0.6 : 1 })}
     >
-      <WithDot on={unread} size={SIZE}>
-        <AccountAvatar summary={summary} size={SIZE} status={status} />
-      </WithDot>
+      <CurrentAvatar size={32} />
     </Pressable>
   );
 }

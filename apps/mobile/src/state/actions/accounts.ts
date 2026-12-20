@@ -23,6 +23,7 @@ import { PUSH_APP_ID } from '../../engine/pushRules';
 import { t } from '../../i18n';
 import { addNotice, updateAccount } from '../reducer';
 import { CommandFailed } from '../requests';
+import { rememberStatus, type StatusExpiry } from '../statusMessage';
 import type { Store } from '../store';
 import type { State } from '../types';
 import { setActive } from './core';
@@ -510,6 +511,7 @@ export class SignInFlow {
  * device goes first (the server drops it with the session anyway; this doesn't wait on that).
  */
 export function signOut(store: Store, account: AccountId): void {
+  forgetStatuses(store, account);
   const pusher = store.getState().pushers[account];
 
   if (!pusher) {
@@ -534,7 +536,18 @@ export function removeEnded(store: Store, account: AccountId): void {
   if (!ended) return;
   store.update((s): State => ({ ...s, ended: s.ended.filter((e) => e.account !== account) }));
 
+  forgetStatuses(store, account);
+
   if (ended.kept) store.send({ type: 'Logout', data: account });
+}
+
+/** Drops the status messages an account saved lately: they go with it. */
+function forgetStatuses(store: Store, account: AccountId): void {
+  store.update((s) => {
+    const { [account]: gone, ...recentStatuses } = s.settings.recentStatuses;
+
+    return gone ? { ...s, settings: { ...s.settings, recentStatuses } } : s;
+  });
 }
 
 /**
@@ -691,12 +704,16 @@ export function setStatus(store: Store, account: AccountId, status: Status): voi
   });
 }
 
-/** Saves or clears the account's status message. The engine owns its optional expiry. */
+/**
+ * Saves or clears the account's status message. The engine owns its optional expiry; with `lasts`,
+ * how that was chosen, a saved message goes first among the account's recent ones.
+ */
 export async function setStatusMessage(
   store: Store,
   account: AccountId,
   text: string,
   clearAt: number | null,
+  lasts?: StatusExpiry,
 ): Promise<void> {
   const message = Array.from(text.trim()).slice(0, 100).join('').trimEnd() || null;
   await store.run({
@@ -706,6 +723,17 @@ export async function setStatusMessage(
       message,
       clear_at_ms: message && clearAt !== null && clearAt > Date.now() ? clearAt : null,
     },
+  });
+
+  if (message && lasts) {
+    store.update((s) => ({ ...s, settings: rememberStatus(s.settings, account, message, lasts) }));
+  }
+}
+
+/** Clears the account's status message; should that fail, a notice says so. */
+export function clearStatusMessage(store: Store, account: AccountId): void {
+  setStatusMessage(store, account, '', null).catch((error: CommandFailed) => {
+    store.update((s) => addNotice(s, t('notice.status_message', { error: error.message })));
   });
 }
 

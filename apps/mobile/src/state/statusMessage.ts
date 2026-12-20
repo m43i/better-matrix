@@ -1,5 +1,10 @@
-// The account's recorded deadline and the durations offered when setting a status message.
+// Status messages: the emoji one starts with and its words, the account's recorded deadline and the
+// durations offered, and the messages saved lately.
 
+import type { AccountId } from '@better-matrix/matrix-native/types';
+
+import { leadingEmoji } from './emojiOnly';
+import type { Settings } from './settings';
 import type { AccountData } from './types';
 
 export const STATUS_DURATIONS = [
@@ -50,4 +55,71 @@ export function statusMessageDeadline(
   if (!statusMessageExpiry || statusMessageExpiry.message !== statusMessage) return null;
 
   return clearStatusAt({ at: statusMessageExpiry.clear_at_ms }, now);
+}
+
+/** The status message while its deadline, if it has one, is still to come. */
+export function liveStatusMessage(
+  account: Pick<AccountData, 'statusMessage' | 'statusMessageExpiry'>,
+  now: number,
+): string | null {
+  const { statusMessage, statusMessageExpiry: expiry } = account;
+  const past = expiry?.message === statusMessage && expiry.clear_at_ms <= now;
+
+  return past ? null : statusMessage;
+}
+
+/** A status message as its field shows it: the emoji it starts with on a button, then its words. */
+export interface StatusDraft {
+  emoji: string | null;
+  words: string;
+}
+
+export function splitStatus(message: string): StatusDraft {
+  const text = message.trimStart();
+  const emoji = leadingEmoji(text);
+
+  return { emoji, words: emoji ? text.slice(emoji.length).trimStart() : text };
+}
+
+export function joinStatus({ emoji, words }: StatusDraft): string {
+  return [emoji, words.trim()].filter(Boolean).join(' ');
+}
+
+/** A preset's ID: how long a recent message lasted. */
+export type DurationId = (typeof STATUS_DURATIONS)[number]['id'];
+
+export interface RecentStatus {
+  message: string;
+  lasts: DurationId;
+}
+
+/** How many status messages each account remembers. */
+const RECENT = 5;
+
+/**
+ * The settings with `message` first among the account's recent ones, once. A moment picked by hand
+ * passes, so only a preset is kept; a message saved again with the deadline it had keeps its own.
+ */
+export function rememberStatus(
+  settings: Settings,
+  account: AccountId,
+  message: string,
+  expiry: StatusExpiry,
+): Settings {
+  const before = settings.recentStatuses[account] ?? [];
+
+  const lasts =
+    'at' in expiry
+      ? (before.find((recent) => recent.message === message)?.lasts ?? 'never')
+      : expiry.id;
+
+  const others = before.filter((recent) => recent.message !== message);
+
+  return {
+    ...settings,
+    recentStatuses: {
+      ...settings.recentStatuses,
+      [account]: [{ message, lasts }, ...others].slice(0, RECENT),
+    },
+  };
 }

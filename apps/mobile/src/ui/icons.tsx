@@ -46,6 +46,7 @@ export const icons = {
   chevronLeft: { ios: 'chevron.left', android: 'chevron_left' },
   /** Going back in a header: iOS's chevron, Material's arrow. */
   back: { ios: 'chevron.left', android: 'arrow_back' },
+  chevronUp: { ios: 'chevron.up', android: 'expand_less' },
   chevronDown: { ios: 'chevron.down', android: 'expand_more' },
   leave: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout' },
   trash: { ios: 'trash', android: 'delete' },

@@ -66,6 +66,8 @@ type Item =
 
 const CELL = 46;
 
+const NONE: readonly PackEntry[] = [];
+
 function rows(section: Section, emoji: readonly Cell[], columns: number): Item[] {
   const items: Item[] = [];
 
@@ -89,8 +91,8 @@ export function EmojiPicker({
   custom,
 }: {
   onPick: (emoji: string) => void;
-  /** Custom emoji to offer first, and what picking one does. */
-  custom: {
+  /** Custom emoji to offer first, and what picking one does; left out where only Unicode goes. */
+  custom?: {
     account: AccountId;
     uploadRoomId?: string;
     images: readonly PackEntry[];
@@ -108,6 +110,7 @@ export function EmojiPicker({
   const columns = Math.max(6, Math.floor((width - 16) / CELL));
 
   const groups = useMemo(() => emojiByGroup(), []);
+  const customs = custom?.images ?? NONE;
 
   const { items, headers } = useMemo(() => {
     const all: Item[] = [];
@@ -117,8 +120,6 @@ export function EmojiPicker({
       emoji,
       label: emojiLabel(emoji) ?? emoji,
     }));
-
-    const customs = custom.images;
 
     const sections: Array<{ section: Section; title: string; emoji: Cell[] }> = [
       ...(customs.length > 0
@@ -149,7 +150,7 @@ export function EmojiPicker({
     }
 
     return { items: all, headers: at };
-  }, [groups, recent, columns, custom.images]);
+  }, [groups, recent, columns, customs]);
 
   const results = useMemo(() => {
     const code = query.trim().replace(/^:|:$/g, '');
@@ -161,22 +162,22 @@ export function EmojiPicker({
     const rank = ({ shortcode }: PackImage) =>
       shortcode === code ? 0 : shortcode.toLowerCase() === term ? 1 : 2;
 
-    const customs = custom.images
+    const found = customs
       .filter(({ image }) => image.shortcode.toLowerCase().includes(term))
       .sort((a, b) => rank(a.image) - rank(b.image))
       .map(customCell);
 
-    return [...customs, ...searchEmoji(code).map(labelled)];
-  }, [query, custom.images]);
+    return [...found, ...searchEmoji(code).map(labelled)];
+  }, [query, customs]);
 
   const choose = (emoji: Cell) => {
-    if (emoji.entry) custom.onPick(emoji.entry.image);
+    if (emoji.entry) custom?.onPick(emoji.entry.image);
     else onPick(emoji.emoji);
   };
 
   const cell = (emoji: Cell, place: string) => {
     const { entry } = emoji;
-    const remove = entry?.pack.editable ? () => custom.onRemove(entry) : undefined;
+    const remove = custom && entry?.pack.editable ? () => custom.onRemove(entry) : undefined;
 
     return (
       <Pressable
@@ -197,7 +198,7 @@ export function EmojiPicker({
           { backgroundColor: pressed ? palette.hover : 'transparent' },
         ]}
       >
-        {entry ? (
+        {custom && entry ? (
           <PackPicture account={custom.account} media={entry.image.media} size={30} />
         ) : (
           <Text style={styles.glyph} allowFontScaling={false}>
@@ -231,7 +232,7 @@ export function EmojiPicker({
     }
   };
 
-  if (picture && custom.uploadRoomId) {
+  if (picture && custom?.uploadRoomId) {
     return (
       <EmojiUpload
         account={custom.account}
@@ -276,7 +277,7 @@ export function EmojiPicker({
             style={[compactInput, { color: palette.text }]}
           />
         </View>
-        {custom.uploadRoomId ? (
+        {custom?.uploadRoomId ? (
           <IconButton
             testID="emoji-add"
             icon="plus"
@@ -305,7 +306,7 @@ export function EmojiPicker({
         <>
           <View style={[styles.tabs, { borderBottomColor: palette.divider }]}>
             {[
-              ...(custom.images.length > 0 ? (['custom'] as const) : []),
+              ...(customs.length > 0 ? (['custom'] as const) : []),
               ...(['recent', ...GROUPS] as const),
             ].map((section) => (
               <Pressable
