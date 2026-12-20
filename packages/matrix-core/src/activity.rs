@@ -295,8 +295,8 @@ struct Kept {
     entry: Activity,
     /// The edit its words are from, if its message was edited.
     edit: Option<String>,
-    /// The user read that far in its room or thread, which nothing takes back.
-    #[serde(skip)]
+    /// The user read that far in its room or thread, which nothing takes back. Kept, as the
+    /// history that tells how far a receipt goes may be cleared.
     read: bool,
 }
 
@@ -1072,7 +1072,11 @@ impl Follower {
                 .map(|kept| &kept.entry)
                 .filter(|entry| matches!(entry.kind, ActivityKind::MissedCall { .. }) && entry.room_id == room_id);
             let missed = missed.map(|entry| (entry.timestamp_ms, entry.event_id.as_str()));
-            let newest = ringing.chain(missed).filter(|(rang, _)| just_before.contains(rang)).max();
+            // Joined before, and again now.
+            let handled = notes.handled.lock().map(|handled| handled.clone()).unwrap_or_default();
+            let joined = handled.iter().filter(|known| known.room_id == room_id);
+            let joined = joined.filter_map(|known| Some((known.at, known.ring.as_deref()?)));
+            let newest = ringing.chain(missed).chain(joined).filter(|(rang, _)| just_before.contains(rang)).max();
             if let Some(id) = newest.map(|(_, id)| id.to_owned()) {
                 notes.handled_at(&room_id, at, Some(&id));
                 self.feed.forget(&room_id, &id);
@@ -1160,6 +1164,7 @@ impl Follower {
         }
         let mut places: HashMap<(String, Option<String>), Option<u64>> = HashMap::new();
         let mut shown = Vec::with_capacity(self.feed.entries.len());
+        let mut newly_read = false;
         for Kept { entry, read, .. } in &mut self.feed.entries {
             let room = RoomId::parse(&entry.room_id).ok().and_then(|id| self.account.client().get_room(&id));
             let Some(room) = room.filter(|room| room.state() == matrix_sdk::RoomState::Joined) else { continue };
@@ -1180,8 +1185,12 @@ impl Follower {
                     }
                 };
                 *read = read_ms.is_some_and(|read_ms| entry.timestamp_ms <= read_ms);
+                newly_read |= *read;
             }
             shown.push(Activity { unseen: newer && !*read, ..entry.clone() });
+        }
+        if newly_read {
+            self.keep().await;
         }
         if self.reported.as_ref() != Some(&shown) {
             self.sink.emit(Event::Activity { account: self.account.id().clone(), entries: shown.clone() });

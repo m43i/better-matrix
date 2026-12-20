@@ -702,6 +702,18 @@ async fn a_call_joined_after_it_rang_out_should_not_be_missed() {
 }
 
 #[tokio::test]
+async fn joining_a_call_again_should_not_answer_an_earlier_one() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![invite("$earlier", "b", 300_000, 30_000), invite("$ring", "b", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$ring", "$earlier"]);
+    home.account.activity.joined_late(ROOM);
+    assert_eq!(feed.events().await, ["$earlier"]);
+    home.account.activity.joined_late(ROOM);
+    assert_eq!(feed.events().await, ["$earlier"]);
+}
+
+#[tokio::test]
 async fn a_call_joined_late_before_its_ring_is_heard_of_should_not_be_missed() {
     let home = Home::new().await;
     let mut feed = home.follow();
@@ -912,6 +924,19 @@ async fn reading_the_room_should_see_its_activity() {
     assert!(feed.settled().await[0].unseen);
     home.happens(vec![receipt("$1", "main")]).await;
     assert!(!feed.settled().await[0].unseen);
+}
+
+#[tokio::test]
+async fn what_was_read_should_stay_seen_after_a_restart_without_the_history() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
+    home.happens(vec![receipt("$1", "main")]).await;
+    assert!(!feed.settled().await[0].unseen);
+    drop(feed);
+    // As the SDK does when the user ignores someone.
+    home.account.client().event_cache().clear_all_rooms().await.unwrap();
+    assert!(!home.follow().settled().await[0].unseen);
 }
 
 #[tokio::test]

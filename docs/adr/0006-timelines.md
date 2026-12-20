@@ -255,7 +255,8 @@ see who is typing there.
     account's data (`chat.bettermatrix.activity_seen`, `Command::SeeActivity`), so seeing it on one
     device shows on the others. It only moves forward: writes go one after another, one that failed
     is kept and tried again every half minute, and an earlier time another device wrote is written
-    over.
+    over. That an entry was read is kept with it: the history a receipt is placed by may be
+    cleared (ADR 0011).
 - **Message layout:** a device setting (`Settings::message_layout`, `messageLayout` on phones),
   classic rows by default. Both layouts are built from the same plan and the same parts
   (`message_parts`: what a message says, then what hangs off it), so a feature added to a

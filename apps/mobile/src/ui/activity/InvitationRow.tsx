@@ -123,5 +123,12 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, gap: 2 },
   error: { paddingLeft: INSET, paddingRight: 16, paddingBottom: 6 },
-  answers: { flexDirection: 'row', gap: 8, paddingLeft: INSET, paddingBottom: 12 },
+  answers: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingLeft: INSET,
+    paddingRight: 16,
+    paddingBottom: 12,
+  },
 });
