@@ -3,7 +3,7 @@ import type { Command, SidebarLayout } from '@better-matrix/matrix-native/types'
 
 import { t } from '../../../i18n';
 import { ADA, roomSummary, summary } from '../../../test/fixtures';
-import { DIRECT, FAVOURITES } from '../../sections';
+import { DIRECT } from '../../sections';
 import { updateAccount } from '../../reducer';
 import { Store } from '../../store';
 import type { AccountData } from '../../types';
@@ -11,10 +11,10 @@ import {
   addSection,
   leaveRoom,
   markRoomRead,
-  moveRoomToSection,
   setAddedToHome,
   setNotificationMode,
   setRoomPriority,
+  setRoomSection,
   setUnread,
   toggleMuted,
   toggleRead,
@@ -138,11 +138,25 @@ describe('layout actions', () => {
     expect(ofType(sent, 'SetSidebarLayout')).toHaveLength(0);
   });
 
-  it('moving a room to its built-in section should take it out of the user sections', () => {
+  it('a chat should go in several sections, and out of one alone', () => {
     const { store, account } = setUp();
-    addSection(store, ADA, 'home', 'Team', '!dm');
-    moveRoomToSection(store, ADA, 'home', '!dm', DIRECT);
-    expect(account().sidebar.scopes.home!.sections[0]!.rooms).toEqual([]);
+    addSection(store, ADA, 'home', 'Climbing', '!dm');
+    addSection(store, ADA, 'home', 'Work');
+    const held = () => account().sidebar.scopes.home!.sections.map((s) => [s.name, s.rooms]);
+    setRoomSection(store, ADA, 'home', '!dm', 'section-2', true);
+    const both = held();
+    setRoomSection(store, ADA, 'home', '!dm', 'section-1', false);
+
+    expect([both, held()]).toEqual([
+      [
+        ['Work', ['!dm']],
+        ['Climbing', ['!dm']],
+      ],
+      [
+        ['Work', ['!dm']],
+        ['Climbing', []],
+      ],
+    ]);
   });
 });
 
@@ -237,20 +251,6 @@ describe('organising rooms', () => {
     );
   });
 
-  it('moving a room into the favourites section should make it a favourite', () => {
-    const { store, sent } = setUp();
-    moveRoomToSection(store, ADA, 'home', '!a', FAVOURITES);
-    expect(ofType(sent, 'SetRoomPriority')[0]!.data.priority).toBe('Favourite');
-  });
-
-  it('moving a favourite into a section of the user should take its tag away', () => {
-    const { store, sent } = setUp();
-    setRoomPriority(store, ADA, '!a', 'Favourite');
-    addSection(store, ADA, 'home', 'Team');
-    moveRoomToSection(store, ADA, 'home', '!a', 'section-1');
-    expect(ofType(sent, 'SetRoomPriority').at(-1)!.data.priority).toBe('Normal');
-  });
-
   it('marking a room unread should show at once and tell the engine', () => {
     const { store, sent, account } = setUp();
     setUnread(store, ADA, '!a', true);
@@ -287,15 +287,7 @@ describe('organising rooms', () => {
     const { store, sent } = setUp({ layoutLoaded: false });
     setRoomPriority(store, ADA, '!a', 'Favourite');
     addSection(store, ADA, 'home', 'Team', '!a');
-    moveRoomToSection(store, ADA, 'home', '!a', 'rooms');
     expect(ofType(sent, 'SetRoomPriority').map((c) => c.data.priority)).toEqual(['Favourite']);
-  });
-
-  it('moving a room into the favourites should keep its place in a section of the user', () => {
-    const { store, account } = setUp();
-    addSection(store, ADA, 'home', 'Team', '!a');
-    moveRoomToSection(store, ADA, 'home', '!a', FAVOURITES);
-    expect(account().sidebar.scopes['home']!.sections[0]!.rooms).toEqual(['!a']);
   });
 
   it('naming a new section for a favourite should take its tag away', () => {

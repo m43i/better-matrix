@@ -32,9 +32,10 @@ export const routes = {
     pathname: '/status-message',
     params: { account },
   }),
-  roomMenu: (account: AccountId, roomId: string): Href => ({
+  /** A conversation's sheet; `section` is the user's section whose row was held. */
+  roomMenu: (account: AccountId, roomId: string, section?: string): Href => ({
     pathname: '/room-menu',
-    params: { account, roomId },
+    params: section ? { account, roomId, section } : { account, roomId },
   }),
   /** A room list section's sheet (collapse, rename, delete); without `section`, naming a new one. */
   sectionMenu: (account: AccountId, section?: string): Href => ({
@@ -101,11 +102,11 @@ export const routes = {
     pathname: '/add-widget',
     params: { account, roomId },
   }),
-  /** The messages started on an account and not sent, from Home's row. */
+  /** The messages started on an account and not sent, from Home's card. */
   drafts: (account: AccountId): Href => ({ pathname: '/drafts', params: { account } }),
-  /** The account's unread conversations as cards, from Home's row. */
+  /** The account's unread conversations as cards, from Home's card. */
   catchUp: (account: AccountId): Href => ({ pathname: '/catch-up', params: { account } }),
-  /** The messages the account saved, from Home's row. */
+  /** The messages the account saved, from Home's card. */
   saved: (account: AccountId): Href => ({ pathname: '/saved-messages', params: { account } }),
   /** File actions over an attachment preview. */
   attachmentActions: (

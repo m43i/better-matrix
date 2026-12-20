@@ -1,6 +1,6 @@
 // The sheet behind a long press in the room list (the desktop's room menu and section menu).
 // For a room: marking it read or unread, its notifications, its place among the favourites, the
-// low priority rooms and the user's sections (the phone's form of the desktop's drag and drop),
+// low priority rooms and in any of the user's sections (the desktop's checklist),
 // and leaving it or deleting the chat. For a section:
 // collapsing it, and renaming or deleting the user's own. Without either, naming a new section.
 // Its pages are an explicit state machine (`Page`); edits apply to the account's current scope.
@@ -17,16 +17,17 @@ import {
   addSection,
   deleteSection,
   leaveRoom,
-  moveRoomToSection,
   renameSection,
   setNotificationMode,
   setAddedToHome,
   setRoomPriority,
+  setRoomSection,
   toggleRead,
   toggleSection,
 } from '../state/actions/shell';
 import { useAppStore, useStore } from '../state/react';
 import {
+  customSections,
   DIRECT,
   FAVOURITES,
   hasNew,
@@ -37,7 +38,6 @@ import {
   ROOMS,
   roomsInScope,
   scopeKey,
-  sectionOf,
 } from '../state/sections';
 import { account as accountOf } from '../state/selectors';
 import { conversationShared } from '../state/share';
@@ -54,7 +54,7 @@ import { openWidget } from '../ui/widgets/launch';
 type Page =
   | { kind: 'menu' }
   | { kind: 'notifications' }
-  | { kind: 'move' }
+  | { kind: 'sections' }
   /** Naming a section: a new one (`section: null`, then holding `roomId` if given) or a rename. */
   | { kind: 'name'; section: string | null; roomId: string | null };
 
@@ -83,7 +83,7 @@ export default function RoomMenuScreen() {
   } else if (roomId) {
     const room = account.rooms.find((r) => r.room_id === roomId);
     body = room ? (
-      <RoomPages account={account} room={room} page={page} setPage={setPage} />
+      <RoomPages account={account} room={room} from={section} page={page} setPage={setPage} />
     ) : (
       <EmptyState title={t('sidebar.empty')} />
     );
@@ -135,11 +135,14 @@ function modeLabel(mode: NotificationMode): string {
 function RoomPages({
   account,
   room,
+  from,
   page,
   setPage,
 }: {
   account: AccountData;
   room: RoomSummary;
+  /** The section of the user's whose row was held, if it was one's. */
+  from: string | undefined;
   page: Page;
   setPage: (page: Page) => void;
 }) {
@@ -157,11 +160,8 @@ function RoomPages({
   const added = isAddedToHome(account, room.room_id);
   const shared = conversationShared(room);
 
-  // A tag shows the room under Favourites or Low priority, whichever section of the user's holds it.
-  const current =
-    room.priority === 'Normal' ? sectionOf(account.sidebar, scope, room.room_id) : null;
-
-  const own = account.sidebar.scopes[scopeKey(scope)]?.sections ?? [];
+  const own = customSections(account.sidebar, scope);
+  const holding = own.filter((s) => s.rooms.includes(room.room_id));
   const done = () => router.back();
 
   const header = (
@@ -220,29 +220,29 @@ function RoomPages({
     );
   }
 
-  if (page.kind === 'move') {
+  if (page.kind === 'sections') {
     return (
       <>
         {header}
-        <ListSection title={t('mobile.shell.move_to_section')}>
+        <ListSection title={t('room_menu.sections')}>
           {own.map((s) => (
             <View key={s.id}>
               <ListRow
-                testID={`move-${s.id}`}
+                testID={`section-${s.id}`}
                 icon="folder"
                 title={s.name}
-                selected={s.id === current}
+                checked={holding.includes(s)}
                 chevron={false}
-                onPress={() => {
-                  moveRoomToSection(store, id, scope, room.room_id, s.id);
-                  done();
-                }}
+                // The sheet stays: a room can go in several.
+                onPress={() =>
+                  setRoomSection(store, id, scope, room.room_id, s.id, !holding.includes(s))
+                }
               />
               <Divider inset={52} />
             </View>
           ))}
           <ListRow
-            testID="move-new-section"
+            testID="room-new-section"
             icon="folderAdd"
             title={t('sections.new')}
             onPress={() => setPage({ kind: 'name', section: null, roomId: room.room_id })}
@@ -363,22 +363,22 @@ function RoomPages({
       {inScope && !room.note_to_self ? (
         <ListSection>
           <ListRow
-            testID="room-menu-move"
+            testID="room-menu-sections"
             icon="folder"
-            title={t('mobile.shell.move_to_section')}
-            value={own.find((s) => s.id === current)?.name}
-            onPress={() => setPage({ kind: 'move' })}
+            title={t('room_menu.sections')}
+            value={holding.length > 1 ? String(holding.length) : holding[0]?.name}
+            onPress={() => setPage({ kind: 'sections' })}
           />
-          {current ? (
+          {from !== undefined && holding.some((s) => s.id === from) ? (
             <>
               <Divider inset={52} />
               <ListRow
                 testID="room-menu-unsection"
                 icon="folderRemove"
-                title={t('mobile.shell.remove_from_section')}
+                title={t('room_menu.remove_section')}
                 chevron={false}
                 onPress={() => {
-                  moveRoomToSection(store, id, scope, room.room_id, direct ? DIRECT : ROOMS);
+                  setRoomSection(store, id, scope, room.room_id, from, false);
                   done();
                 }}
               />

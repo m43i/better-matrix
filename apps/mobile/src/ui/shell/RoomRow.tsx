@@ -8,7 +8,7 @@
 import type { AccountId, Message, RoomSummary } from '@better-matrix/matrix-native/types';
 import { usePersonName, useRoomName } from '../displayNames';
 import { router } from 'expo-router';
-import { memo, type ReactNode } from 'react';
+import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
@@ -38,6 +38,7 @@ export const RoomRow = memo(function RoomRow({
   previewAt,
   query,
   space,
+  section,
   onPress,
 }: {
   account: AccountId;
@@ -53,6 +54,8 @@ export const RoomRow = memo(function RoomRow({
   query?: string;
   /** The space a room on Home comes from, when the user added it there: a tag after its name. */
   space?: string;
+  /** The section of the user's this row stands in: the room can have a row in several. */
+  section?: string;
   /** Instead of opening the room (the search screen closes itself first). */
   onPress?: () => void;
 }) {
@@ -118,14 +121,14 @@ export const RoomRow = memo(function RoomRow({
 
   return (
     <Touchable
-      testID={`room-${room.room_id}`}
+      testID={section ? `room-${section}-${room.room_id}` : `room-${room.room_id}`}
       accessibilityRole="button"
       accessibilityLabel={space ? `${title}, ${space}` : title}
       accessibilityHint={t('mobile.shell.room_hint')}
       onPress={onPress ?? (() => router.push(routes.room(account, room.room_id)))}
-      onLongPress={() => router.push(routes.roomMenu(account, room.room_id))}
+      onLongPress={() => router.push(routes.roomMenu(account, room.room_id, section))}
       delayLongPress={350}
-      style={detailed ? styles.detailed : compactRow}
+      style={detailed ? styles.detailed : styles.compact}
     >
       {detailed ? (
         <>
@@ -178,7 +181,7 @@ export const RoomRow = memo(function RoomRow({
         </>
       ) : (
         <>
-          <CompactLeading>
+          <View style={styles.leading}>
             {room.note_to_self ? (
               <Icon name="note" size={18} color={palette.textMuted} />
             ) : direct ? (
@@ -200,7 +203,7 @@ export const RoomRow = memo(function RoomRow({
                 #
               </Text>
             )}
-          </CompactLeading>
+          </View>
           {name}
           {status}
           <Badge count={badge} mention={room.mentions > 0} />
@@ -209,11 +212,6 @@ export const RoomRow = memo(function RoomRow({
     </Touchable>
   );
 });
-
-/** What a compact row starts with, centred in the column all of them share. */
-export function CompactLeading({ children }: { children: ReactNode }) {
-  return <View style={styles.leading}>{children}</View>;
-}
 
 const styles = StyleSheet.create({
   compact: {
@@ -250,6 +248,3 @@ const styles = StyleSheet.create({
   tag: { flexShrink: 0, maxWidth: 120, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 },
   preview: { flex: 1, fontSize: 13 },
 });
-
-/** A compact row's layout, for the rows beside the rooms too. */
-export const compactRow = styles.compact;

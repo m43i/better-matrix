@@ -383,6 +383,34 @@ function hobbyVerified(): EngineEvent[] {
 
 export const scenes = {
   home: { about: 'Home: unread rooms, recent conversations and sections' },
+  'home-sections': {
+    about: 'Home with a direct chat in two of the user’s sections',
+    setup: (store) =>
+      store.update((s) =>
+        updateAccount(s, ADA, (a) => ({
+          ...a,
+          rooms: a.rooms.map((room) =>
+            room.room_id === DM_KAI
+              ? { ...room, unread: 0, mentions: 0, marked_unread: false }
+              : room,
+          ),
+          sidebar: {
+            ...a.sidebar,
+            scopes: {
+              home: {
+                sections: [
+                  { id: 'section-1', name: 'Climbing', rooms: [DM_KAI] },
+                  { id: 'section-2', name: 'Work', rooms: [DM_KAI] },
+                  { id: 'section-3', name: 'Family', rooms: [] },
+                ],
+                collapsed: [],
+                order: [],
+              },
+            },
+          },
+        })),
+      ),
+  },
   'search-ranked': {
     about: 'Search: usage favors design and Kai; try g for rooms or a for people',
     events: [

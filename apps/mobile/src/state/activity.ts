@@ -108,7 +108,7 @@ export function activityCount(account: AccountData): number {
   );
 }
 
-/** How many replies in threads the user hasn't seen, for Home's Threads row. */
+/** How many replies in threads the user hasn't seen, for Home's Threads card. */
 export function unseenThreads(account: AccountData): number {
   return shownActivity(account).filter((entry) => entry.unseen && listedUnder('threads', entry))
     .length;

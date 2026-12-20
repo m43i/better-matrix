@@ -110,7 +110,7 @@ export function toggleSection(store: Store, account: AccountId, scope: Scope, id
   changeLayout(store, account, (l) => sections.toggleCollapsed(l, scope, id));
 }
 
-/** Adds a section, first in the scope; with `roomId`, moves that room into it. */
+/** Adds a section, first in the scope; with `roomId`, puts that room in it. */
 export function addSection(
   store: Store,
   account: AccountId,
@@ -123,10 +123,12 @@ export function addSection(
   const moved = changeLayout(store, account, (l) => {
     const added = sections.addSection(l, scope, name);
 
-    return roomId ? sections.moveRoom(added.layout, scope, roomId, added.id) : added.layout;
+    return roomId
+      ? sections.setMembership(added.layout, scope, roomId, added.id, true)
+      : added.layout;
   });
 
-  // A favourite or low priority room moved into a section of the user's loses its tag, so it
+  // A favourite or low priority room a new section is made for loses its tag, so it
   // shows there.
   if (moved && roomId) setRoomPriority(store, account, roomId, 'Normal');
 }
@@ -147,30 +149,16 @@ export function deleteSection(store: Store, account: AccountId, scope: Scope, id
   changeLayout(store, account, (l) => sections.deleteSection(l, scope, id));
 }
 
-/**
- * Moves a room to the end of one of the user's sections, or out of them with a built-in
- * section's ID (the phone's form of the desktop's drag and drop). Moved into Favourites or Low
- * priority it takes that tag; moved anywhere else it loses it, so it shows where it was moved.
- */
-export function moveRoomToSection(
+/** Puts a room in one of the user's sections, or takes it out; its others stay as they are. */
+export function setRoomSection(
   store: Store,
   account: AccountId,
   scope: Scope,
   roomId: string,
   section: string,
+  member: boolean,
 ): void {
-  // Into Favourites or Low priority only the tag changes: a section of the user's that holds the
-  // room keeps it for when the tag goes.
-  if (section === sections.FAVOURITES || section === sections.LOW_PRIORITY) {
-    setRoomPriority(store, account, roomId, sections.priorityIn(section));
-
-    return;
-  }
-
-  // The tag follows only a move the layout takes.
-  if (changeLayout(store, account, (l) => sections.moveRoom(l, scope, roomId, section))) {
-    setRoomPriority(store, account, roomId, sections.priorityIn(section));
-  }
+  changeLayout(store, account, (l) => sections.setMembership(l, scope, roomId, section, member));
 }
 
 /** Changes one room of an account here, ahead of the engine's room list. */

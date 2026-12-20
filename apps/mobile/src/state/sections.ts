@@ -2,8 +2,9 @@
 // (apps/desktop/src/state/sections.rs and accounts.rs): the built-in Rooms and Direct messages,
 // which always exist and list the latest conversation first; Favourites and Low priority, built
 // in too, which hold the rooms tagged so (room tags every client shares); and the user's own
-// sections, which hold the rooms and chats moved into them in the order they were placed. Also which rooms a
-// scope shows, which "want attention", and the edits to a `SidebarLayout` the user can make.
+// sections, which hold the rooms and chats put in them, each in as many as the user likes, in the
+// order they were placed. Also which rooms a scope shows, which "want attention", and the edits to a
+// `SidebarLayout` the user can make.
 // Pure: every function takes what it needs; layout edits return new values, and what the scope
 // helpers derive is kept per list (`newestMessages`, per account) and must not be changed.
 
@@ -11,9 +12,9 @@ import type {
   AccountId,
   Message,
   RoomKind,
-  RoomPriority,
   RoomSummary,
   ScopeLayout,
+  Section,
   SidebarLayout,
   SpaceSummary,
   TimelineEntry,
@@ -42,14 +43,6 @@ export function isBuiltin(id: string): boolean {
 /** The built-in section a room's tag puts it in, if any. */
 function tagged(room: RoomSummary): string | null {
   return room.priority === 'Favourite' ? FAVOURITES : room.priority === 'Low' ? LOW_PRIORITY : null;
-}
-
-/**
- * The tag a room moved into section `to` takes: a favourite moved anywhere else stops being one,
- * so it shows where it was moved.
- */
-export function priorityIn(to: string): RoomPriority {
-  return to === FAVOURITES ? 'Favourite' : to === LOW_PRIORITY ? 'Low' : 'Normal';
 }
 
 /** Where a scope's layout is kept: `home`, or the space's room ID. */
@@ -535,7 +528,7 @@ export function unreadRooms(account: ScopeSource, scope: Scope): RoomSummary[] {
 
 /** One section of Home's list: the Unread section, or one of `sections`. */
 export interface HomeSection extends SectionView {
-  /** Its conversations all show in a section above: it isn't empty, it only shows none. */
+  /** Its conversations all show in Unread: it isn't empty, it only shows none. */
   moved: boolean;
 }
 
@@ -543,10 +536,10 @@ export interface HomeSection extends SectionView {
 export const UNREAD = 'unread';
 
 /**
- * A scope's list with every conversation in it once: those wanting attention in the Unread
- * section on top, the rest in their own (`sections`). An unread conversation that doesn't want
- * attention (muted, or notifying for mentions only) stays where the user put it. Built-in
- * sections with nothing to show are left out; the user's own always show.
+ * A scope's list: the conversations wanting attention in the Unread section on top, the rest in
+ * their own (`sections`), a conversation in several of the user's in each of them. An unread one
+ * that doesn't want attention (muted, or notifying for mentions only) stays where the user put
+ * it. Built-in sections with nothing to show are left out; the user's own always show.
  */
 export function homeSections(
   account: Pick<AccountData, 'sidebar' | 'rooms' | 'spaces'> & RecencySource,
@@ -554,14 +547,11 @@ export function homeSections(
   now: number,
 ): HomeSection[] {
   const unread = unreadRooms(account, scope);
-  // Shown so far: a room in several of the user's sections shows in the first.
   const above = new Set(unread.map((room) => room.room_id));
   const collapsed = scopeLayout(account.sidebar, scope)?.collapsed.includes(UNREAD) ?? false;
 
   const own = sections(account, scope, now).map((view) => {
     const rooms = view.rooms.filter((room) => !above.has(room.room_id));
-
-    for (const room of rooms) above.add(room.room_id);
 
     return { ...view, rooms, moved: rooms.length === 0 && view.rooms.length > 0 };
   });
@@ -653,14 +643,13 @@ export function addedFrom(
     : undefined;
 }
 
-/** The user's section in `scope` holding `roomId`, if any. */
-export function sectionOf(layout: SidebarLayout, scope: Scope, roomId: string): string | null {
-  return scopeLayout(layout, scope)?.sections.find((s) => s.rooms.includes(roomId))?.id ?? null;
-}
+/** The user's own sections in a scope, in the order the list shows them. */
+export function customSections(layout: SidebarLayout, scope: Scope): Section[] {
+  const kept = scopeLayout(layout, scope);
+  const order = kept?.order ?? [];
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
 
-/** The user's own sections of a scope, in the order they show. */
-export function ownSections(account: AccountData, scope: Scope, now: number): SectionView[] {
-  return sections(account, scope, now).filter((s) => !isBuiltin(s.id));
+  return [...(kept?.sections ?? [])].sort((a, b) => rank(a.id) - rank(b.id));
 }
 
 // ----- layout edits: each returns a new layout --------------------------------------------------
@@ -741,26 +730,26 @@ export function deleteSection(layout: SidebarLayout, scope: Scope, id: string): 
   }));
 }
 
-/**
- * Moves a room into a section at `index` among its rooms (the end when omitted): one of the
- * user's, or a built-in one, which takes it out of the user's sections.
- */
-export function moveRoom(
+/** Puts a room in one of the user's sections, last, or takes it out; its others stay as they are. */
+export function setMembership(
   layout: SidebarLayout,
   scope: Scope,
   roomId: string,
-  to: string,
-  index?: number,
+  id: string,
+  member: boolean,
 ): SidebarLayout {
   return withScope(layout, scope, (s) => ({
     ...s,
-    sections: s.sections.map((section) => {
-      const rooms = section.rooms.filter((r) => r !== roomId);
-
-      if (section.id === to) rooms.splice(Math.min(index ?? rooms.length, rooms.length), 0, roomId);
-
-      return { ...section, rooms };
-    }),
+    sections: s.sections.map((section) =>
+      section.id !== id || section.rooms.includes(roomId) === member
+        ? section
+        : {
+            ...section,
+            rooms: member
+              ? [...section.rooms, roomId]
+              : section.rooms.filter((held) => held !== roomId),
+          },
+    ),
   }));
 }
 

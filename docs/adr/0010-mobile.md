@@ -69,15 +69,16 @@ Date: 2026-11-16
     invitations. Looking at the tab with the app in front sees what it lists (`useSeen`), short
     of an unseen entry the filter hides (`seenUpTo`); what was new stays marked until the user
     leaves the tab. An entry opens its message, in its thread if it is in one. A mention in a thread
-    is listed under the replies too: answering someone there mentions them. The filter is in the tab's address, so Home's Threads row opens it on replies.
-  - _Home_ lists every conversation of its scope once (`homeSections`): those wanting attention in
+    is listed under the replies too: answering someone there mentions them. The filter is in the tab's address, so Home's Threads card opens it on replies.
+  - _Home_ lists every conversation of its scope (`homeSections`): those wanting attention in
     an Unread section on top, with their latest message, the rest in their own sections (a room
-    in several shows in the first); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
-    room in its section. Above them, rows drawn as the rooms' (`HomeRows`) open Catch up,
+    in several of the user's shows in each, as on the desktop, though in Unread
+    alone while it wants attention); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
+    room in its section. Above them, cards two by two (`HomePlaces`) open Catch up,
     the replies in the account's threads (Activity, filtered), its Drafts page (read once with
     `ListDrafts`, then kept by each write, as on the desktop) and Saved messages; what waits in the
-    first two has a room's badge and bold name, the drafts are only counted. They were tiles first,
-    which matched nothing around them and shrank longer names to fit. Unlike the
+    first two has a room's badge and bold name, the drafts are only counted. Four in a row
+    shrank longer names to fit, and a row for each took the height the rooms need. Unlike the
     desktop, Home and spaces show no greeting, space summary or caught-up card: on a phone they
     took the height the rooms need.
   - _Catch up_ (`state/catchUp.ts`, `ui/catchUp`)_:_ the account's unread conversations, whatever
@@ -131,8 +132,10 @@ Date: 2026-11-16
     while it isn't). Rooms keep `#` there too, whatever picture they have. In a conversation, a
     phone puts the read indicator on a line under the read message, at the end of its reactions'
     line when it has some (they keep to that line and scroll under it); only a tablet keeps the
-    readers' column beside every message, which on a phone pulled every bubble in from the edge. Every avatar is the desktop's rounded square. Dragging rooms
-    between sections becomes the room's long-press sheet, which edits the same `SidebarLayout`.
+    readers' column beside every message, which on a phone pulled every bubble in from the edge. Every avatar is the desktop's rounded square. The desktop's
+    Sections checklist is a page of the room's long-press sheet: it puts a room in, or takes it out
+    of, each of the user's sections alone, in the same `SidebarLayout`. A row in one of them also
+    offers Remove from this section.
   - _Administration_ (ADR 0008): room info offers Settings when `can_change_settings`; a long
     press on a space in the switcher (on iOS its Space options) opens its sheet (settings, Manage
     rooms, Leave space).

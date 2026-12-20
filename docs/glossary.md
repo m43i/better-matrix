@@ -155,9 +155,9 @@ resize cursor marks where to change the width, within limits that keep the panes
 conversations want attention in each. The system's menu on iOS, a side drawer on Android. Accounts
 are switched in the **account menu**.
 
-**Home rows**
-: On phones, the rows at the top of Home that open the account's own pages: Catch up, Threads
-(Activity, filtered), Drafts and Saved. `HomeRows` in code.
+**Home places**
+: On phones, the four cards at the top of Home that open the account's own pages: Catch up, Threads
+(Activity, filtered), Drafts and Saved. `HomePlaces` in code.
 
 **Catch up**
 : On phones, an account's unread conversations as a deck of cards: swiped right one is read, left
@@ -265,7 +265,7 @@ pinned list, including older messages.
 : A message the user keeps for themselves, from its message actions. Private to the user and
 following them to every session: MSC2437 tagged events (`m.favourite`) in the room's account data.
 The bookmark beside the top bar's search lists them across the account's rooms (on phones, a
-row on Home). `SavedMessage` in code; pinned and saved
+card on Home). `SavedMessage` in code; pinned and saved
 messages show as a `MessagePreview` outside their timeline. On desktop the list has a search and
 saved filters.
 
@@ -484,7 +484,7 @@ reply and attachments while the app runs).
 **Drafts page**
 : The account's unsent drafts in one list, the one written last first, opened from the Drafts
 row at the top of the sidebar (shown once there is one, with how many), like Slack's, or from the
-one on a phone's Home. A row opens
+card on a phone's Home. A row opens
 its room or thread with the draft back in the composer; its bin, once confirmed, throws the draft
 away.
 `KeptDraft` (engine) and `DraftList` (desktop) in code.

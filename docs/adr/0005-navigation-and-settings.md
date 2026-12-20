@@ -110,8 +110,8 @@ Date: 2026-11-22
   - A room or direct chat can belong to several of the user's sections in one scope. Each
     section keeps its own ordered list of room IDs in the existing synced layout. All copies
     show the same selection and unread state. Favourites and Low priority still take precedence.
-  - On desktop the room menu's Sections checklist adds or removes individual memberships.
-    Remove from this section removes the clicked row. A drag moves that row alone, reordering
+  - The room menu's Sections checklist (on phones, the long-press sheet's) adds or removes
+    individual memberships. Remove from this section removes the clicked row. On desktop a drag moves that row alone, reordering
     any existing copy at the destination. Each custom row and its menu anchor are keyed by
     both section and room. Removing the last membership returns a chat to Rooms
     or Direct messages. Renaming or deleting a section from its menu leaves other sections alone.

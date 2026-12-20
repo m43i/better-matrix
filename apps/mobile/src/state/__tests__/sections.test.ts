@@ -15,6 +15,7 @@ import {
   addedFrom,
   addSection,
   byRecency,
+  customSections,
   DIRECT,
   deleteSection,
   directChats,
@@ -26,19 +27,17 @@ import {
   isAddedToHome,
   lastMessage,
   LOW_PRIORITY,
-  moveRoom,
   moveSection,
   moveSpace,
   newestMessages,
   noteToSelf,
   orderedSpaces,
-  priorityIn,
   recentConversations,
   ROOMS,
   roomsInScope,
-  sectionOf,
   sections,
   setAddedToHome,
+  setMembership,
   stamped,
   toggleCollapsed,
   unreadCount,
@@ -50,6 +49,9 @@ import type { AccountData } from '../types';
 const NOW = 1_800_000_000_000;
 
 const EMPTY: SidebarLayout = { scopes: {}, changed_at: 0 };
+
+const put = (layout: SidebarLayout, roomId: string, section: string) =>
+  setMembership(layout, 'home', roomId, section, true);
 
 it('recent conversations should include rooms whose latest messages have yet to arrive', () => {
   const account = accountWith([
@@ -387,7 +389,7 @@ describe('sections', () => {
     const { layout, id } = addSection(EMPTY, 'home', 'Team');
 
     const account = accountWith([room('!a'), room('!b')], [], {
-      sidebar: moveRoom(layout, 'home', '!a', id),
+      sidebar: put(layout, '!a', id),
     });
 
     const shown = sections(account, 'home', NOW);
@@ -402,7 +404,7 @@ describe('sections', () => {
 
   it('the user section should keep its rooms in the order they were placed', () => {
     let { layout, id } = addSection(EMPTY, 'home', 'Team');
-    layout = moveRoom(moveRoom(layout, 'home', '!b', id), 'home', '!a', id);
+    layout = put(put(layout, '!b', id), '!a', id);
     const account = accountWith([room('!a'), room('!b')], [], { sidebar: layout });
     expect(ids(sections(account, 'home', NOW).find((s) => s.id === id)!.rooms)).toEqual([
       '!b',
@@ -432,7 +434,7 @@ describe('sections', () => {
     const { layout, id } = addSection(EMPTY, 'home', 'Team');
 
     const account = accountWith([room('!in-space')], [spaceSummary('!s', ['!in-space'])], {
-      sidebar: moveRoom(layout, 'home', '!in-space', id),
+      sidebar: put(layout, '!in-space', id),
     });
 
     expect(sections(account, 'home', NOW).find((s) => s.id === id)!.rooms).toEqual([]);
@@ -457,7 +459,7 @@ describe('sections', () => {
     const { layout, id } = addSection(EMPTY, 'home', 'Team');
 
     const account = accountWith([room('!a', { priority: 'Favourite' })], [], {
-      sidebar: moveRoom(layout, 'home', '!a', id),
+      sidebar: put(layout, '!a', id),
     });
 
     const shown = sections(account, 'home', NOW);
@@ -474,16 +476,6 @@ describe('sections', () => {
       ROOMS,
       LOW_PRIORITY,
     ]);
-  });
-});
-
-describe('priorityIn', () => {
-  it('a room moved into favourites or low priority should take that tag', () => {
-    expect([priorityIn(FAVOURITES), priorityIn(LOW_PRIORITY)]).toEqual(['Favourite', 'Low']);
-  });
-
-  it('a room moved anywhere else should lose its tag', () => {
-    expect([ROOMS, DIRECT, 'section-1'].map(priorityIn)).toEqual(['Normal', 'Normal', 'Normal']);
   });
 });
 
@@ -524,7 +516,7 @@ describe('homeSections', () => {
     expect(listed(account)).toEqual([[ROOMS, ['!muted']]]);
   });
 
-  it('every conversation should be listed once', () => {
+  it('a conversation in none of the user’s sections should be listed once', () => {
     const rooms = [
       room('!a', { unread: 1 }),
       room('!b', { mentions: 1, priority: 'Low' }),
@@ -536,33 +528,23 @@ describe('homeSections', () => {
     expect(all.sort()).toEqual(['!a', '!b', '!c', '!d']);
   });
 
-  it('a room in several sections should be listed in the first, read or unread', () => {
-    const { layout, id: second } = addSection(EMPTY, 'home', 'Important');
-    const { layout: both, id: first } = addSection(layout, 'home', 'Work');
-
-    const sidebar = {
-      ...both,
-      scopes: {
-        home: {
-          ...both.scopes.home!,
-          sections: both.scopes.home!.sections.map((s) => ({ ...s, rooms: ['!a'] })),
-          order: [first, second],
-        },
-      },
-    };
+  it('a chat in several sections should be listed in each, and in Unread alone once it is', () => {
+    const first = addSection(EMPTY, 'home', 'Climbing');
+    const second = addSection(first.layout, 'home', 'Work');
+    const sidebar = put(put(second.layout, '!dm', first.id), '!dm', second.id);
 
     const sectionsOf = (unread: number) =>
-      listed(accountWith([room('!a', { unread })], [], { sidebar }));
+      listed(accountWith([dm('!dm', '@b:x', { unread })], [], { sidebar }));
 
-    expect([sectionsOf(1), sectionsOf(0)]).toEqual([
+    expect([sectionsOf(0), sectionsOf(1)]).toEqual([
       [
-        ['unread', ['!a']],
-        [first, []],
-        [second, []],
+        [second.id, ['!dm']],
+        [first.id, ['!dm']],
       ],
       [
-        [first, ['!a']],
-        [second, []],
+        ['unread', ['!dm']],
+        [second.id, []],
+        [first.id, []],
       ],
     ]);
   });
@@ -572,7 +554,7 @@ describe('homeSections', () => {
     const { layout: other, id: empty } = addSection(layout, 'home', 'Empty');
 
     const account = accountWith([room('!a', { unread: 1 })], [], {
-      sidebar: moveRoom(other, 'home', '!a', id),
+      sidebar: put(other, '!a', id),
     });
 
     const moved = homeSections(account, 'home', NOW).map((s) => [s.id, s.moved]);
@@ -646,32 +628,35 @@ describe('layout edits', () => {
     expect(Object.keys(layout.scopes)).toEqual(['!space']);
   });
 
-  it('moving a room should take it out of its old section', () => {
+  it('putting a room in a section should keep it in its others', () => {
     const a = addSection(EMPTY, 'home', 'A');
     const b = addSection(a.layout, 'home', 'B');
-    const moved = moveRoom(moveRoom(b.layout, 'home', '!r', a.id), 'home', '!r', b.id);
-    expect(moved.scopes.home!.sections.map((s) => s.rooms.length)).toEqual([1, 0]);
+    const both = put(put(b.layout, '!r', a.id), '!r', b.id);
+    expect(both.scopes.home!.sections.map((s) => s.rooms)).toEqual([['!r'], ['!r']]);
   });
 
-  it('moving a room to a built-in section should free it', () => {
+  it('taking a room out of a section should keep it in its others', () => {
     const a = addSection(EMPTY, 'home', 'A');
-    const moved = moveRoom(moveRoom(a.layout, 'home', '!r', a.id), 'home', '!r', ROOMS);
-    expect(sectionOf(moved, 'home', '!r')).toBeNull();
+    const b = addSection(a.layout, 'home', 'B');
+    const both = put(put(b.layout, '!r', a.id), '!r', b.id);
+    const left = setMembership(both, 'home', '!r', a.id, false);
+    expect(left.scopes.home!.sections.map((s) => [s.id, s.rooms])).toEqual([
+      [b.id, ['!r']],
+      [a.id, []],
+    ]);
   });
 
-  it('a room should land where it is dropped', () => {
+  it('a room already in a section should keep its place there', () => {
     const a = addSection(EMPTY, 'home', 'A');
-    let layout = a.layout;
+    const placed = put(put(a.layout, '!x', a.id), '!y', a.id);
+    expect(put(placed, '!x', a.id).scopes.home!.sections[0]!.rooms).toEqual(['!x', '!y']);
+  });
 
-    for (const [id, index] of [
-      ['!x', 0],
-      ['!y', 1],
-      ['!z', 1],
-    ] as const) {
-      layout = moveRoom(layout, 'home', id, a.id, index);
-    }
-
-    expect(layout.scopes.home!.sections[0]!.rooms).toEqual(['!x', '!z', '!y']);
+  it('the user’s sections should be offered in the order they are listed', () => {
+    const a = addSection(EMPTY, 'home', 'A');
+    const b = addSection(a.layout, 'home', 'B');
+    const ordered = moveSection(b.layout, 'home', [b.id, a.id, ROOMS], a.id, 0);
+    expect(customSections(ordered, 'home').map((s) => s.name)).toEqual(['A', 'B']);
   });
 
   it('collapsing twice should expand again', () => {
@@ -687,7 +672,7 @@ describe('layout edits', () => {
 
   it('an edit should leave the layout it started from as it was', () => {
     const a = addSection(EMPTY, 'home', 'A');
-    moveRoom(a.layout, 'home', '!r', a.id);
+    put(a.layout, '!r', a.id);
     expect(a.layout.scopes.home!.sections[0]!.rooms).toEqual([]);
   });
 
