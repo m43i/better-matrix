@@ -228,13 +228,13 @@ see who is typing there.
     messages are readable and no server search is asked. The stored history is read through once
     (`Follower::scan`), then only what a room's cache gained (its generic updates). A message met
     encrypted is looked at once its key comes (the SDK's decryption reports, which also name
-    messages only the store still holds), with the reactions and edits that waited for it. A reaction or reply needs the message it is
-    about: a fresh one may ask the server for it and stores it, an older one counts only if it is
-    stored here.
+    messages only the store still holds), with the edits that waited for it. A reaction or reply
+    needs the message it is about: a fresh one may ask the server for it and stores it, an older
+    one counts once the message is paged in here.
   - _Words:_ a message says what its newest edit does, if its author sent it; deleting the edit
     brings back what it said before. An edit that mentions the user is an entry of its own, at the
     edit's time, unless its message mentioned them already.
-  - _Missed calls:_ a ring counts two seconds after it ran out, unless the user answered or
+  - _Missed calls:_ a ring that would ring here (ADR 0009) counts two seconds after it ran out, unless the user answered or
     declined it meanwhile on any device, or is in that call. An answer of
     another device heard of later takes the missed call back. What they answered is kept, since
     declining may send nothing and a restart meets the ring again; so are the rings not over yet,

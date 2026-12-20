@@ -54,6 +54,8 @@ const RING_GRACE_MS: u64 = 2_000;
 /// How long after telling the server what the user saw failed it is tried again.
 const SEEN_RETRY: Duration = Duration::from_secs(30);
 
+/// The messages people write: what reactions, replies and edits are about.
+const MESSAGES: [&str; 3] = ["m.room.message", "m.sticker", "org.matrix.msc3381.poll.start"];
 /// The stored events looked through for activity, the messages the user wrote among them.
 const SCANNED: [&str; 8] = [
     "m.room.message",
@@ -136,7 +138,7 @@ pub(crate) struct Notes {
     /// Wakes the feed to report itself again.
     changed: tokio::sync::Notify,
     /// When the user answered or declined rings, with their room: a decline may send nothing.
-    handled: Mutex<Vec<(String, u64)>>,
+    handled: Mutex<Vec<Handled>>,
 }
 
 impl Notes {
@@ -147,21 +149,25 @@ impl Notes {
 
     /// The user answered or declined a call ringing in a room, on this device.
     pub(crate) fn call_handled(&self, room_id: &str) {
-        self.handled_at(room_id, now_ms());
+        self.handled_at(room_id, now_ms(), None);
         // Kept at once: a phone may end the app right after.
         self.refresh();
     }
 
-    fn handled_at(&self, room_id: &str, at: u64) {
+    fn handled_at(&self, room_id: &str, at: u64, ring: Option<&str>) {
         if let Ok(mut handled) = self.handled.lock() {
             let oldest = now_ms().saturating_sub(REACH_MS);
-            handled.retain(|(_, at)| *at >= oldest);
-            handled.push((room_id.to_owned(), at));
+            handled.retain(|known| known.at >= oldest);
+            handled.push(Handled { room_id: room_id.to_owned(), at, ring: ring.map(str::to_owned) });
         }
     }
 
-    fn handled_during(&self, room_id: &str, rang: &RangeInclusive<u64>) -> bool {
-        self.handled.lock().is_ok_and(|handled| handled.iter().any(|(room, at)| room == room_id && rang.contains(at)))
+    fn was_handled(&self, ring: &Ringing) -> bool {
+        let is_it = |known: &Handled| match &known.ring {
+            Some(id) => ring.event["event_id"] == id.as_str(),
+            None => known.room_id == ring.room.room_id().as_str() && ring.rang.contains(&known.at),
+        };
+        self.handled.lock().is_ok_and(|handled| handled.iter().any(is_it))
     }
 
     fn saw(&self, up_to_ms: u64) {
@@ -181,6 +187,16 @@ impl Notes {
     fn untold(&self) -> bool {
         self.told_ms.load(Ordering::Relaxed) < self.seen_ms.load(Ordering::Relaxed)
     }
+}
+
+/// The user answered or declined a call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Handled {
+    room_id: String,
+    /// When, in milliseconds since the epoch.
+    at: u64,
+    /// The event it rang by, where known; else it is whichever rang there then.
+    ring: Option<String>,
 }
 
 /// When the user last looked, as the account's data holds it.
@@ -253,7 +269,7 @@ struct Feed {
     seen_ms: u64,
     /// When the user answered or declined rings ([`Notes::handled`]): their rings are met again
     /// after a restart.
-    handled: Vec<(String, u64)>,
+    handled: Vec<Handled>,
     /// The calls still ringing, by room and event: a session that starts later files them.
     ringing: Vec<(String, String)>,
     entries: Vec<Kept>,
@@ -356,6 +372,10 @@ struct Ringing {
 impl Ringing {
     fn of(room: &Room, event: &Value) -> Option<Self> {
         let ring = crate::calls::ring_of(event, room.own_user_id().as_str())?;
+        // A one-to-one call to nobody in particular rings only in a direct chat (ADR 0009).
+        if ring.call_id.is_some() && event["content"]["invitee"].is_null() && room.direct_targets().is_empty() {
+            return None;
+        }
         let sent = event["origin_server_ts"].as_u64().unwrap_or_default();
         let until = ring.until.min(sent.saturating_add(crate::calls::RING_CAP)).saturating_add(RING_GRACE_MS);
         let (room, event) = (room.clone(), event.clone());
@@ -386,11 +406,13 @@ struct Place<'a> {
     push: Option<PushContext>,
     /// What the user wrote there, when all of it is at hand; looked up otherwise.
     own: Option<&'a Own>,
+    /// Whether the user takes part in the threads looked up there, by root.
+    threads: Mutex<HashMap<String, bool>>,
 }
 
 impl<'a> Place<'a> {
     async fn new(room: &'a Room, own: Option<&'a Own>) -> Self {
-        Self { room, push: room.push_context().await.ok().flatten(), own }
+        Self { room, push: room.push_context().await.ok().flatten(), own, threads: Mutex::default() }
     }
 
     /// Whether the user's push rules highlight an event, as for a mention.
@@ -399,6 +421,33 @@ impl<'a> Place<'a> {
             Some(push) => push.for_event(event.raw()).await.iter().any(|action| action.is_highlight()),
             None => false,
         }
+    }
+
+    /// Whether the user started the thread of `root`, which `reply` is in, or wrote in it.
+    async fn takes_part_in(&self, root: &str, reply: &Value) -> bool {
+        if let Some(own) = self.own {
+            return own.takes_part_in(root);
+        }
+        let known = self.threads.lock().ok().and_then(|threads| threads.get(root).copied());
+        if let Some(known) = known {
+            return known;
+        }
+        let takes_part = self.wrote_in(root, reply).await;
+        if let Ok(mut threads) = self.threads.lock() {
+            threads.insert(root.to_owned(), takes_part);
+        }
+        takes_part
+    }
+
+    async fn wrote_in(&self, root: &str, reply: &Value) -> bool {
+        let me = self.room.own_user_id();
+        if find(self.room, root, reply).await.is_some_and(|message| message.sender().as_deref() == Some(me)) {
+            return true;
+        }
+        let Ok(root) = EventId::parse(root) else { return false };
+        let Ok((cache, _handles)) = self.room.event_cache().await else { return false };
+        let replies = cache.find_event_relations(&root, Some(vec![RelationType::Thread])).await.unwrap_or_default();
+        replies.iter().any(|reply| reply.sender().as_deref() == Some(me))
     }
 }
 
@@ -620,72 +669,80 @@ impl Follower {
         let Ok((cache, _handles)) = room.event_cache().await else { return false };
         let Ok(events) = cache.events().await else { return false };
         let looked_at = self.looked_at.remove(room_id.as_str()).unwrap_or_default();
-        let oldest = now_ms().saturating_sub(REACH_MS);
         let mut now_looked_at = HashSet::with_capacity(events.len());
-        let mut place = None;
-        let mut changed = false;
-        for event in &events {
-            let Some(id) = event.event_id() else { continue };
-            if looked_at.contains(id) {
-                now_looked_at.insert(id.to_owned());
-                continue;
-            }
+        let mut gained = Vec::new();
+        for event in events {
+            let Some(id) = event.event_id().map(ToOwned::to_owned) else { continue };
             // One still encrypted is looked at again once it is readable.
-            if encrypted(event) {
-                continue;
+            if !looked_at.contains(&id) {
+                if encrypted(&event) {
+                    continue;
+                }
+                gained.push(event);
             }
-            let Ok(value) = event.raw().deserialize_as_unchecked::<Value>() else { continue };
-            now_looked_at.insert(id.to_owned());
-            if counts(&value, oldest) {
-                let place = match &place {
-                    Some(place) => place,
-                    None => place.insert(Place::new(&room, None).await),
-                };
-                changed |= self.take(place, event, &value).await;
-            }
+            now_looked_at.insert(id);
         }
         self.looked_at.insert(room_id.to_string(), now_looked_at);
-        if changed {
-            self.keep().await;
-        }
-        changed
+        self.take_in(&room, gained, false).await
     }
 
-    /// Looks at events that became readable, and at the reactions and edits that waited for them.
-    /// Whether it changed the feed.
+    /// Looks at events that became readable. Whether it changed the feed.
     async fn read_at_last(&mut self, room_id: &RoomId, event_ids: &BTreeSet<OwnedEventId>) -> bool {
         let Some(room) = self.account.client().get_room(room_id).filter(|room| !room.is_space()) else { return false };
+        let mut readable = Vec::new();
+        for id in event_ids {
+            readable.extend(stored(&room, id.as_str()).await);
+        }
+        self.take_in(&room, readable, true).await
+    }
+
+    /// Takes in events of a room, with what was about them and is here already: the user's own
+    /// message may be paged in or become readable after the reactions and replies to it, another
+    /// one become readable (`late`) after its edit. Whether it changed the feed.
+    async fn take_in(&mut self, room: &Room, events: Vec<TimelineEvent>, late: bool) -> bool {
         let Ok((cache, _handles)) = room.event_cache().await else { return false };
-        let oldest = now_ms().saturating_sub(REACH_MS);
         let me = room.own_user_id().as_str();
         let parsed = |event: TimelineEvent| {
             let value = event.raw().deserialize_as_unchecked::<Value>().ok()?;
             Some((event, value))
         };
-        let mut readable = Vec::new();
-        for id in event_ids {
-            let Some((event, value)) = cache.find_event(id).await.ok().flatten().and_then(parsed) else { continue };
-            let about_it = Some(vec![RelationType::Annotation, RelationType::Replacement]);
-            let mut waited = cache.find_event_relations(id, about_it).await.unwrap_or_default();
+        let mut threads = HashSet::new();
+        let mut all: Vec<_> = events.into_iter().filter_map(parsed).collect();
+        let mut waited = Vec::new();
+        for (event, value) in &all {
+            if !value["type"].as_str().is_some_and(|kind| MESSAGES.contains(&kind)) {
+                continue;
+            }
+            let mine = value["sender"] == me;
+            let about_it = if mine {
+                vec![RelationType::Annotation, RelationType::Thread]
+            } else if late {
+                vec![RelationType::Replacement]
+            } else {
+                continue;
+            };
+            let Some(id) = event.event_id() else { continue };
+            waited.extend(cache.find_event_relations(id, Some(about_it)).await.unwrap_or_default());
             // The user turns out to take part in a thread: its replies count.
-            if value["sender"] == me
-                && let Some(root) = related(&value, "m.thread").and_then(|root| EventId::parse(root).ok())
+            if mine
+                && let Some(root) = related(value, "m.thread").and_then(|root| EventId::parse(root).ok())
+                && threads.insert(root.clone())
             {
                 let replies = cache.find_event_relations(&root, Some(vec![RelationType::Thread])).await;
                 waited.extend(replies.unwrap_or_default());
             }
-            readable.push((event, value));
-            readable.extend(waited.into_iter().filter_map(parsed));
         }
-        readable.retain(|(event, value)| !encrypted(event) && counts(value, oldest));
-        // An edit comes after what it edits.
-        readable.sort_by_key(|(_, value)| value["origin_server_ts"].as_u64());
-        if readable.is_empty() {
+        all.extend(waited.into_iter().filter_map(parsed));
+        let oldest = now_ms().saturating_sub(REACH_MS);
+        all.retain(|(event, value)| !encrypted(event) && counts(value, oldest));
+        if all.is_empty() {
             return false;
         }
-        let place = Place::new(&room, None).await;
+        // An edit comes after what it edits.
+        all.sort_by_key(|(_, value)| value["origin_server_ts"].as_u64());
+        let place = Place::new(room, None).await;
         let mut changed = false;
-        for (event, value) in &readable {
+        for (event, value) in &all {
             changed |= self.take(&place, event, value).await;
         }
         if changed {
@@ -750,7 +807,7 @@ impl Follower {
         let kind = if place.highlights(event).await {
             ActivityKind::Mention
         } else if let Some(root) = thread
-            && takes_part_in(place, root, value).await
+            && place.takes_part_in(root, value).await
         {
             ActivityKind::Thread
         } else {
@@ -879,9 +936,9 @@ impl Follower {
     /// Remembers that a call was answered or declined: nothing may tell later, as when being in
     /// the call did.
     fn handled(&self, ring: &Ringing) {
-        let (notes, room_id) = (&self.account.activity, ring.room.room_id().as_str());
-        if !notes.handled_during(room_id, &ring.rang) {
-            notes.handled_at(room_id, *ring.rang.start());
+        let notes = &self.account.activity;
+        if !notes.was_handled(ring) {
+            notes.handled_at(ring.room.room_id().as_str(), *ring.rang.start(), ring.event["event_id"].as_str());
         }
     }
 
@@ -889,7 +946,7 @@ impl Follower {
     async fn answered(&self, ring: &Ringing) -> bool {
         let Ringing { room, rang, .. } = ring;
         let me = room.own_user_id();
-        if self.account.activity.handled_during(room.room_id().as_str(), rang) {
+        if self.account.activity.was_handled(ring) {
             return true;
         }
         // In the call the ring was for, if that was just now.
@@ -1020,21 +1077,6 @@ async fn words(room: &Room, message: &TimelineEvent) -> Option<Words> {
 /// Whether an event can't be read here (yet).
 fn encrypted(event: &TimelineEvent) -> bool {
     event.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.encrypted")
-}
-
-/// Whether the user started the thread of `root`, which `reply` is in, or wrote in it.
-async fn takes_part_in(place: &Place<'_>, root: &str, reply: &Value) -> bool {
-    if let Some(own) = place.own {
-        return own.takes_part_in(root);
-    }
-    let me = place.room.own_user_id();
-    if find(place.room, root, reply).await.is_some_and(|message| message.sender().as_deref() == Some(me)) {
-        return true;
-    }
-    let Ok(root) = EventId::parse(root) else { return false };
-    let Ok((cache, _handles)) = place.room.event_cache().await else { return false };
-    let replies = cache.find_event_relations(&root, Some(vec![RelationType::Thread])).await.unwrap_or_default();
-    replies.iter().any(|reply| reply.sender().as_deref() == Some(me))
 }
 
 /// The message `id` as this device has it.

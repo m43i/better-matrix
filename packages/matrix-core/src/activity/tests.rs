@@ -148,9 +148,9 @@ impl Home {
             let brought = std::mem::take(&mut *bringing.lock().unwrap());
             let (receipts, brought): (Vec<_>, Vec<_>) =
                 brought.into_iter().partition(|event| event["type"] == "m.receipt");
-            let (account_data, events): (Vec<_>, Vec<_>) = brought
-                .into_iter()
-                .partition(|event| event["type"] == "m.ignored_user_list" || event["type"] == SEEN_TYPE);
+            let (account_data, events): (Vec<_>, Vec<_>) = brought.into_iter().partition(|event| {
+                ["m.ignored_user_list", "m.direct", SEEN_TYPE].iter().any(|kind| event["type"] == *kind)
+            });
             // A sync that repeats the last one's token is skipped.
             let token = syncs.fetch_add(1, Ordering::Relaxed);
             reply["next_batch"] = json!(format!("sync-{token}"));
@@ -162,7 +162,8 @@ impl Home {
         });
         let account = Account::for_test(&server.url()).await;
         let home = Self { _server: server, account, next, written, refuses, meanwhile, older };
-        home.happens(vec![]).await;
+        // Its room is a direct chat, where calls ring.
+        home.happens(vec![json!({ "type": "m.direct", "content": { "@b:example.org": [ROOM] } })]).await;
         home
     }
 
@@ -368,6 +369,26 @@ async fn a_reply_should_come_once_the_users_own_in_its_thread_is_readable() {
 }
 
 #[tokio::test]
+async fn what_came_before_the_users_message_was_loaded_should_come_with_it() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    // Too old to ask the server for what they are about.
+    let minutes = |minutes: u64| minutes * 60_000;
+    home.happens(vec![
+        reaction("$1", "b", minutes(20), "$mine"),
+        in_thread(text("$2", "b", minutes(18), "to the user's thread"), "$mine"),
+        in_thread(text("$3", "b", minutes(16), "to one they wrote in"), "$root"),
+        in_thread(text("$4", "b", minutes(15), "to another"), "$other"),
+    ])
+    .await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    home.happens(vec![text("$mine", "a", minutes(40), "shipped!")]).await;
+    assert_eq!(feed.events().await, ["$2", "$1"]);
+    home.happens(vec![in_thread(text("$wrote", "a", minutes(30), "me too"), "$root")]).await;
+    assert_eq!(feed.events().await, ["$3", "$2", "$1"]);
+}
+
+#[tokio::test]
 async fn a_message_readable_together_with_its_edit_should_be_one_mention() {
     let home = Home::new().await;
     let mut feed = home.follow();
@@ -488,16 +509,27 @@ async fn a_call_joined_in_element_call_should_not_be_missed_although_the_user_le
 async fn declining_a_group_call_should_leave_the_other_one_missed() {
     let home = Home::new().await;
     let mut feed = home.follow();
-    let ring = |id: &str, age_ms: u64| {
+    let ring = |id: &str, age_ms: u64, lifetime: u64| {
         let content = json!({
-            "sender_ts": now_ms() - age_ms, "lifetime": 30_000, "notification_type": "ring", "m.mentions": { "room": true },
+            "sender_ts": now_ms() - age_ms, "lifetime": lifetime, "notification_type": "ring", "m.mentions": { "room": true },
         });
         event(id, "b", age_ms, "org.matrix.msc4075.rtc.notification", content)
     };
     let relates = json!({ "rel_type": "m.reference", "event_id": "$second" });
     let decline = event("$no", "a", 50_000, "org.matrix.msc4310.rtc.decline", json!({ "m.relates_to": relates }));
-    home.happens(vec![ring("$first", 60_000), ring("$second", 55_000), decline]).await;
+    home.happens(vec![ring("$first", 60_000, 30_000), ring("$second", 55_000, 10_000), decline]).await;
     assert_eq!(feed.events().await, ["$first"]);
+}
+
+#[tokio::test]
+async fn a_call_to_nobody_in_particular_should_not_be_missed_in_a_group() {
+    let home = Home::new().await;
+    home.happens(vec![json!({ "type": "m.direct", "content": {} })]).await;
+    let mut feed = home.follow();
+    let mut to_the_user = invite("$2", "b", 50_000, 30_000);
+    to_the_user["content"]["invitee"] = json!("@a:example.org");
+    home.happens(vec![invite("$1", "b", 60_000, 30_000), to_the_user]).await;
+    assert_eq!(feed.events().await, ["$2"]);
 }
 
 #[tokio::test]
@@ -524,7 +556,7 @@ async fn an_answer_to_a_later_call_should_leave_the_missed_one() {
 async fn a_call_declined_here_should_not_be_missed() {
     let home = Home::new().await;
     let mut feed = home.follow();
-    home.account.activity.handled_at(ROOM, now_ms() - 50_000);
+    home.account.activity.handled_at(ROOM, now_ms() - 50_000, None);
     home.happens(vec![invite("$ring", "b", 60_000, 30_000)]).await;
     assert_eq!(feed.events().await, Vec::<String>::new());
     // Nor after a restart, which meets the ring again.
