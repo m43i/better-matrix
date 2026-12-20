@@ -1,6 +1,6 @@
-// The search under each tab's title, iOS: the native header's search bar, stacked under the
-// large title (`placement="stacked"`), never hidden by scrolling. What it finds shows in the tab's
-// own content (`SearchResults`), so the list behind stays until something is typed.
+// The Search tab's field, iOS: the native header's search bar, never hidden by scrolling. iOS 26
+// moves it into the tab bar, where the tab's `search` role opens it. What it finds shows in the
+// tab's own content (`SearchResults`), so the list behind stays until something is typed.
 
 import { Stack } from 'expo-router';
 import { type RefObject, useImperativeHandle, useRef } from 'react';
@@ -34,7 +34,6 @@ export function ShellSearch({ ref, placeholder, onChange, onSubmit }: ShellSearc
   return (
     <Stack.SearchBar
       ref={bar}
-      placement="stacked"
       hideWhenScrolling={false}
       obscureBackground={false}
       autoCapitalize="none"

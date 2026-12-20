@@ -10,6 +10,8 @@ import {
   markRead,
   openTimeline,
   setNameFormat,
+  setSwitcher,
+  switchTo,
   visitRoom,
   WARM_TIMELINES,
 } from '../core';
@@ -367,5 +369,40 @@ describe('name formats', () => {
       pattern: '^(.)',
       replacement: '$1.',
     });
+  });
+});
+
+describe('switchTo', () => {
+  const HOBBY = '@ada:hobby.example';
+
+  function setupTwo() {
+    const app = setup();
+    app.engine.emit({ type: 'AccountAdded', data: summary(HOBBY) });
+
+    return app.store;
+  }
+
+  const scopes = (store: Store) => store.getState().accounts.map((a) => a.scope);
+
+  it('should put a space of another account on screen and close the switcher', () => {
+    const store = setupTwo();
+    setSwitcher(store, 'spaces');
+    switchTo(store, HOBBY, { space: '!work' });
+    const { active, switcher } = store.getState();
+
+    expect([active, scopes(store), switcher]).toEqual([
+      HOBBY,
+      ['home', { space: '!work' }],
+      'closed',
+    ]);
+  });
+
+  it('should leave an account’s scope as it was when only the account is picked', () => {
+    const store = setupTwo();
+    switchTo(store, HOBBY, { space: '!work' });
+    switchTo(store, ADA);
+    switchTo(store, HOBBY);
+
+    expect(scopes(store)).toEqual(['home', { space: '!work' }]);
   });
 });

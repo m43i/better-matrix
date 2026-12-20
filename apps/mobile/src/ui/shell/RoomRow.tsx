@@ -1,8 +1,9 @@
 // One conversation in a list. Compact, as the desktop's sidebar draws it: `#` for a room (in both
 // forms, whatever picture the room has), the other person's picture for a direct chat or a note
 // for the note to self, the name (bold while it wants attention, dimmed when muted), the
-// notification mode's icon and a badge for mentions. The detailed form (the DMs tab, Unread and
-// Recent) adds the latest message, once known, and its time. Tapping opens it; a long press opens its menu.
+// notification mode's icon and a badge for mentions. The detailed form (Home's Unread section, the
+// DMs, Rooms and Search tabs) adds the latest message, once known, and its time. Tapping opens
+// it; a long press opens its menu.
 
 import type { AccountId, Message, RoomSummary } from '@better-matrix/matrix-native/types';
 import { usePersonName, useRoomName } from '../displayNames';
@@ -34,7 +35,6 @@ export const RoomRow = memo(function RoomRow({
   last,
   now,
   detailed = false,
-  overview,
   previewAt,
   query,
   space,
@@ -48,8 +48,6 @@ export const RoomRow = memo(function RoomRow({
   now: number;
   /** Show the latest message and its time under the name. */
   detailed?: boolean;
-  /** The same room can also appear in an Overview section. */
-  overview?: 'unread' | 'recent';
   /** The latest known activity when the message preview is still loading. */
   previewAt?: number;
   query?: string;
@@ -71,8 +69,7 @@ export const RoomRow = memo(function RoomRow({
 
   const preview =
     detailed && last
-      ? overview &&
-        direct &&
+      ? direct &&
         room.dm_users.length === 1 &&
         room.active_member_count <= 2 &&
         room.dm_users[0] === last.sender_id
@@ -121,7 +118,7 @@ export const RoomRow = memo(function RoomRow({
 
   return (
     <Touchable
-      testID={overview ? `overview-${overview}-${room.room_id}` : `room-${room.room_id}`}
+      testID={`room-${room.room_id}`}
       accessibilityRole="button"
       accessibilityLabel={space ? `${title}, ${space}` : title}
       accessibilityHint={t('mobile.shell.room_hint')}

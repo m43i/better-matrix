@@ -22,7 +22,7 @@ import type { NameFormat } from '../names';
 import type { Settings } from '../settings';
 import type { Store } from '../store';
 import { timelineId } from '../timeline';
-import type { Scope, State, Timeline } from '../types';
+import type { Scope, State, SwitcherState, Timeline } from '../types';
 import { nextSpeed } from '../voiceCard';
 
 /** Puts an account on screen. */
@@ -37,6 +37,18 @@ export function setActive(store: Store, account: AccountId): void {
 /** Shows Home or a space in an account's room list. */
 export function setScope(store: Store, account: AccountId, scope: Scope): void {
   store.update((s) => updateAccount(s, account, (a) => ({ ...a, scope })));
+}
+
+/** Puts one of an account's scopes on screen, from the switcher, which closes. */
+export function switchTo(store: Store, account: AccountId, scope?: Scope): void {
+  if (scope !== undefined) setScope(store, account, scope);
+  setActive(store, account);
+  setSwitcher(store, 'closed');
+}
+
+/** Opens or closes the switcher's drawer (Android). */
+export function setSwitcher(store: Store, switcher: SwitcherState): void {
+  store.update((s) => (s.switcher === switcher ? s : { ...s, switcher }));
 }
 
 /** Changes this device's preferences. */

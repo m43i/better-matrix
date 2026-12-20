@@ -17,19 +17,19 @@ import {
   addSection,
   deleteSection,
   leaveRoom,
-  markRoomRead,
   moveRoomToSection,
   renameSection,
   setNotificationMode,
   setAddedToHome,
   setRoomPriority,
-  setUnread,
+  toggleRead,
   toggleSection,
 } from '../state/actions/shell';
 import { useAppStore, useStore } from '../state/react';
 import {
   DIRECT,
   FAVOURITES,
+  hasNew,
   homeSpace,
   isAddedToHome,
   isBuiltin,
@@ -270,17 +270,14 @@ function RoomPages({
           onPress={() => setPage({ kind: 'notifications' })}
         />
         <Divider inset={52} />
-        {room.marked_unread || room.unread > 0 || room.mentions > 0 ? (
+        {hasNew(room) ? (
           <ListRow
             testID="room-menu-read"
             icon="markRead"
             title={t('room_menu.mark_read')}
             chevron={false}
             onPress={() => {
-              // With unread messages, read through the timeline (as opening it would);
-              // a room only marked unread just loses the mark.
-              if (room.unread > 0 || room.mentions > 0) void markRoomRead(store, id, room.room_id);
-              else setUnread(store, id, room.room_id, false);
+              toggleRead(store, id, room.room_id);
               done();
             }}
           />
@@ -291,7 +288,7 @@ function RoomPages({
             title={t('room_menu.mark_unread')}
             chevron={false}
             onPress={() => {
-              setUnread(store, id, room.room_id, true);
+              toggleRead(store, id, room.room_id);
               done();
             }}
           />

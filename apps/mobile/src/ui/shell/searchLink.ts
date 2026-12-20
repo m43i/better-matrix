@@ -1,4 +1,4 @@
-// A link opened from the search under a tab's title: typed and sent with the search key, or picked
+// A link opened from the Search tab: typed and sent with the search key, or picked
 // among the results. Picking empties the search, which takes the results list away, so the jump
 // is guarded by the screen hosting the search (`host`), not by the list: the engine's late answer
 // still opens the linked message, unless a later jump began or the user left that screen.

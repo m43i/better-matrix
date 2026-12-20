@@ -72,9 +72,14 @@ export function wantsAttention(room: RoomSummary): boolean {
   );
 }
 
+/** Whether a room can be marked read: it has unread messages, or the user marked it unread. */
+export function hasNew(room: RoomSummary): boolean {
+  return room.marked_unread || room.unread > 0 || room.mentions > 0;
+}
+
 // What the room lists derive from the spaces and rooms is kept per array: state is never changed
 // in place, so it stays true while the reducer keeps the array, and the selectors asking on every
-// store change (the dots of the space picker, the tab header and the account menu) find it ready.
+// store change (the counts of the switcher, the tab header) find it ready.
 
 /** The spaces by ID and what was found under each, per spaces list. */
 interface SpaceIndex {
@@ -144,7 +149,9 @@ function roomsInSpaces(spaces: readonly SpaceSummary[]): ReadonlySet<string> {
 /** What was worked out for one rooms and spaces list, by scope (and kind). */
 interface ScopeIndex {
   rooms: Map<string, readonly RoomSummary[]>;
-  unread: Map<string, boolean>;
+  unread: Map<string, number>;
+  /** How many of all the rooms want attention, once asked. */
+  all: number | null;
 }
 
 const scopeIndexes = new WeakMap<
@@ -163,7 +170,7 @@ function scopeIndex(account: Pick<AccountData, 'rooms' | 'spaces'>): ScopeIndex 
   let index = bySpaces.get(account.spaces);
 
   if (!index) {
-    index = { rooms: new Map(), unread: new Map() };
+    index = { rooms: new Map(), unread: new Map(), all: null };
     bySpaces.set(account.spaces, index);
   }
 
@@ -234,20 +241,36 @@ export function roomsInScope(
   return rooms;
 }
 
-/** Whether the scope gets an unread dot. Direct chats contribute to Home only. */
-export function hasUnread(account: ScopeSource, scope: Scope): boolean {
+/**
+ * How many of a scope's conversations want attention, which the switcher shows beside it. Direct
+ * chats contribute to Home only.
+ */
+export function unreadCount(account: ScopeSource, scope: Scope): number {
   const index = scopeIndex(account);
   const key = cacheKey(account, scope);
   let unread = index.unread.get(key);
 
   if (unread === undefined) {
-    unread = roomsInScope(account, scope, scope === 'home' ? undefined : 'Group').some(
+    unread = roomsInScope(account, scope, scope === 'home' ? undefined : 'Group').filter(
       wantsAttention,
-    );
+    ).length;
     index.unread.set(key, unread);
   }
 
   return unread;
+}
+
+/** How many of an account's conversations want attention, each once, whatever scopes list it. */
+export function accountUnread(account: Pick<AccountData, 'rooms' | 'spaces'>): number {
+  const index = scopeIndex(account);
+  index.all ??= account.rooms.filter(wantsAttention).length;
+
+  return index.all;
+}
+
+/** Whether the scope gets an unread dot. */
+export function hasUnread(account: ScopeSource, scope: Scope): boolean {
+  return unreadCount(account, scope) > 0;
 }
 
 /** Each room's newest message in the timelines the store keeps (threads left out), by room ID. */
@@ -505,15 +528,52 @@ export function unreadRooms(account: ScopeSource, scope: Scope): RoomSummary[] {
     .sort((a, b) => b.mentions - a.mentions || b.unread - a.unread);
 }
 
-/** Recent conversations in this scope, including rooms whose preview has yet to arrive. */
-export function recentConversations(
-  account: ScopeSource & RecencySource,
+/** One section of Home's list: the Unread section, or one of `sections`. */
+export interface HomeSection extends SectionView {
+  /** Its conversations are all in the Unread section: it isn't empty, it only shows none. */
+  moved: boolean;
+}
+
+/** The section of conversations wanting attention, above a scope's own sections. */
+export const UNREAD = 'unread';
+
+/**
+ * A scope's list with every conversation in it once: those wanting attention in the Unread
+ * section on top, the rest in their own (`sections`). An unread conversation that doesn't want
+ * attention (muted, or notifying for mentions only) stays where the user put it. Built-in
+ * sections with nothing to show are left out; the user's own always show.
+ */
+export function homeSections(
+  account: Pick<AccountData, 'sidebar' | 'rooms' | 'spaces'> & RecencySource,
   scope: Scope,
   now: number,
+): HomeSection[] {
+  const unread = unreadRooms(account, scope);
+  const above = new Set(unread.map((room) => room.room_id));
+  const collapsed = scopeLayout(account.sidebar, scope)?.collapsed.includes(UNREAD) ?? false;
+
+  const own = sections(account, scope, now).map((view) => {
+    const rooms = view.rooms.filter((room) => !above.has(room.room_id));
+
+    return { ...view, rooms, moved: rooms.length === 0 && view.rooms.length > 0 };
+  });
+
+  return [
+    ...(unread.length > 0
+      ? [{ id: UNREAD, name: null, collapsed, rooms: unread, moved: false }]
+      : []),
+    ...own.filter((view) => !isBuiltin(view.id) || view.rooms.length > 0),
+  ];
+}
+
+/** An account's latest conversations, whatever space they are in: what Search offers first. */
+export function recentConversations(
+  account: Pick<AccountData, 'rooms'> & RecencySource,
+  now: number,
 ): RoomSummary[] {
-  return byRecency(account, roomsInScope(account, scope), now)
+  return byRecency(account, account.rooms, now)
     .filter((room) => activity(account, room, now) > 0 || lastMessage(account, room.room_id))
-    .slice(0, 6);
+    .slice(0, 8);
 }
 
 /** Every direct chat of an account, latest first; the note to self is Home's alone. */

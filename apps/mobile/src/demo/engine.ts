@@ -7,15 +7,16 @@
 
 import { Engine, type EngineEvent } from '@better-matrix/matrix-native/client';
 import type {
+  AccountId,
   Answer,
   Command,
-  Draft,
   JoinRule,
   Message,
   MessageContent,
   MessageHit,
   Outgoing,
   Members,
+  KeptDraft,
   RoomList,
   RequestId,
   RoomPreview,
@@ -834,7 +835,7 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
   /** Widget runs showing their page, until cancelled. */
   const widgetRuns = new Set<RequestId>();
   /** Drafts kept as the engine's store keeps them, for the run of the demo. */
-  const drafts = new Map<string, Draft>();
+  const drafts = new Map<string, KeptDraft & { account: AccountId }>();
   /** What the server holds to send later, by account (a scene's own list included). */
   const scheduled = new Map<string, ScheduledMessage[]>();
   /** Each account's safety choices, as its account data holds them. */
@@ -1418,8 +1419,26 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
       const { account, key, draft } = command.data;
       const id = `${account}|${key.room_id}|${key.thread ?? ''}`;
 
-      if (draft && draft.body.trim() !== '') drafts.set(id, draft);
+      if (draft && draft.body.trim() !== '')
+        drafts.set(id, { account, key, draft, updated_ms: Date.now() });
       else drafts.delete(id);
+      finish(request);
+
+      return;
+    }
+
+    if (command.type === 'ListDrafts') {
+      const { account } = command.data;
+
+      engine.emit({
+        type: 'Drafts',
+        data: {
+          account,
+          drafts: [...drafts.values()]
+            .flatMap(({ account: owner, ...kept }) => (owner === account ? [kept] : []))
+            .sort((a, b) => b.updated_ms - a.updated_ms),
+        },
+      });
       finish(request);
 
       return;
@@ -1427,7 +1446,7 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
 
     if (command.type === 'LoadDraft') {
       const { account, key } = command.data;
-      const draft = drafts.get(`${account}|${key.room_id}|${key.thread ?? ''}`) ?? null;
+      const draft = drafts.get(`${account}|${key.room_id}|${key.thread ?? ''}`)?.draft ?? null;
 
       engine.emit({ type: 'DraftLoaded', data: { request, account, key, draft } });
       finish(request);

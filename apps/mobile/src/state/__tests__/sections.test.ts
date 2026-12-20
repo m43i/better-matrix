@@ -20,7 +20,9 @@ import {
   directChats,
   joinedRooms,
   FAVOURITES,
+  accountUnread,
   hasUnread,
+  homeSections,
   homeSpace,
   isAddedToHome,
   lastMessage,
@@ -40,6 +42,7 @@ import {
   setAddedToHome,
   stamped,
   toggleCollapsed,
+  unreadCount,
   unreadRooms,
   wantsAttention,
 } from '../sections';
@@ -49,14 +52,14 @@ const NOW = 1_800_000_000_000;
 
 const EMPTY: SidebarLayout = { scopes: {}, changed_at: 0 };
 
-it('the Overview should show recent rooms before their latest messages arrive', () => {
+it('recent conversations should include rooms whose latest messages have yet to arrive', () => {
   const account = accountWith([
     room('!old', { activity_ms: NOW - 1_000 }),
     room('!quiet'),
     room('!new', { activity_ms: NOW - 500 }),
   ]);
 
-  expect(ids(recentConversations(account, 'home', NOW))).toEqual(['!new', '!old']);
+  expect(ids(recentConversations(account, NOW))).toEqual(['!new', '!old']);
 });
 
 function accountWith(
@@ -494,6 +497,91 @@ describe('unreadRooms', () => {
     ]);
 
     expect(ids(unreadRooms(account, 'home'))).toEqual(['!mention', '!many']);
+  });
+});
+
+describe('homeSections', () => {
+  const listed = (account: AccountData) =>
+    homeSections(account, 'home', NOW).map((s) => [s.id, ids(s.rooms)]);
+
+  it('an unread conversation should stand in Unread alone', () => {
+    const account = accountWith([
+      room('!unread', { unread: 2 }),
+      room('!read'),
+      room('!favourite', { unread: 1, priority: 'Favourite' }),
+      dm('!dm', '@b:x'),
+    ]);
+
+    expect(listed(account)).toEqual([
+      ['unread', ['!unread', '!favourite']],
+      [ROOMS, ['!read']],
+      [DIRECT, ['!dm']],
+    ]);
+  });
+
+  it('a muted room with unread messages should stay in its section', () => {
+    const account = accountWith([room('!muted', { unread: 4, notifications: 'Mute' })]);
+
+    expect(listed(account)).toEqual([[ROOMS, ['!muted']]]);
+  });
+
+  it('every conversation should be listed once', () => {
+    const rooms = [
+      room('!a', { unread: 1 }),
+      room('!b', { mentions: 1, priority: 'Low' }),
+      room('!c'),
+      dm('!d', '@d:x', { marked_unread: true }),
+    ];
+
+    const all = homeSections(accountWith(rooms), 'home', NOW).flatMap((s) => ids(s.rooms));
+    expect(all.sort()).toEqual(['!a', '!b', '!c', '!d']);
+  });
+
+  it('a section of the user whose rooms are all unread should not count as empty', () => {
+    const { layout, id } = addSection(EMPTY, 'home', 'Work');
+    const { layout: other, id: empty } = addSection(layout, 'home', 'Empty');
+
+    const account = accountWith([room('!a', { unread: 1 })], [], {
+      sidebar: moveRoom(other, 'home', '!a', id),
+    });
+
+    const moved = homeSections(account, 'home', NOW).map((s) => [s.id, s.moved]);
+    expect(moved).toEqual([
+      ['unread', false],
+      [empty, false],
+      [id, true],
+    ]);
+  });
+
+  it('a collapsed Unread section should say so', () => {
+    const account = accountWith([room('!a', { unread: 1 })], [], {
+      sidebar: toggleCollapsed(EMPTY, 'home', 'unread'),
+    });
+
+    expect(homeSections(account, 'home', NOW)[0]?.collapsed).toBe(true);
+  });
+});
+
+describe('unreadCount', () => {
+  const account = accountWith(
+    [
+      room('!a', { unread: 3 }),
+      room('!b', { unread: 1, mentions: 1 }),
+      dm('!dm', '@a:x', { unread: 1 }),
+    ],
+    [spaceSummary('!s', ['!a'])],
+  );
+
+  it('should count conversations, not messages', () =>
+    expect(unreadCount(account, 'home')).toBe(2));
+
+  it('should leave direct chats to Home', () =>
+    expect(unreadCount(account, { space: '!s' })).toBe(1));
+
+  it('an account should count each conversation once', () => {
+    const added = { ...account, sidebar: { ...EMPTY, home: ['!a'] } };
+
+    expect([unreadCount(added, 'home'), accountUnread(added)]).toEqual([3, 3]);
   });
 });
 

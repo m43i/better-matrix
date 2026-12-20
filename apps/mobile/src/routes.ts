@@ -12,6 +12,7 @@ export const routes = {
   home: (): Href => '/',
   dms: (): Href => '/dms',
   rooms: (): Href => '/rooms',
+  search: (): Href => '/search',
   signIn: (resume?: AccountId): Href => ({
     pathname: '/sign-in',
     params: resume ? { resume } : {},
@@ -20,16 +21,12 @@ export const routes = {
   signInWithQr: (): Href => ({ pathname: '/sign-in', params: { qr: '1' } }),
   /** Creating an account on `server`, which the sign-in looks up first. */
   register: (server: string): Href => ({ pathname: '/sign-in', params: { server, create: '1' } }),
-  /** The account menu, from the avatar in the header: switch or add accounts, settings. */
+  /** The account menu, from the avatar in the header: status, settings, sign out. */
   accountMenu: (): Href => '/account-menu',
   statusMessage: (account: AccountId): Href => ({
     pathname: '/status-message',
     params: { account },
   }),
-  /** Home and the spaces of the account on screen, from Home's title. */
-  spaces: (): Href => '/spaces',
-  /** What can be made here (a chat, room, space or section), from the "+" in iOS's tab bar. */
-  create: (): Href => '/create',
   roomMenu: (account: AccountId, roomId: string): Href => ({
     pathname: '/room-menu',
     params: { account, roomId },
@@ -100,6 +97,8 @@ export const routes = {
     params: { account, roomId },
   }),
   /** The messages the account saved, from the account menu. */
+  /** The messages started on an account and not sent. */
+  drafts: (account: AccountId): Href => ({ pathname: '/drafts', params: { account } }),
   saved: (account: AccountId): Href => ({ pathname: '/saved-messages', params: { account } }),
   /** File actions over an attachment preview. */
   attachmentActions: (
@@ -269,7 +268,7 @@ export const routes = {
     pathname: '/room-permissions',
     params: { account, roomId },
   }),
-  /** A space's sheet, from a long press in the space picker: settings, its rooms, leaving. */
+  /** A space's sheet, from the switcher: settings, its rooms, leaving. */
   spaceMenu: (account: AccountId, space: string): Href => ({
     pathname: '/space-menu',
     params: { account, space },

@@ -1,5 +1,5 @@
 // What the shell's lists show besides sections: a conversation's preview line and time, and what
-// the search under each tab's title finds. Pure, so every list derives them alike.
+// the Search tab finds. Pure, so every list derives them alike.
 
 import type {
   Message,

@@ -12,7 +12,8 @@ each has its own client, store and sync loop. `AccountId` in code.
 **Account menu**
 : The popover opened from the signed-in user's avatar at the bottom of the rail: the user's
 status, switch or add an account, profile, settings, and sign out (set apart, in red). Saved
-messages open from the top bar instead. On phones, the sheet the avatar at the header's right opens.
+messages open from the top bar instead. On phones, the sheet the avatar at the header's right opens,
+with the user's own things only: the **switcher** changes and adds accounts.
 
 **Status**
 : What others see of the user on one account, as the user sets it in the account menu: Online,
@@ -117,7 +118,8 @@ copy it. An install the app can't place links the release's page instead.
 
 **Overview**
 : The main pane when no room is open: the scope's greeting or size, its unread rooms and recent
-conversations. Home also offers shortcuts for a new chat and saved messages.
+conversations. Home also offers shortcuts for a new chat and saved messages. Desktop only: a
+phone's Home is the sidebar.
 
 **Navigation**
 : The screen, account, scope and room currently shown (`Nav`, with `Location` as a snapshot).
@@ -141,11 +143,20 @@ the space’s list reads “Rooms you can join”. Its Overview suggests the unj
 : The draggable inner edge of the desktop's sidebar, side panel or thread. Its horizontal
 resize cursor marks where to change the width, within limits that keep the panes readable.
 
-**Space picker**
-: On phones, the sheet Home's title opens: Home and the account's spaces, the desktop's rail.
+**Switcher**
+: On phones, what the header's title opens, the desktop's rail: every account with its Home and
+spaces, and how many conversations want attention in each. The system's menu on iOS, a side drawer
+on Android. The only place that shows more than the account on screen.
+
+**Home tiles**
+: On phones, the cards at the top of Home that open the account's own pages: Drafts and Saved.
+
+**Filter**
+: On phones, the header button narrowing a tab's list, with the system's menu. While it does, a
+line above the list says what shows.
 
 **Search**
-: The field in the desktop's top bar, and under each tab's title on phones: the account's rooms,
+: The field in the desktop's top bar, and a tab of its own on phones: the account's rooms,
 direct chats and spaces by name, people from the user directory, and a **typed link** to open.
 The desktop also searches public rooms and spaces from the homeserver’s directory. Its filter
 row narrows search to spaces, rooms (including direct chats), people or messages; no filter searches all.
@@ -180,7 +191,7 @@ or user ID (`#rust:matrix.org`), as people paste invitations (`Permalink::parse_
 **Create menu**
 : What can be made here: a room or section under the sidebar's "+" on desktop (spaces use the
 rail's "+"); on phones, a chat, room, space or section under Android's floating button or the
-"+" in iOS's tab bar.
+"+" in iOS's header.
 
 **Timeline**
 : A room's messages, oldest first, with date dividers, the "New" marker and the start of visible
@@ -241,8 +252,8 @@ pinned list, including older messages.
 **Saved message**
 : A message the user keeps for themselves, from its message actions. Private to the user and
 following them to every session: MSC2437 tagged events (`m.favourite`) in the room's account data.
-The bookmark beside the top bar's search lists them across the account's rooms (on phones, the
-account menu). `SavedMessage` in code; pinned and saved
+The bookmark beside the top bar's search lists them across the account's rooms (on phones, a
+tile on Home). `SavedMessage` in code; pinned and saved
 messages show as a `MessagePreview` outside their timeline. On desktop the list has a search and
 saved filters.
 
@@ -460,7 +471,8 @@ reply and attachments while the app runs).
 
 **Drafts page**
 : The account's unsent drafts in one list, the one written last first, opened from the Drafts
-row at the top of the sidebar (shown once there is one, with how many), like Slack's. A row opens
+row at the top of the sidebar (shown once there is one, with how many), like Slack's, or from the
+tile on a phone's Home. A row opens
 its room or thread with the draft back in the composer; its bin, once confirmed, throws the draft
 away.
 `KeptDraft` (engine) and `DraftList` (desktop) in code.

@@ -4,6 +4,7 @@ import type { Command, SidebarLayout } from '@better-matrix/matrix-native/types'
 import { t } from '../../../i18n';
 import { ADA, roomSummary, summary } from '../../../test/fixtures';
 import { DIRECT, FAVOURITES } from '../../sections';
+import { updateAccount } from '../../reducer';
 import { Store } from '../../store';
 import type { AccountData } from '../../types';
 import {
@@ -15,6 +16,8 @@ import {
   setNotificationMode,
   setRoomPriority,
   setUnread,
+  toggleMuted,
+  toggleRead,
   toggleSection,
   unmarkOpened,
 } from '../shell';
@@ -323,5 +326,62 @@ describe('adding to Home', () => {
     const { store, sent } = setUp({ layoutLoaded: false });
     setAddedToHome(store, ADA, '!a', true);
     expect(ofType(sent, 'SetSidebarLayout')).toHaveLength(0);
+  });
+});
+
+describe('toggleRead', () => {
+  it('a room with unread messages should be read through its timeline', () => {
+    const { store, sent } = setUp();
+    store.update((s) =>
+      updateAccount(s, ADA, (a) => ({
+        ...a,
+        rooms: a.rooms.map((r) => ({ ...r, unread: 2 })),
+      })),
+    );
+    toggleRead(store, ADA, '!a');
+
+    expect(sent.at(-1)?.command).toEqual({
+      type: 'MarkRoomRead',
+      data: { account: ADA, room_id: '!a' },
+    });
+  });
+
+  it('a read room should be marked unread, and lose the mark again', () => {
+    const { store, account } = setUp();
+    const marked = () => account().rooms.find((r) => r.room_id === '!a')?.marked_unread;
+    toggleRead(store, ADA, '!a');
+    const first = marked();
+    toggleRead(store, ADA, '!a');
+
+    expect([first, marked()]).toEqual([true, false]);
+  });
+});
+
+describe('toggleMuted', () => {
+  const modes = (sent: ReturnType<typeof setUp>['sent']) =>
+    sent.flatMap(({ command }) =>
+      isCommand(command, 'SetNotificationMode') ? [command.data.mode] : [],
+    );
+
+  it('should mute a room, then let it follow the account again', () => {
+    const { store, sent } = setUp();
+    toggleMuted(store, ADA, '!a');
+    toggleMuted(store, ADA, '!a');
+
+    expect(modes(sent)).toEqual(['Mute', null]);
+  });
+
+  it('should notify for every message when the account is muted by default', () => {
+    const { store, sent } = setUp();
+    store.update((s) =>
+      updateAccount(s, ADA, (a) => ({
+        ...a,
+        summary: { ...a.summary, default_notifications: 'Mute' },
+        rooms: a.rooms.map((r) => ({ ...r, notifications: 'Mute' })),
+      })),
+    );
+    toggleMuted(store, ADA, '!a');
+
+    expect(modes(sent)).toEqual(['AllMessages']);
   });
 });

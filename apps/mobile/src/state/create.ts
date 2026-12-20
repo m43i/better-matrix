@@ -1,4 +1,4 @@
-// What the create menu offers (the "+" at the bottom: Android's floating button, iOS's tab bar),
+// What the create menu offers (the "+": Android's floating button, iOS's header button),
 // as the desktop's create menu: a chat always; a room at Home or in a space the user may add
 // rooms to; a space from Home; a section always.
 
@@ -8,7 +8,7 @@ import type { AccountData } from './types';
 export type CreateChoice = 'chat' | 'room' | 'space' | 'section';
 
 /** What the create menu offers for the account on screen, in its scope. */
-export function createChoices(account: AccountData): CreateChoice[] {
+export function createChoices(account: Pick<AccountData, 'scope' | 'spaces'>): CreateChoice[] {
   const scope = account.scope;
   const space = scope === 'home' ? null : scope.space;
 

@@ -7,7 +7,7 @@ import { Store } from '../../store';
 import { roomKey } from '../../timeline';
 import { cancelEdit, completeDraft, sendComposer, setDraft } from '../composer';
 import { startEdit } from '../../composer';
-import { flushDraft, followDraft } from '../drafts';
+import { discardDraft, flushDraft, followDraft, listDrafts } from '../drafts';
 import { pillAt, userPill } from '../../pills';
 import { ADA, message, summary } from '../../../test/fixtures';
 
@@ -206,5 +206,81 @@ it('should send a mention picked before a restart as a mention after it', async 
   expect(send?.type === 'Send' && send.data.message).toMatchObject({
     type: 'Text',
     data: { mentions: { user_ids: ['@ada:x.org'], room: false } },
+  });
+});
+
+describe('the list of drafts', () => {
+  const OTHER = roomKey('!other:x');
+
+  const kept = (key: typeof KEY, body: string, updated_ms = 1) => ({
+    key,
+    draft: { body, html: null },
+    updated_ms,
+  });
+
+  /** Answers the latest read of the account's drafts. */
+  function list({ engine, sent }: ReturnType<typeof setup>, drafts: ReturnType<typeof kept>[]) {
+    const asked = sent.filter(({ command }) => command.type === 'ListDrafts').pop();
+
+    if (!asked) throw new Error('no list asked');
+    engine.emit({ type: 'Drafts', data: { account: ADA, drafts } });
+    engine.emit({ type: 'Finished', data: { request: asked.request, result: { Ok: null } } });
+  }
+
+  const bodies = (store: Store) =>
+    store.getState().accounts[0]?.drafts?.map((draft) => draft.draft.body);
+
+  const asks = (sent: ReturnType<typeof setup>['sent']) =>
+    sent.filter(({ command }) => command.type === 'ListDrafts').length;
+
+  it('should be read once', () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    list(app, [kept(OTHER, 'before')]);
+    listDrafts(app.store, ADA);
+
+    expect([asks(app.sent), bodies(app.store)]).toEqual([1, ['before']]);
+  });
+
+  it('should put a draft just written first', async () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    list(app, [kept(OTHER, 'before')]);
+    followDraft(app.store, ADA, KEY);
+    setDraft(app.store, ADA, KEY, 'now');
+    await settle();
+    flushDraft(app.store, ADA, KEY);
+
+    expect(bodies(app.store)).toEqual(['now', 'before']);
+  });
+
+  it('should be read again when a draft was written before it came', async () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    followDraft(app.store, ADA, KEY);
+    setDraft(app.store, ADA, KEY, 'now');
+    await settle();
+    flushDraft(app.store, ADA, KEY);
+    list(app, []);
+    await settle();
+    await settle();
+
+    expect(asks(app.sent)).toBe(2);
+  });
+
+  it('a discarded draft should leave the store, the list and its composer', async () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    list(app, [kept(KEY, 'half a thought'), kept(OTHER, 'before')]);
+    followDraft(app.store, ADA, KEY);
+    answer(app, { body: 'half a thought', html: null });
+    discardDraft(app.store, ADA, KEY);
+    await settle();
+
+    expect([
+      saves(app.sent),
+      bodies(app.store),
+      composer(app.store.getState(), ADA, KEY).draft,
+    ]).toEqual([[null], ['before'], '']);
   });
 });

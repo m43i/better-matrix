@@ -1,9 +1,8 @@
-// Home: the desktop's sidebar as Slack's mobile app lays it out. The header holds the account's
-// picture (the account menu) and the scope as title (Home or a space, opening the space picker),
-// with the search under it; what it finds takes the list's place while something is typed.
-// Under the banners (no greeting or space card: the phone keeps its height for rooms): Unread
-// while something is, Recent, then the scope's sections, in rows as compact as the desktop's.
-// Android's floating button opens the create menu.
+// Home: the desktop's sidebar as Slack's mobile app lays it out, every conversation in it once.
+// The header's title is the scope (Home or a space) and opens the switcher. Under the banners and
+// the tiles (the account's drafts and saved messages): invitations, Unread while something is,
+// then the scope's sections with the rest, in rows as compact as the desktop's. Android's
+// floating button opens the create menu.
 
 import type { Invitation, RoomSummary } from '@better-matrix/matrix-native/types';
 import { router } from 'expo-router';
@@ -16,21 +15,18 @@ import { routes } from '../../../routes';
 import { toggleSection } from '../../../state/actions/shell';
 import { shallow, useAppStore, useStore } from '../../../state/react';
 import {
-  activity,
   addedFrom,
   FAVOURITES,
   hasUnread,
+  homeSections,
   isBuiltin,
   lastMessage,
   LOW_PRIORITY,
   noteToSelf,
-  recentConversations,
   ROOMS,
   sameScope,
   scopeKey,
-  sections,
-  unreadRooms,
-  wantsAttention,
+  UNREAD,
 } from '../../../state/sections';
 import { activeAccount, activeRoomList, type RoomListData } from '../../../state/selectors';
 import type { State } from '../../../state/types';
@@ -41,19 +37,13 @@ import { CallBar } from '../../../ui/call/CallBar';
 import { EmptyState, Touchable } from '../../../ui/components';
 import { Icon } from '../../../ui/icons';
 import { CreateFab } from '../../../ui/shell/CreateFab';
+import { HomeTiles } from '../../../ui/shell/HomeTiles';
 import { InvitationRow } from '../../../ui/shell/InvitationRow';
-import { ScopeTitle } from '../../../ui/shell/ScopeTitle';
 import { RoomRow } from '../../../ui/shell/RoomRow';
 import { useNow } from '../../../ui/shell/useNow';
 import { SectionHeader } from '../../../ui/shell/SectionHeader';
 import { TabHeader } from '../../../ui/shell/TabHeader';
-import { useShellSearch } from '../../../ui/shell/useShellSearch';
 import { usePalette } from '../../../ui/theme';
-
-/** The group of conversations wanting attention, above the sections; collapsible like them. */
-const UNREAD = 'unread';
-
-const RECENT = 'recent';
 
 /** Invitations waiting for an answer, first of all, as the desktop's fixed section. */
 const INVITATIONS = 'invitations';
@@ -64,8 +54,8 @@ interface ListSection {
   key: string;
   title: string;
   collapsed: boolean;
-  /** One of the user's own sections (empty ones say how to fill them). */
-  own: boolean;
+  /** One of the user's own sections holding nothing: it says how to fill it. */
+  empty: boolean;
   attention: number;
   /** The rooms (or invitations) shown: none while collapsed. */
   data: Array<RoomSummary | Invitation>;
@@ -75,9 +65,11 @@ function isInvitation(item: RoomSummary | Invitation): item is Invitation {
   return 'inviter' in item;
 }
 
-/** A built-in section's name. */
+/** A section's name, when the user didn't give it one. */
 function builtinTitle(id: string): string {
   switch (id) {
+    case UNREAD:
+      return t('overview.unread');
     case ROOMS:
       return t('sidebar.rooms');
     case FAVOURITES:
@@ -101,52 +93,21 @@ function listSections(account: RoomListData, now: number): ListSection[] {
       key: INVITATIONS,
       title: t('invitations.heading', { count: account.invitations.length }),
       collapsed: closed,
-      own: false,
+      empty: false,
       attention: 0,
       data: closed ? [] : account.invitations,
     });
   }
 
-  const unread = unreadRooms(account, scope);
-
-  if (unread.length > 0) {
-    const closed = collapsed.has(UNREAD);
-    out.push({
-      id: UNREAD,
-      key: UNREAD,
-      title: t('overview.unread'),
-      collapsed: closed,
-      own: false,
-      attention: unread.length,
-      data: closed ? [] : unread,
-    });
-  }
-
-  const recent = recentConversations(account, scope, now);
-
-  if (recent.length > 0) {
-    const closed = collapsed.has(RECENT);
-    out.push({
-      id: RECENT,
-      key: RECENT,
-      title: t('overview.recent'),
-      collapsed: closed,
-      own: false,
-      attention: 0,
-      data: closed ? [] : recent,
-    });
-  }
-
-  for (const view of sections(account, scope, now)) {
-    // The built-in sections show once they hold something; the user's always do.
-    if (isBuiltin(view.id) && view.rooms.length === 0) continue;
+  for (const view of homeSections(account, scope, now)) {
     out.push({
       id: view.id,
       key: view.id,
       title: view.name ?? builtinTitle(view.id),
       collapsed: view.collapsed,
-      own: !isBuiltin(view.id),
-      attention: view.rooms.filter(wantsAttention).length,
+      empty: view.id !== UNREAD && !isBuiltin(view.id) && view.rooms.length === 0 && !view.moved,
+      // Only Unread holds conversations wanting attention.
+      attention: view.id === UNREAD ? view.rooms.length : 0,
       data: view.collapsed ? [] : view.rooms,
     });
   }
@@ -174,7 +135,6 @@ export default function HomeScreen() {
   const elsewhere = useStore(unreadElsewhere);
 
   useNotificationOpener();
-  const search = useShellSearch(account?.summary.id);
   const now = useNow();
   const list = useMemo(() => (account ? listSections(account, now) : []), [account, now]);
 
@@ -189,12 +149,13 @@ export default function HomeScreen() {
 
   const notes = noteToSelf(account, scope);
 
-  // The banners, then the user's own notes above every section.
+  // The banners, the account's own places, then the user's notes above every section.
   const header = (
     <View>
       <EndedSessions />
       <SecurityBanner />
       <CallBar />
+      <HomeTiles account={id} />
       {notes ? (
         <RoomRow account={id} room={notes} last={lastMessage(account, notes.room_id)} now={now} />
       ) : null}
@@ -203,77 +164,73 @@ export default function HomeScreen() {
 
   return (
     <>
-      <TabHeader title={title} titleView={<ScopeTitle title={title} unread={elsewhere} />} />
-      {search.bar}
-      {search.results ??
-        (!account.roomsLoaded ? (
-          <View style={styles.fill}>
-            {header}
-            <EmptyState loading title={t('sidebar.syncing')} />
-          </View>
-        ) : (
-          <SectionList
-            testID="room-list"
-            style={styles.fill}
-            contentInsetAdjustmentBehavior="automatic"
-            sections={list}
-            keyExtractor={(room) => room.room_id}
-            stickySectionHeadersEnabled={false}
-            ListHeaderComponent={header}
-            ListEmptyComponent={
-              // The note to self alone is something.
-              notes ? undefined : <EmptyState icon="chat" title={t('sidebar.empty')} />
-            }
-            renderSectionHeader={({ section }) => (
-              <SectionHeader
-                id={section.id}
-                title={section.title}
-                collapsed={section.collapsed}
-                count={section.attention}
-                onToggle={() => toggleSection(store, id, scope, section.id)}
-                onMenu={
-                  section.id === INVITATIONS || section.id === RECENT
-                    ? undefined
-                    : () => router.push(routes.sectionMenu(id, section.id))
-                }
+      <TabHeader title={title} switcher="spaces" unread={elsewhere} create="menu" />
+      {!account.roomsLoaded ? (
+        <View style={styles.fill}>
+          {header}
+          <EmptyState loading title={t('sidebar.syncing')} />
+        </View>
+      ) : (
+        <SectionList
+          testID="room-list"
+          style={styles.fill}
+          contentInsetAdjustmentBehavior="automatic"
+          sections={list}
+          keyExtractor={(room) => room.room_id}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={header}
+          ListEmptyComponent={
+            // The note to self alone is something.
+            notes ? undefined : <EmptyState icon="chat" title={t('sidebar.empty')} />
+          }
+          renderSectionHeader={({ section }) => (
+            <SectionHeader
+              id={section.id}
+              title={section.title}
+              collapsed={section.collapsed}
+              count={section.attention}
+              onToggle={() => toggleSection(store, id, scope, section.id)}
+              onMenu={
+                section.id === INVITATIONS || section.id === UNREAD
+                  ? undefined
+                  : () => router.push(routes.sectionMenu(id, section.id))
+              }
+            />
+          )}
+          renderSectionFooter={({ section }) =>
+            section.empty && !section.collapsed ? (
+              <Text style={[font.meta, styles.hint, { color: palette.textMuted }]}>
+                {t('mobile.shell.section_empty')}
+              </Text>
+            ) : null
+          }
+          renderItem={({ item, section }) =>
+            isInvitation(item) ? (
+              <InvitationRow account={id} invitation={item} />
+            ) : (
+              <RoomRow
+                account={id}
+                room={item}
+                detailed={section.id === UNREAD}
+                last={lastMessage(account, item.room_id)}
+                now={now}
+                space={scope === 'home' ? addedFrom(account, item.room_id) : undefined}
               />
-            )}
-            renderSectionFooter={({ section }) =>
-              section.own && !section.collapsed && section.data.length === 0 ? (
-                <Text style={[font.meta, styles.hint, { color: palette.textMuted }]}>
-                  {t('mobile.shell.section_empty')}
-                </Text>
-              ) : null
-            }
-            renderItem={({ item, section }) =>
-              isInvitation(item) ? (
-                <InvitationRow account={id} invitation={item} />
-              ) : (
-                <RoomRow
-                  account={id}
-                  room={item}
-                  detailed={section.id === RECENT || section.id === UNREAD}
-                  overview={section.id === RECENT || section.id === UNREAD ? section.id : undefined}
-                  previewAt={section.id === RECENT ? activity(account, item, now) : undefined}
-                  last={lastMessage(account, item.room_id)}
-                  now={now}
-                  space={scope === 'home' ? addedFrom(account, item.room_id) : undefined}
-                />
-              )
-            }
-            ListFooterComponent={
-              <Touchable
-                testID="add-section"
-                accessibilityRole="button"
-                onPress={() => router.push(routes.sectionMenu(id))}
-                style={styles.addSection}
-              >
-                <Icon name="plus" size={16} color={palette.textMuted} />
-                <Text style={[font.nav, { color: palette.textMuted }]}>{t('sections.new')}</Text>
-              </Touchable>
-            }
-          />
-        ))}
+            )
+          }
+          ListFooterComponent={
+            <Touchable
+              testID="add-section"
+              accessibilityRole="button"
+              onPress={() => router.push(routes.sectionMenu(id))}
+              style={styles.addSection}
+            >
+              <Icon name="plus" size={16} color={palette.textMuted} />
+              <Text style={[font.nav, { color: palette.textMuted }]}>{t('sections.new')}</Text>
+            </Touchable>
+          }
+        />
+      )}
       <CreateFab />
     </>
   );

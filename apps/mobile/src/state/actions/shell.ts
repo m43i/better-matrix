@@ -312,3 +312,30 @@ export async function markRoomRead(
 export function leaveRoom(store: Store, account: AccountId, roomId: string, forget: boolean): void {
   store.send({ type: 'LeaveRoom', data: { account, room_id: roomId, forget } });
 }
+
+/**
+ * Marks a room read, or unread when it has nothing new. With unread messages it is read through
+ * its timeline (as opening it would); a room only marked unread just loses the mark.
+ */
+export function toggleRead(store: Store, account: AccountId, roomId: string): void {
+  const room = roomOf(store, account, roomId);
+
+  if (!room) return;
+
+  if (room.unread > 0 || room.mentions > 0) void markRoomRead(store, account, roomId);
+  else setUnread(store, account, roomId, !room.marked_unread);
+}
+
+/**
+ * Mutes a room, or lets a muted one notify again: as the account's default says, or for every
+ * message when that is to be mute too.
+ */
+export function toggleMuted(store: Store, account: AccountId, roomId: string): void {
+  const room = roomOf(store, account, roomId);
+  const data = store.getState().accounts.find((a) => a.summary.id === account);
+
+  if (!room || !data) return;
+
+  const unmuted = data.summary.default_notifications === 'Mute' ? 'AllMessages' : null;
+  setNotificationMode(store, account, roomId, room.notifications === 'Mute' ? unmuted : 'Mute');
+}

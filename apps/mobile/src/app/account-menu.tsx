@@ -1,25 +1,22 @@
-// The account menu, opened from the avatar in the tab bar, as the desktop's account menu: the
-// status of the account on screen, every signed-in account to switch to (a dot when it has
-// something new), adding one, its saved messages, settings, and signing out of the account on
-// screen.
+// The account menu, opened from the avatar in a tab's header: only the user on the account on
+// screen, their name, status message and status, settings, and signing out. Switching and adding
+// accounts is the switcher's, behind the title (`ui/shell/TabTitle`).
 
-import type { AccountSummary, Status } from '@better-matrix/matrix-native/types';
+import type { Status } from '@better-matrix/matrix-native/types';
 import { personName } from '../state/names';
 import { router } from 'expo-router';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../i18n';
 import { routes } from '../routes';
 import { setStatus, signOut } from '../state/actions/accounts';
-import { setActive } from '../state/actions/core';
-import { shallow, useAppStore, useStore } from '../state/react';
+import { useAppStore, useStore } from '../state/react';
 import { sendTimeText } from '../state/schedule';
-import { hasUnread } from '../state/sections';
 import { activeAccount } from '../state/selectors';
 import { statusMessageDeadline } from '../state/statusMessage';
-import type { State } from '../state/types';
+import { font } from '../theme/palette';
 import { Divider, ListRow, ListSection } from '../ui/components';
-import { AccountAvatar, StatusDot, WithDot } from '../ui/shell/AccountButton';
+import { AccountAvatar, StatusDot } from '../ui/shell/AccountButton';
 import { useNow } from '../ui/shell/useNow';
 import { usePalette } from '../ui/theme';
 
@@ -30,19 +27,6 @@ const STATUSES = [
   { status: 'Hidden', id: 'hidden', title: 'status.hidden' },
 ] as const satisfies readonly { status: Status; id: string; title: string }[];
 
-interface AccountEntry {
-  summary: AccountSummary;
-  unread: boolean;
-}
-
-function accountEntries(s: State): AccountEntry[] {
-  return s.accounts.map((a) => ({ summary: a.summary, unread: hasUnread(a, 'home') }));
-}
-
-function sameEntries(a: AccountEntry[], b: AccountEntry[]): boolean {
-  return a.length === b.length && a.every((x, i) => shallow(x, b[i]));
-}
-
 /** Leaves this sheet for another screen. */
 function go(href: Parameters<typeof router.push>[0]) {
   router.back();
@@ -52,11 +36,9 @@ function go(href: Parameters<typeof router.push>[0]) {
 export default function AccountMenuScreen() {
   const store = useAppStore();
   const palette = usePalette();
-  const accounts = useStore(accountEntries, sameEntries);
   const nameFormat = useStore((s) => s.settings.nameFormat);
-  const active = useStore((s) => s.active);
-  const current = accounts.find((a) => a.summary.id === active)?.summary;
-  const status = useStore((s) => s.accounts.find((a) => a.summary.id === s.active)?.status);
+  const current = useStore((s) => activeAccount(s)?.summary);
+  const status = useStore((s) => activeAccount(s)?.status);
   const now = useNow();
   const message = useStore((s) => activeAccount(s)?.statusMessage);
 
@@ -87,6 +69,19 @@ export default function AccountMenuScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: palette.sheet }} contentContainerStyle={styles.content}>
+      {current ? (
+        <View style={styles.who}>
+          <AccountAvatar summary={current} size={48} status={status} />
+          <View style={styles.grow}>
+            <Text style={[font.header, { color: palette.text }]} numberOfLines={1}>
+              {personName(current.display_name || current.id, nameFormat)}
+            </Text>
+            <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+              {current.id}
+            </Text>
+          </View>
+        </View>
+      ) : null}
       {current ? (
         <ListSection>
           <ListRow
@@ -127,48 +122,7 @@ export default function AccountMenuScreen() {
           ))}
         </ListSection>
       ) : null}
-      <ListSection title={t('accounts.heading')}>
-        {accounts.map(({ summary, unread }, i) => (
-          <View key={summary.id}>
-            {i > 0 ? <Divider inset={66} /> : null}
-            <ListRow
-              testID={`switch-${summary.id}`}
-              title={personName(summary.display_name || summary.id, nameFormat)}
-              subtitle={summary.id}
-              leading={
-                <WithDot on={summary.id !== active && unread} size={36}>
-                  <AccountAvatar summary={summary} size={36} />
-                </WithDot>
-              }
-              selected={summary.id === active}
-              chevron={false}
-              onPress={() => {
-                setActive(store, summary.id);
-                router.back();
-              }}
-            />
-          </View>
-        ))}
-        <Divider inset={66} />
-        <ListRow
-          testID="account-menu-add"
-          icon="userAdd"
-          title={t('accounts.add')}
-          onPress={() => go(routes.signIn())}
-        />
-      </ListSection>
       <ListSection>
-        {current ? (
-          <>
-            <ListRow
-              testID="account-menu-saved"
-              icon="bookmark"
-              title={t('saved.title')}
-              onPress={() => go(routes.saved(current.id))}
-            />
-            <Divider inset={52} />
-          </>
-        ) : null}
         <ListRow
           testID="account-menu-settings"
           icon="settings"
@@ -197,5 +151,13 @@ export default function AccountMenuScreen() {
 
 const styles = StyleSheet.create({
   content: { paddingBottom: 24 },
+  who: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+  },
+  grow: { flex: 1 },
   status: { width: 22, alignItems: 'center' },
 });

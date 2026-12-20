@@ -15,6 +15,7 @@ import type {
   Identity,
   IncomingCall,
   Invitation,
+  KeptDraft,
   LinkPreview,
   Members,
   Message,
@@ -118,6 +119,8 @@ export interface AccountData {
   packs: Record<string, ImagePack[]>;
   /** Whether the account may add packs to a room, by the room they were listed for. */
   packsMayAdd: Record<string, boolean>;
+  /** The drafts kept on this device, the one written last first, once listed. */
+  drafts: KeptDraft[] | null;
   /** The messages the server holds to send later, soonest first, once listed. */
   scheduled: ScheduledMessage[] | null;
   /** Edited messages' versions, oldest first, by `editsKey` (room and event ID). */
@@ -191,7 +194,14 @@ export interface CallState {
   aspects: Aspects;
 }
 
+/**
+ * The switcher (Android's side drawer): closed, or open over a tab. Where spaces apply (Home) it
+ * lists each account's; elsewhere the accounts alone. iOS's is a menu the system opens.
+ */
+export type SwitcherState = 'closed' | 'accounts' | 'spaces';
+
 export interface State {
+  switcher: SwitcherState;
   /** Foreground live shares by account and room, including their pending start. */
   liveShares: Record<string, { request: number; eventId: string | null }>;
   /** Signed-in accounts, in the order they were added. */

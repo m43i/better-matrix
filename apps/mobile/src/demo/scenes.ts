@@ -5,12 +5,17 @@
 // open, in order.
 
 import type { EngineEvent } from '@better-matrix/matrix-native/client';
-import type { Message, TimelineDiff, TimelineEntry } from '@better-matrix/matrix-native/types';
+import type {
+  Message,
+  TimelineDiff,
+  TimelineEntry,
+  TimelineKey,
+} from '@better-matrix/matrix-native/types';
 import type { Href } from 'expo-router';
 
 import { routes } from '../routes';
 import { setCallLayout, showCallChat } from '../state/actions/calls';
-import { setActive, setScope } from '../state/actions/core';
+import { setActive, setScope, setSwitcher } from '../state/actions/core';
 import { updateAccount, updateTimeline } from '../state/reducer';
 import { timeline } from '../state/selectors';
 import { updateComposer } from '../state/composer';
@@ -281,6 +286,10 @@ const APART_HTML =
   '<ol><li>Harilko — Basque</li></ol><p>A ball of thread.</p>' +
   '<ol><li>Kifundo — Swahili</li></ol><p>A joint.</p>';
 
+/** Keeps `body` as Ada's draft of `key`, as if started earlier. */
+const keepDraft = (store: Store, key: TimelineKey, body: string) =>
+  store.send({ type: 'SaveDraft', data: { account: ADA, key, draft: { body, html: null } } });
+
 /** #general with `draft` in its composer, the caret at its end. */
 const drafting = (draft: string) => (store: Store) => {
   general(store);
@@ -391,8 +400,31 @@ export const scenes = {
     about: 'The account menu, from the avatar in the header',
     routes: [routes.accountMenu()],
   },
-  spaces: { about: 'The space picker, from Home’s title', routes: [routes.spaces()] },
-  create: { about: 'The create sheet, from the + in the tab bar', routes: [routes.create()] },
+  search: { about: 'The search tab before anything is typed', routes: [routes.search()] },
+  switcher: {
+    about: 'The switcher from Home’s title: accounts and their spaces (Android’s drawer)',
+    setup: (store) => {
+      general(store);
+      setSwitcher(store, 'spaces');
+    },
+  },
+  'switcher-accounts': {
+    about: 'The switcher from another tab: the accounts alone (Android’s drawer)',
+    setup: (store) => setSwitcher(store, 'accounts'),
+    routes: [routes.dms()],
+  },
+  drafts: {
+    about: 'The account’s unsent drafts: in a direct chat, and in a thread',
+    setup: (store) => {
+      keepDraft(store, roomKey(DM_GRACE), 'The slides are nearly done, I only need to');
+      keepDraft(
+        store,
+        threadKey(DEMO_THREAD.roomId, DEMO_THREAD.root),
+        'Tested on two fresh installs so far, both fine. Still to do: restoring from a key backup.',
+      );
+    },
+    routes: [routes.drafts(ADA)],
+  },
   invitation: {
     about: 'An invitation to accept or decline',
     routes: [routes.invitation(ADA, DESIGN_INVITE)],
@@ -841,7 +873,7 @@ export const scenes = {
     routes: [routes.room(ADA, LAB)],
   },
   'space-menu': {
-    about: 'A space’s sheet, from a long press in the space picker',
+    about: 'A space’s sheet, from the switcher',
     routes: [routes.spaceMenu(ADA, WORK_SPACE)],
   },
   'space-rooms': {

@@ -12,8 +12,19 @@
   "mobile.shell.channel_messages": "Messages",
   "mobile.shell.channel_calls": "Appels",
   "mobile.shell.channel_calls_silent": "Appels sans son",
-  "mobile.shell.switch_space": "Passer de l’accueil aux espaces",
-  "mobile.shell.spaces": "Accueil et espaces",
-  "mobile.shell.account_menu": "{{name}} : comptes et réglages",
-  "mobile.shell.reply_not_sent": "Non envoyé : {{text}}"
+  "mobile.shell.account_menu": "{{name}} : statut et réglages",
+  "mobile.shell.reply_not_sent": "Non envoyé : {{text}}",
+  "mobile.tabs.search": "Recherche",
+  "mobile.shell.search_empty": "Tout retrouver",
+  "mobile.shell.search_empty_hint": "Cherchez des salons, des personnes et des messages, ou collez un lien.",
+  "mobile.shell.switcher_hint": "Changer de compte ou d’espace",
+  "mobile.shell.space_options": "Options de l’espace",
+  "mobile.shell.others_unread": "Il y a du nouveau dans un autre compte",
+  "mobile.shell.saved": "Enregistrés",
+  "mobile.shell.show_all": "Tout afficher",
+  "mobile.shell.unread_count.one": "{{count}} non lu",
+  "mobile.shell.unread_count.other": "{{count}} non lus",
+  "mobile.shell.swipe_read": "Lu",
+  "mobile.shell.swipe_unread": "Non lu",
+  "mobile.shell.swipe_unmute": "Réactiver"
 }

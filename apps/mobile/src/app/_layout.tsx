@@ -100,8 +100,6 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="room-info/[account]/[roomId]" />
           <Stack.Screen name="account-menu" options={fittedSheet} />
           <Stack.Screen name="status-message" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="create" options={fittedSheet} />
-          <Stack.Screen name="spaces" options={sheet} />
           <Stack.Screen name="room-menu" options={fittedSheet} />
           <Stack.Screen name="invitation" options={fittedSheet} />
           <Stack.Screen name="message-actions" options={sheet} />
@@ -109,6 +107,7 @@ function Routes({ scene }: { scene: SceneName | null }) {
           <Stack.Screen name="forward-message" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pinned-messages" />
           <Stack.Screen name="room-log" />
+          <Stack.Screen name="drafts" />
           <Stack.Screen name="saved-messages" />
           <Stack.Screen name="widgets" />
           <Stack.Screen

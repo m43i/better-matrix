@@ -1,5 +1,5 @@
-// The messages the account saved, across its rooms, most recently saved first: from the account
-// menu. A row opens its message where it was sent; its bookmark stops saving it.
+// The messages the account saved, across its rooms, most recently saved first: from the tile on
+// Home. A row opens its message where it was sent; its bookmark stops saving it.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';

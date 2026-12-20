@@ -2,11 +2,13 @@
 // the user typed it, formatting markers and all, and the pills in it), and taking a kept draft
 // back into a composer the user hasn't changed, so it never replaces what they did meanwhile.
 
-import type { Draft } from '@better-matrix/matrix-native/types';
+import type { Draft, KeptDraft, TimelineKey } from '@better-matrix/matrix-native/types';
 
 import { type ComposerState, EMPTY_COMPOSER } from './composer';
 import { type EditDraft, editDraft } from './format';
 import { type DraftPill, escapeHtml, livePills, pillAt, placePills } from './pills';
+import { timelineId } from './timeline';
+import type { AccountData } from './types';
 
 /** How often a draft that keeps changing is written to the store. */
 export const KEEP_EVERY_MS = 500;
@@ -107,4 +109,26 @@ export function withKeptDraft(composer: ComposerState | undefined, draft: Draft)
   const kept = keptDraft(draft);
 
   return { ...current, draft: kept.draft, pills: kept.pills };
+}
+
+/**
+ * A list of kept drafts after the app wrote the one of `key`: it comes first as `draft`, or goes
+ * with none. The one written last is first, as the engine lists them.
+ */
+export function withDraftWritten(
+  drafts: readonly KeptDraft[],
+  key: TimelineKey,
+  draft: Draft | null,
+  now: number,
+): KeptDraft[] {
+  const others = drafts.filter((kept) => timelineId(kept.key) !== timelineId(key));
+
+  return draft ? [{ key, draft, updated_ms: now }, ...others] : others;
+}
+
+/** The drafts the Drafts page lists: those of rooms the account is still in. */
+export function listedDrafts(account: Pick<AccountData, 'drafts' | 'rooms'>): KeptDraft[] {
+  const rooms = new Set(account.rooms.map((room) => room.room_id));
+
+  return (account.drafts ?? []).filter((draft) => rooms.has(draft.key.room_id));
 }

@@ -1,5 +1,5 @@
-// A space's sheet (a long press on it in the space picker): its settings and its rooms for those
-// who may change them, and leaving it, which asks which of its rooms to leave too.
+// A space's sheet (from the switcher): its settings and its rooms for those who may change
+// them, and leaving it, which asks which of its rooms to leave too.
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';

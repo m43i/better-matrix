@@ -1,4 +1,4 @@
-// What the search under a tab's title finds, in the tab's place while something is typed, as the
+// What the Search tab finds, in the tab's place while something is typed, as the
 // desktop's top bar lists it: a typed link or address to open (a pasted invitation,
 // `#room:server`), the account's rooms, direct chats (offering the note to self until there is
 // one) and spaces by name, then people from the user directory. Picking one empties the search (`onPicked`); a link is opened by the screen

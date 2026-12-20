@@ -1,4 +1,4 @@
-// The search under each tab's title, Android: a field at the top of the tab, under the header,
+// The Search tab's field, Android: a field at the top of the tab, under the header,
 // as Material's search bar sits. What it finds shows below it in the tab's own content
 // (`SearchResults`), so the list stays until something is typed.
 

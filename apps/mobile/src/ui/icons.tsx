@@ -106,6 +106,7 @@ export const icons = {
   lowPriority: { ios: 'arrow.down', android: 'low_priority' },
   notLowPriority: { ios: 'arrow.up', android: 'arrow_upward' },
   keyword: { ios: 'textformat', android: 'text_fields' },
+  filter: { ios: 'line.3.horizontal.decrease', android: 'filter_list' },
   folder: { ios: 'folder', android: 'folder' },
   folderAdd: { ios: 'folder.badge.plus', android: 'create_new_folder' },
   folderRemove: { ios: 'folder.badge.minus', android: 'folder_off' },

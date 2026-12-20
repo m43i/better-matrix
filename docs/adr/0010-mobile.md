@@ -23,25 +23,43 @@ Date: 2026-11-16
   pickers, the camera roll, audio, video, notifications, the keychain and secure browser
   sessions. Native folders are generated (`expo prebuild`) and not committed; native settings go
   in `app.json` and config plugins.
-- **Navigation:** the platform's tab bar holds Home, Direct messages and Rooms (every room the
-  account is in, latest first, as Direct messages lists direct chats). Each tab is a folder
+- **Navigation:** the platform's tab bar holds Home, Direct messages, Rooms (every room the
+  account is in, latest first, as Direct messages lists direct chats) and Search. Each tab is a folder
   with its own native stack (`ui/shell/TabStack`) for its header; everything opened from a tab
   (rooms, sheets, modals) is declared on the root stack and covers the tabs.
+  - _One account at a time:_ every tab, list, filter and search shows the account on screen and
+    nothing of another. Only the switcher names other accounts, with how many of their
+    conversations are unread, and a dot on the header's picture says one has something new.
   - _Adding an account:_ sign-in opens a full-screen page with an X at the top left to cancel
     and return; it shares the first-account sign-in form (ADR 0003).
-  - _Header:_ the account on screen is its picture at the header's right (`ui/shell/TabHeader`;
-    on iOS a `Stack.Toolbar.View` without the shared glass background; on Android one row with
-    the title, since the native stack lays a custom title across the whole bar and a right item
-    lands at its start), on every phone, opening the
-    **account menu** sheet (status message and status, switch or add an account, settings, sign out); a dot on it says
-    another account has something new. Home's title is the scope with a chevron, opening the
-    **space picker** (the desktop's rail). There is no notification list: the system shows
-    notifications, and the header has no bell.
-  - _Overview:_ unlike the desktop, Home and spaces show no greeting, space summary or
-    caught-up card: on a phone they took the height the rooms need. New chat is the create
-    button, Saved messages is in the account menu. An Unread section, shown only while
-    something is unread, and Recent sit above the room sections and use the same scope and
-    recency rules as the desktop.
+  - _Header_ (`ui/shell/TabHeader`)_:_ the tab's title over the account's ID, opening the
+    **switcher**; at the right the tab's filter, if it has one, and the account on screen as its
+    picture, opening the **account menu** sheet: only the user's own (name, status message,
+    status, settings, sign out). On iOS the picture is a `Stack.Toolbar.View` without the shared
+    glass background; on Android the title, filter and picture are one row, since the native stack
+    lays a custom title across the whole bar and a right item lands at its start. There is no
+    notification list: the system shows notifications, and the header has no bell.
+  - _Switcher_ (`state/switcher.ts`)_:_ every account with its Home and spaces (the desktop's
+    rail), how many conversations want attention in each, New space and Add account. Each platform
+    uses its own form. iOS: a menu of the system's from the title (`TabTitle`, SwiftUI's `Menu`);
+    past eight entries the accounts not on screen fold into submenus, and a space's sheet is a row
+    of it, as menu rows take no long press. Android: a side drawer over the tabs
+    (`SwitcherDrawer`, `react-native-drawer-layout`: `@expo/ui` has no drawer and React Native's
+    is deprecated), also opened by swiping right anywhere on Home, since the screen's edge is
+    Android's Back. Where spaces don't apply (every tab but Home) it lists the accounts alone.
+  - _Filter:_ one button in the header with the system's menu, never a row of chips over the list
+    (`ui/shell/filter.ts`): a toolbar menu on iOS, Material's menu on Android
+    (`@expo/ui/community/menu`). While it filters, the button is tinted and one line above the
+    list says what shows, with Show all (`FilterLine`). Direct messages filters unread chats.
+  - _Home_ lists every conversation of its scope once (`homeSections`): those wanting attention in
+    an Unread section on top, with their latest message, the rest in their own sections; there is
+    no Recent section. Unread messages that don't want attention (a muted room's) leave a
+    room in its section. Above them, tiles open the account's Drafts page (read once with
+    `ListDrafts`, then kept by each write, as on the desktop) and Saved messages. Unlike the
+    desktop, Home and spaces show no greeting, space summary or caught-up card: on a phone they
+    took the height the rooms need.
+  - _Swipes:_ a direct chat's row swipes right to mark it read or unread and left to mute it or let
+    it notify (`SwipeRow`); its long-press sheet has both too.
   - _Status message:_ the account menu opens an editor with the calendar button at the end
     of its text field. Presets and native date/time pickers set the same optional expiry the
     desktop passes to the engine. The per-account engine task handles the deadline while
@@ -49,38 +67,35 @@ Date: 2026-11-16
   - _Settings:_ a single column groups preferences and account pages. General holds language,
     name format and developer tools, Appearance holds theme and message layout, and Messages & media
     holds previews, GIFs, maps and room changes.
-  - _Search:_ under each tab's title, as the desktop's top bar: rooms, direct chats and spaces
-    by name, then people from the user directory, listed in the tab's place while something is
-    typed (`ui/shell/SearchResults`, from the pure `searchResults`), and the tab's list behind it
-    otherwise. Messages stored on this device form the last section (`SearchMessages`, ADR
+  - _Search:_ a tab of its own, as the desktop's top bar: rooms, direct chats and spaces
+    by name, then people from the user directory (`ui/shell/SearchResults`, from the pure
+    `searchResults`), and the latest conversations until something is typed. Messages stored on this device form the last section (`SearchMessages`, ADR
     0008); names (fuzzy) and message excerpts (words as typed) highlight what matched. Per-account `SearchUsage` from
     the engine ranks frequently used rooms, people and messages within each section. A result opens at its event,
     including a reply inside its thread. A pasted invitation link or a typed address (`#room:server`, `@user:server`,
     `!room`) is offered first as a link to open, and the search key opens it at once
-    (`parseTyped`, [0008](0008-people-and-rooms.md)). iOS uses the header's own search bar,
-    stacked under the title (`placement="stacked"`); Android has no header search bar there, so
-    a Material-style field sits under the header at the top of the tab
+    (`parseTyped`, [0008](0008-people-and-rooms.md)). iOS sets the tab apart (`role="search"`) and
+    uses the header's own search bar, which iOS 26 opens in the tab bar; Android has no header
+    search bar there, so a Material-style field sits at the top of the tab
     (`ui/shell/ShellSearch.android.tsx`).
   - _Create:_ the desktop's create menu (a chat, a room where the scope allows, a space from
-    Home, a section; `state/create.ts`) lives at the bottom. Android shows Material 3's floating
-    action button menu at each tab's bottom right (`ui/shell/CreateFab.android.tsx`): labelled
-    buttons above the button, which turns into a close button over a scrim. iOS puts "+" in the
-    tab bar, `disabled` (the bar never selects it but still reports the press) and opening the
-    create sheet (`app/create.tsx`): iOS 27 sets it on its own surface (`prominent`), iOS 26.1
-    in the search tab's separated place (`role="search"` with its search never activated, the
-    only way to set a tab apart there), and older iOS shows it as a third tab
-    (`ui/shell/create.ts`'s `createTab`).
+    Home, a section; `state/create.ts`). Android shows Material 3's floating action button menu at
+    the bottom right of Home, Direct messages and Rooms (`ui/shell/CreateFab.android.tsx`):
+    labelled buttons above the button, which turns into a close button over a scrim. iOS has no
+    floating button: "+" is a menu in the header of Home and Rooms, and Direct messages has a
+    button for a new chat beside its filter.
   - Header buttons and menus elsewhere are `Stack.Toolbar` items; Android needs their icons as
     images, so the Material Symbol is drawn to one (`ui/shell/toolbarIcon`). Room lists are as
-    compact as the desktop's sidebar (`#` for rooms, a small avatar for direct chats); the DMs
-    and Rooms tabs, Unread and Recent add the latest message once it is known (no empty line
+    compact as the desktop's sidebar (`#` for rooms, a small avatar for direct chats); the DMs,
+    Rooms and Search tabs and Unread add the latest message once it is known (no empty line
     while it isn't). Rooms keep `#` there too, whatever picture they have. In a conversation, a
     phone puts the read indicator on a line under the read message, at the end of its reactions'
     line when it has some (they keep to that line and scroll under it); only a tablet keeps the
     readers' column beside every message, which on a phone pulled every bubble in from the edge. Every avatar is the desktop's rounded square. Dragging rooms
     between sections becomes the room's long-press sheet, which edits the same `SidebarLayout`.
   - _Administration_ (ADR 0008): room info offers Settings when `can_change_settings`; a long
-    press on a space in the space picker opens its sheet (settings, Manage rooms, Leave space).
+    press on a space in the switcher (on iOS its Space options) opens its sheet (settings, Manage
+    rooms, Leave space).
     The settings page shows only the parts `RoomRights` allows (`state/admin.ts`'s
     `settingsParts`) and keeps each change's value on screen until the engine's fresh
     `RoomSettings` confirms it (`withPending`); permissions are their own page. A space's rooms

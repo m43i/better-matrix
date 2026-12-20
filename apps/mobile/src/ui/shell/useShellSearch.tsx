@@ -1,5 +1,5 @@
-// The search under a tab's title, wired for a screen: the bar, the term typed, and the results to
-// show in the tab's place while there is one. The search key opens a typed link at once.
+// The Search tab's search, wired for its screen: the bar, the term typed, and the results to show
+// in the tab's place while there is one. The search key opens a typed link at once.
 
 import type { AccountId } from '@better-matrix/matrix-native/types';
 import { type ReactNode, useRef, useState } from 'react';

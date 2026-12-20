@@ -1,12 +1,14 @@
 // Keeping each composer's draft in the engine's store, so a draft survives the app being closed
 // (the desktop's `state/drafts.rs`): a composer asks for its kept draft the first time it shows
 // in a run, and its draft is written back as it changes, at most every `KEEP_EVERY_MS`, an
-// emptied one (sent or cleared) at once, so a sent message never comes back as a draft.
+// emptied one (sent or cleared) at once, so a sent message never comes back as a draft. Each
+// account's drafts are listed for the Drafts page too: read once, then changed by every write.
 
 import type { AccountId, Draft, TimelineKey } from '@better-matrix/matrix-native/types';
 
-import { type ComposerState, composerId } from '../composer';
-import { KEEP_EVERY_MS, sameDraft, storedDraft, withKeptDraft } from '../drafts';
+import { type ComposerState, composerId, emptied } from '../composer';
+import { KEEP_EVERY_MS, sameDraft, storedDraft, withDraftWritten, withKeptDraft } from '../drafts';
+import { updateAccount } from '../reducer';
 import type { Store } from '../store';
 
 interface Owner {
@@ -29,6 +31,8 @@ class DraftKeeper {
    * answered after a write is older than what the store holds.
    */
   private readonly written = new Set<string>();
+  /** How many drafts each account wrote this run: a list asked before a write is out of date. */
+  private readonly writes = new Map<AccountId, number>();
 
   constructor(private readonly store: Store) {
     store.subscribe(() => this.check());
@@ -134,13 +138,43 @@ class DraftKeeper {
 
     if (sameDraft(draft, this.kept.get(id) ?? null)) return;
 
+    this.save(owner.account, owner.key, draft);
+  }
+
+  /** Writes `draft` (none forgets it) to the store, and notes it in the account's list. */
+  private save(account: AccountId, key: TimelineKey, draft: Draft | null): void {
+    const id = composerId(account, key);
+
     if (draft) this.kept.set(id, draft);
     else this.kept.delete(id);
     this.written.add(id);
-    this.store.send(
-      { type: 'SaveDraft', data: { account: owner.account, key: owner.key, draft } },
-      { quiet: true },
+    this.writes.set(account, (this.writes.get(account) ?? 0) + 1);
+    this.store.send({ type: 'SaveDraft', data: { account, key, draft } }, { quiet: true });
+    this.store.update((s) =>
+      updateAccount(s, account, (a) =>
+        a.drafts ? { ...a, drafts: withDraftWritten(a.drafts, key, draft, Date.now()) } : a,
+      ),
     );
+  }
+
+  /** Throws the draft of `key` away: its text in the store, and what its composer holds. */
+  discard(account: AccountId, key: TimelineKey): void {
+    const id = composerId(account, key);
+    this.cancel(id);
+    this.save(account, key, null);
+    this.store.update((s) => {
+      const composer = s.composers[id];
+
+      return composer ? { ...s, composers: { ...s.composers, [id]: emptied(composer) } } : s;
+    });
+  }
+
+  /** Reads an account's drafts, again if one was written before the answer came. */
+  async list(account: AccountId): Promise<void> {
+    const before = this.writes.get(account);
+    await this.store.run({ type: 'ListDrafts', data: { account } });
+
+    if (this.writes.get(account) !== before) await this.list(account);
   }
 }
 
@@ -165,4 +199,18 @@ export function followDraft(store: Store, account: AccountId, key: TimelineKey):
 /** Writes the draft of `key` without waiting: its conversation is being left. */
 export function flushDraft(store: Store, account: AccountId, key: TimelineKey): void {
   keeperOf(store).flush(account, key);
+}
+
+/** Throws the draft of `key` away, from the Drafts page. */
+export function discardDraft(store: Store, account: AccountId, key: TimelineKey): void {
+  keeperOf(store).discard(account, key);
+}
+
+/** Reads the drafts an account keeps on this device (`AccountData.drafts`), once. */
+export function listDrafts(store: Store, account: AccountId): void {
+  if (store.getState().accounts.find((a) => a.summary.id === account)?.drafts) return;
+  // A failed read is asked again the next time the list is wanted.
+  keeperOf(store)
+    .list(account)
+    .catch(() => undefined);
 }

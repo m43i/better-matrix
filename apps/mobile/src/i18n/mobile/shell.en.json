@@ -12,8 +12,19 @@
   "mobile.shell.channel_messages": "Messages",
   "mobile.shell.channel_calls": "Calls",
   "mobile.shell.channel_calls_silent": "Calls without sound",
-  "mobile.shell.switch_space": "Switch between Home and spaces",
-  "mobile.shell.spaces": "Home and spaces",
-  "mobile.shell.account_menu": "{{name}}: accounts and settings",
-  "mobile.shell.reply_not_sent": "Not sent: {{text}}"
+  "mobile.shell.account_menu": "{{name}}: status and settings",
+  "mobile.shell.reply_not_sent": "Not sent: {{text}}",
+  "mobile.tabs.search": "Search",
+  "mobile.shell.search_empty": "Find anything",
+  "mobile.shell.search_empty_hint": "Search rooms, people and messages, or paste a link.",
+  "mobile.shell.switcher_hint": "Switch account or space",
+  "mobile.shell.space_options": "Space options",
+  "mobile.shell.others_unread": "Another account has something new",
+  "mobile.shell.saved": "Saved",
+  "mobile.shell.show_all": "Show all",
+  "mobile.shell.unread_count.one": "{{count}} unread",
+  "mobile.shell.unread_count.other": "{{count}} unread",
+  "mobile.shell.swipe_read": "Read",
+  "mobile.shell.swipe_unread": "Unread",
+  "mobile.shell.swipe_unmute": "Unmute"
 }
