@@ -77,8 +77,10 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
   // Android reads the count aloud as it changes (`accessibilityLiveRegion`); VoiceOver is told,
   // not while a conversation, maybe another account's, is over the deck.
   useEffect(() => {
-    if (Platform.OS === 'ios' && onShow && next)
-      AccessibilityInfo.announceForAccessibility(`${next}, ${left}`);
+    if (Platform.OS === 'ios' && onShow)
+      AccessibilityInfo.announceForAccessibility(
+        next ? `${next}, ${left}` : t('overview.caught_up'),
+      );
   }, [onShow, next, left]);
 
   const shown = useShown();

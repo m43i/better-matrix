@@ -135,8 +135,9 @@ function newMessages(
   // loaded, or an edit of an older message that mentions the user.
   if (marker >= 0 || readBoundary.kind === 'loaded' || unread === 0) return [];
 
-  // Read to before all of these, or to a reply in a thread: then only the newest is sure to be new.
-  if (readBoundary.kind === 'unresolved' && unread < all.length) return all.slice(-1);
+  // Read to before all of these, or to a reply in a thread. Unless more is unread than is here,
+  // only the newest is sure to be new.
+  if (readBoundary.kind === 'unresolved' && unread <= all.length) return all.slice(-1);
 
   return all.slice(-unread);
 }

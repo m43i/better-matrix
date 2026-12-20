@@ -151,8 +151,17 @@ describe('a card', () => {
       more: true,
     });
     expect(content(entries, 1, boundary)).toMatchObject({ more: false });
-    // Read to before everything loaded.
-    expect(shown(entries, 3, boundary)).toEqual(['$1', '$2', '$3']);
+    // Two more replies and one message, as likely as three messages.
+    expect(content(entries, 3, boundary)).toMatchObject({
+      messages: [{ event_id: '$3' }],
+      more: true,
+    });
+  });
+
+  it('should show all it has of a long unread history, and say there is more', () => {
+    const boundary = { readBoundary: { kind: 'unresolved', eventId: '$old' } as const };
+    const card = content([said('$1'), said('$2'), said('$3')], 60, boundary);
+    expect(card).toMatchObject({ messages: { length: 3 }, more: true });
   });
 
   it('should say when a mention is not among the messages it shows', () => {

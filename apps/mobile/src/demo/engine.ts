@@ -1114,6 +1114,18 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
         return true;
       }
 
+      case 'MarkRoomRead': {
+        const { account, room_id: roomId } = command.data;
+        updateList(account, (list) => ({
+          ...list,
+          rooms: list.rooms.map((r) =>
+            r.room_id === roomId ? { ...r, unread: 0, mentions: 0, marked_unread: false } : r,
+          ),
+        }));
+
+        return true;
+      }
+
       case 'ChangeSpace': {
         const { account, space, change } = command.data;
         updateList(account, (list) => ({
