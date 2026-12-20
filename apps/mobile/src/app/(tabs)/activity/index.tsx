@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 
 import { t } from '../../../i18n';
-import { type ActivityFilter, activityItems } from '../../../state/activity';
+import { type ActivityFilter, activityItems, shownActivity } from '../../../state/activity';
 import { useStore } from '../../../state/react';
 import { activeAccount } from '../../../state/selectors';
 import type { AccountData } from '../../../state/types';
@@ -20,11 +20,13 @@ import type { HeaderFilterProps } from '../../../ui/shell/filter';
 import { FilterLine } from '../../../ui/shell/FilterLine';
 import { TabHeader } from '../../../ui/shell/TabHeader';
 import { useNow } from '../../../ui/shell/useNow';
+import { useShown } from '../../../ui/useShown';
 
 export default function ActivityScreen() {
   const account = useStore(activeAccount);
 
-  return account ? <Feed account={account} /> : null;
+  // Another account's feed is another list: nothing of this one's carries over.
+  return account ? <Feed key={account.summary.id} account={account} /> : null;
 }
 
 function Feed({ account }: { account: AccountData }) {
@@ -49,7 +51,10 @@ function Feed({ account }: { account: AccountData }) {
 
   filter.selected = filter.options.find((option) => option.value === show)?.value ?? 'all';
   const { selected } = filter;
-  const fresh = useSeen(id, account.activity, selected);
+  const entries = useMemo(() => shownActivity(account), [account]);
+  const fresh = useSeen(id, entries, selected);
+  // The list's, not a row's: an accepted invitation's row is gone before its room opens.
+  const shown = useShown();
   const items = useMemo(() => activityItems(account, selected), [account, selected]);
 
   return (
@@ -74,11 +79,11 @@ function Feed({ account }: { account: AccountData }) {
             <ActivityRow
               account={id}
               entry={item.entry}
-              fresh={fresh.has(item.entry.event_id)}
+              fresh={item.entry.unseen || fresh.has(item.entry.event_id)}
               now={now}
             />
           ) : (
-            <InvitationRow account={id} invitation={item.invitation} />
+            <InvitationRow account={id} invitation={item.invitation} shown={shown} />
           )
         }
         ListEmptyComponent={

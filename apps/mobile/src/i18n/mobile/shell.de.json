@@ -22,6 +22,7 @@
   "mobile.shell.elsewhere_unread": "in einem anderen Bereich gibt es Neues",
   "mobile.shell.others_unread": "In einem anderen Konto gibt es Neues",
   "mobile.shell.saved": "Gespeichert",
+  "mobile.shell.filter": "Filtern",
   "mobile.shell.show_all": "Alle anzeigen",
   "mobile.shell.unread_count.one": "{{count}} ungelesen",
   "mobile.shell.unread_count.other": "{{count}} ungelesen",

@@ -39,6 +39,16 @@ export function missedCallOf({ kind }: Activity): { video: boolean } | null {
   return kind !== 'Mention' && kind !== 'Thread' && 'MissedCall' in kind ? kind.MissedCall : null;
 }
 
+/**
+ * The feed as the tab shows it: nothing from people being ignored, whom the engine leaves out once
+ * the ignore is saved.
+ */
+export function shownActivity(account: AccountData): Activity[] {
+  const ignored = shownIgnored(account) ?? [];
+
+  return account.activity.filter((entry) => !ignored.includes(entry.person.id));
+}
+
 function listedUnder(filter: ActivityFilter, entry: Activity): boolean {
   return filter === 'all' || filterOf(entry) === filter;
 }
@@ -50,7 +60,7 @@ export function activityItems(account: AccountData, filter: ActivityFilter): Act
       ? invitationsOf(account).map((invitation) => ({ type: 'invitation', invitation }) as const)
       : [];
 
-  const entries = account.activity
+  const entries = shownActivity(account)
     .filter((entry) => listedUnder(filter, entry))
     .map((entry) => ({ type: 'entry', entry }) as const);
 
@@ -68,12 +78,33 @@ export function seenUpTo(entries: readonly Activity[], filter: ActivityFilter): 
   return unseen.find((entry) => entry.timestamp_ms < hidden)?.timestamp_ms ?? null;
 }
 
+/**
+ * The entries marked new while the tab is looked at: `marked` and what is unseen now under
+ * `filter`. The same set when that adds nothing.
+ */
+export function markNew(
+  marked: ReadonlySet<string>,
+  entries: readonly Activity[],
+  filter: ActivityFilter,
+): ReadonlySet<string> {
+  const added = entries.filter(
+    (entry) => entry.unseen && listedUnder(filter, entry) && !marked.has(entry.event_id),
+  );
+
+  return added.length === 0
+    ? marked
+    : new Set([...marked, ...added.map((entry) => entry.event_id)]);
+}
+
 /** The tab's badge: the entries not seen yet and the invitations not answered. */
 export function activityCount(account: AccountData): number {
-  return invitationsOf(account).length + account.activity.filter((entry) => entry.unseen).length;
+  return (
+    invitationsOf(account).length + shownActivity(account).filter((entry) => entry.unseen).length
+  );
 }
 
 /** How many replies in threads the user hasn't seen, for Home's Threads tile. */
 export function unseenThreads(account: AccountData): number {
-  return account.activity.filter((entry) => entry.unseen && filterOf(entry) === 'threads').length;
+  return shownActivity(account).filter((entry) => entry.unseen && filterOf(entry) === 'threads')
+    .length;
 }

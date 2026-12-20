@@ -294,7 +294,8 @@ pub(super) fn card_row(key: String, title: String, picture: El, detail: El, p: &
 /// newest activity, a dot at each entry they haven't seen.
 fn activity_card(s: &State, account: &AccountData, p: &Palette) -> El {
     let invitations = super::room_discovery::invitation_rows(s, account, p);
-    let unseen = account.activity.iter().filter(|entry| entry.unseen).count();
+    let entries: Vec<_> = account.shown_activity().collect();
+    let unseen = entries.iter().filter(|entry| entry.unseen).count();
     let count = u64::try_from(invitations.len() + unseen).unwrap_or_default();
     let see = (unseen > 0).then(|| {
         icon_button(&icons::CHECK, t!("activity.see_all"), false, p.text_muted, p)
@@ -302,7 +303,6 @@ fn activity_card(s: &State, account: &AccountData, p: &Palette) -> El {
             .help(t!("activity.see_all"))
             .on_press(State::see_all_activity)
     });
-    let entries = &account.activity;
     let shown = if s.all_activity { entries.len() } else { entries.len().min(ACTIVITY_SHOWN) };
     let list = if invitations.is_empty() && entries.is_empty() {
         empty_row(&icons::BELL, t!("activity.empty"), t!("activity.empty_hint"), p)

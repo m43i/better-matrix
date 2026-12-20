@@ -3790,7 +3790,7 @@ impl State {
                         .take(6)
                         .filter_map(|room| room.avatar.clone())
                 });
-            let reactions = account.activity.iter().filter_map(|entry| match &entry.kind {
+            let reactions = account.shown_activity().filter_map(|entry| match &entry.kind {
                 matrix_core::ActivityKind::Reaction { key } => account.reaction_media(&entry.room_id, key, false),
                 _ => None,
             });
@@ -3847,7 +3847,7 @@ impl State {
                     .listed_invitations()
                     .filter(|_| account.safety.invite_pictures)
                     .filter_map(|invite| invite.avatar.as_ref());
-                let people = account.activity.iter().filter_map(|entry| entry.person.avatar.as_ref());
+                let people = account.shown_activity().filter_map(|entry| entry.person.avatar.as_ref());
                 rooms.chain(spaces).chain(invitations).chain(people).map(move |media| (id, media))
             });
             own.chain(active)

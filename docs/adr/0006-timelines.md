@@ -229,15 +229,21 @@ see who is typing there.
     (`Follower::scan`), then only what a room's cache gained (its generic updates); a message met
     encrypted is looked at again when its key comes. A reaction or reply needs the message it is
     about: a fresh one may ask the server for it, an older one counts only if it is stored here.
+  - _Words:_ a message says what its newest edit does, if its author sent it; deleting the edit
+    brings back what it said before. A reaction to a message still encrypted here waits for its key.
   - _Missed calls:_ a ring counts two seconds after it ran out, unless the user answered or
-    declined it on any device, or is in that call.
-  - _Kept_ in the account's store: the newest 100 entries, of events up to 30 days old when met. A deleted message
-    takes its entries along and an edited one changes their words. Rooms the user left and
-    people they ignore are left out as it is reported.
+    declined it meanwhile on any device, or is in that call. What they answered here is kept, since
+    declining may send nothing and a restart meets the ring again.
+  - _Kept_ in the account's store: the newest 100 entries, of events up to 30 days old when met. A
+    deleted message takes its entries along. Rooms the user left and people they ignore are left
+    out as it is reported; the apps leave out whom an ignore still being saved names (ADR 0011).
   - _Reported_ whole (`Event::Activity`) whenever it reads differently. An entry is `unseen` while it
-    is newer than both what the user last saw of the feed and what they read in its room or
-    thread. The first is one time in the account's data (`chat.bettermatrix.activity_seen`,
-    `Command::SeeActivity`), so seeing it on one device shows on the others.
+    is newer than both what the user last saw of the feed and the message they read up to in its
+    room or thread (when that was sent, not when it was read). The first is one time in the
+    account's data (`chat.bettermatrix.activity_seen`, `Command::SeeActivity`), so seeing it on one
+    device shows on the others. It only moves forward: writes go one after another, one that failed
+    is kept and tried again with the next news, and an earlier time another device wrote is written
+    over.
 - **Message layout:** a device setting (`Settings::message_layout`, `messageLayout` on phones),
   classic rows by default. Both layouts are built from the same plan and the same parts
   (`message_parts`: what a message says, then what hangs off it), so a feature added to a

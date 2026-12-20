@@ -3011,7 +3011,9 @@ impl State {
             #[cfg(feature = "native-media")]
             Command::StartCall { account, room_id, video } => {
                 let result = self.account(&account).map(|found| {
-                    self.end_ring(&account, &room_id);
+                    if self.end_ring(&account, &room_id).is_some() {
+                        found.activity.call_handled(&room_id);
+                    }
                     self.start_call(found, room_id, crate::calls::Start::New { video });
                 });
                 self.sink.emit(Event::Finished { request, result: result.map_err(|e| e.to_string()) });

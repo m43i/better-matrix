@@ -52,3 +52,12 @@ fn activity_seen_already_should_not_be_marked_again() {
     s.open_activity(&Activity { timestamp_ms: 1, ..seen_before });
     assert_eq!(seen(&mut commands), Vec::<u64>::new());
 }
+
+#[test]
+fn someone_being_ignored_should_leave_the_feed_at_once() {
+    let (mut s, _commands) = home();
+    let person = entries(&s)[0].person.id.clone();
+    let change = matrix_core::SafetyChange::Ignore { user_id: person.clone(), ignored: true };
+    s.change_safety(&AccountId::new(ADA), change, None);
+    assert!(s.active_account().unwrap().shown_activity().all(|entry| entry.person.id != person));
+}

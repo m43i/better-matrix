@@ -15,7 +15,8 @@ impl State {
 
     /// Marks the active account's entries seen, on every session.
     pub fn see_all_activity(&mut self) {
-        let newest = self.active_account().and_then(|account| account.activity.first()).map(|entry| entry.timestamp_ms);
+        let newest =
+            self.active_account().and_then(|account| account.shown_activity().next()).map(|entry| entry.timestamp_ms);
         if let Some(newest) = newest {
             self.see_activity(newest);
         }
@@ -23,7 +24,7 @@ impl State {
 
     fn see_activity(&mut self, up_to_ms: u64) {
         let Some(account) = self.active_account() else { return };
-        if account.activity.iter().any(|entry| entry.unseen && entry.timestamp_ms <= up_to_ms) {
+        if account.shown_activity().any(|entry| entry.unseen && entry.timestamp_ms <= up_to_ms) {
             let account = account.summary.id.clone();
             self.dispatch(Command::SeeActivity { account, up_to_ms }, Purpose::Activity);
         }

@@ -3,7 +3,7 @@
 
 import type { AccountId, Invitation } from '@better-matrix/matrix-native/types';
 import { router } from 'expo-router';
-import { memo, useState } from 'react';
+import { memo, type RefObject, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
@@ -16,14 +16,16 @@ import { Avatar } from '../Avatar';
 import { Button, Touchable } from '../components';
 import { openJoined } from '../links/open';
 import { usePalette } from '../theme';
-import { useShown } from '../useShown';
 
 export const InvitationRow = memo(function InvitationRow({
   account,
   invitation,
+  shown,
 }: {
   account: AccountId;
   invitation: Invitation;
+  /** Whether the list is still on show, for opening what was accepted. */
+  shown: RefObject<boolean>;
 }) {
   const store = useAppStore();
   const palette = usePalette();
@@ -31,7 +33,6 @@ export const InvitationRow = memo(function InvitationRow({
   const pictures = useStore((s) => accountOf(s, account)?.safety.invite_pictures ?? true);
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const shown = useShown();
   const { room_id: roomId, inviter, space } = invitation;
   const name = !space && invitation.kind === 'Group' ? `# ${invitation.name}` : invitation.name;
   const from = inviter && t('invitations.from', { name: inviter.name, user: inviter.id });
@@ -57,7 +58,7 @@ export const InvitationRow = memo(function InvitationRow({
       <Touchable
         testID={`invitation-${roomId}`}
         accessibilityRole="button"
-        accessibilityLabel={from ? `${name}, ${from}` : name}
+        accessibilityLabel={from ? `${invitation.name}, ${from}` : invitation.name}
         onPress={() => router.push(routes.invitation(account, roomId))}
         style={styles.row}
       >
@@ -86,6 +87,7 @@ export const InvitationRow = memo(function InvitationRow({
         <Button
           testID={`invitation-decline-${roomId}`}
           title={t('invitations.decline')}
+          label={`${t('invitations.decline')}, ${invitation.name}`}
           kind="secondary"
           small
           busy={busy === 'decline'}
@@ -95,6 +97,7 @@ export const InvitationRow = memo(function InvitationRow({
         <Button
           testID={`invitation-accept-${roomId}`}
           title={t('invitations.accept')}
+          label={`${t('invitations.accept')}, ${invitation.name}`}
           small
           busy={busy === 'accept'}
           disabled={busy !== null}

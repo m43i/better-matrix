@@ -50,6 +50,7 @@ export type ButtonKind = 'primary' | 'secondary' | 'danger' | 'plain';
 
 export function Button({
   title,
+  label,
   onPress,
   kind = 'primary',
   busy = false,
@@ -59,6 +60,8 @@ export function Button({
   testID,
 }: {
   title: string;
+  /** What a screen reader says instead of the title, where the same button repeats in a list. */
+  label?: string;
   onPress: () => void;
   kind?: ButtonKind;
   busy?: boolean;
@@ -92,6 +95,7 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}

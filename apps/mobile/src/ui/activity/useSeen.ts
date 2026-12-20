@@ -7,12 +7,12 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { seeActivity } from '../../state/actions/activity';
-import { type ActivityFilter, seenUpTo } from '../../state/activity';
+import { type ActivityFilter, markNew, seenUpTo } from '../../state/activity';
 import { useAppStore } from '../../state/react';
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** The entries that were new when the user came to the tab, by event ID. */
+/** The entries that were new when the user came to the tab, or came since, by event ID. */
 export function useSeen(
   account: AccountId,
   entries: readonly Activity[],
@@ -31,10 +31,10 @@ export function useSeen(
     return () => subscription.remove();
   }, []);
 
-  const unseen = entries.flatMap((entry) => (entry.unseen ? [entry.event_id] : []));
   const onShow = focused && active;
+  const marked = onShow ? markNew(fresh, entries, filter) : fresh;
 
-  if (onShow && unseen.some((id) => !fresh.has(id))) setFresh(new Set([...fresh, ...unseen]));
+  if (marked !== fresh) setFresh(marked);
 
   if (!focused && fresh.size > 0) setFresh(NONE);
 

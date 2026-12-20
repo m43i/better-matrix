@@ -129,7 +129,7 @@ function IosHeader<T extends string>({
         {filter ? (
           <Stack.Toolbar.Menu
             icon={icons.filter.ios}
-            accessibilityLabel={`${t('sidebar.filter')}, ${filterLabel(filter)}`}
+            accessibilityLabel={`${t('mobile.shell.filter')}, ${filterLabel(filter)}`}
             tintColor={filtered ? palette.accent : undefined}
             variant={filtered ? 'prominent' : 'plain'}
           >

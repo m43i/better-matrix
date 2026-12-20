@@ -1302,6 +1302,14 @@ impl AccountData {
             })
     }
 
+    /// The activity feed as Home lists it: nothing from people the user [`ignores`], whom the
+    /// engine leaves out once the ignore is saved.
+    ///
+    /// [`ignores`]: AccountData::ignores
+    pub fn shown_activity(&self) -> impl Iterator<Item = &matrix_core::Activity> {
+        self.activity.iter().filter(|entry| !self.ignores(&entry.person.id))
+    }
+
     /// The room log of `room_id` as it lists: the room events of its main timeline, newest
     /// first, none the user ignores sent, each with its entry's index.
     pub fn room_log(&self, room_id: &str) -> Vec<(usize, &matrix_core::RoomEvent)> {

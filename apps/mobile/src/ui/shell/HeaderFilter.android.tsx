@@ -31,7 +31,7 @@ export function HeaderFilter<T extends string>({ filter }: { filter: HeaderFilte
       <View
         accessible
         accessibilityRole="button"
-        accessibilityLabel={t('sidebar.filter')}
+        accessibilityLabel={t('mobile.shell.filter')}
         accessibilityValue={{ text: filterLabel(filter) }}
         style={[styles.button, on ? { backgroundColor: palette.sidebarSelected } : null]}
       >

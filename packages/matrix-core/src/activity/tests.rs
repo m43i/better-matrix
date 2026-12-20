@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use serde_json::json;
 
@@ -43,24 +44,52 @@ fn invite(id: &str, who: &str, age_ms: u64, lifetime: u64) -> Value {
     event(id, who, age_ms, "m.call.invite", content)
 }
 
+/// `who` editing the message `id` to say `body`.
+fn edit(edit: &str, who: &str, age_ms: u64, id: &str, body: &str) -> Value {
+    let mut event = text(edit, who, age_ms, &format!("* {body}"));
+    event["content"]["m.new_content"] = json!({ "msgtype": "m.text", "body": body });
+    event["content"]["m.relates_to"] = json!({ "rel_type": "m.replace", "event_id": id });
+    event
+}
+
+fn deletion(id: &str, who: &str, of: &str) -> Value {
+    let mut redaction = event(id, who, 500, "m.room.redaction", json!({ "redacts": of }));
+    redaction["redacts"] = json!(of);
+    redaction
+}
+
+/// The user having read up to `id`, just now.
+fn receipt(id: &str) -> Value {
+    json!({ "type": "m.receipt", "content": { id: {
+        "m.read": { "@a:example.org": { "ts": now_ms(), "thread_id": "main" } }
+    } } })
+}
+
 /// A homeserver whose one room holds what [`Home::happens`] adds, and what goes to its account data.
 struct Home {
     _server: crate::test_server::Server,
     account: Account,
     next: Arc<Mutex<Vec<Value>>>,
     written: Arc<Mutex<Vec<Value>>>,
+    /// Whether it refuses to store account data.
+    refuses: Arc<AtomicBool>,
 }
 
 impl Home {
     async fn new() -> Self {
         let next: Arc<Mutex<Vec<Value>>> = Arc::default();
         let written: Arc<Mutex<Vec<Value>>> = Arc::default();
-        let (bringing, writing) = (Arc::clone(&next), Arc::clone(&written));
+        let refuses: Arc<AtomicBool> = Arc::default();
+        let (bringing, writing, refusing) = (Arc::clone(&next), Arc::clone(&written), Arc::clone(&refuses));
         let syncs = AtomicU64::new(0);
         let server = crate::test_server::Server::new(move |request| {
             if request.contains(SEEN_TYPE) && request.starts_with("PUT") {
+                if refusing.load(Ordering::Relaxed) {
+                    return json!({ "errcode": "M_FORBIDDEN", "error": "no" });
+                }
                 let body = request.split("\r\n\r\n").nth(1).unwrap_or_default();
                 writing.lock().unwrap().push(serde_json::from_str(body).unwrap());
+                return json!({});
             }
             if !request.contains("/sync?") {
                 return json!({ crate::test_server::NOT_FOUND_STATUS: true, "errcode": "M_NOT_FOUND", "error": "none" });
@@ -70,19 +99,20 @@ impl Home {
             let brought = std::mem::take(&mut *bringing.lock().unwrap());
             let (receipts, brought): (Vec<_>, Vec<_>) =
                 brought.into_iter().partition(|event| event["type"] == "m.receipt");
-            let (ignored, events): (Vec<_>, Vec<_>) =
-                brought.into_iter().partition(|event| event["type"] == "m.ignored_user_list");
+            let (account_data, events): (Vec<_>, Vec<_>) = brought
+                .into_iter()
+                .partition(|event| event["type"] == "m.ignored_user_list" || event["type"] == SEEN_TYPE);
             // A sync that repeats the last one's token is skipped.
             let token = syncs.fetch_add(1, Ordering::Relaxed);
             reply["next_batch"] = json!(format!("sync-{token}"));
-            reply["account_data"] = json!({ "events": ignored });
+            reply["account_data"] = json!({ "events": account_data });
             let room = &mut reply["rooms"]["join"][ROOM];
             room["timeline"] = json!({ "events": events, "limited": false, "prev_batch": "before" });
             room["ephemeral"] = json!({ "events": receipts });
             reply
         });
         let account = Account::for_test(&server.url()).await;
-        let home = Self { _server: server, account, next, written };
+        let home = Self { _server: server, account, next, written, refuses };
         home.happens(vec![]).await;
         home
     }
@@ -125,6 +155,10 @@ impl Reports {
             self.last = entries;
         }
         &self.last
+    }
+
+    async fn bodies(&mut self) -> Vec<String> {
+        self.settled().await.iter().map(|entry| entry.body.clone()).collect()
     }
 
     async fn events(&mut self) -> Vec<String> {
@@ -195,9 +229,7 @@ async fn a_deleted_message_should_leave_the_feed() {
     let mut feed = home.follow();
     home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
     assert_eq!(feed.events().await, ["$1"]);
-    let mut redaction = event("$gone", "b", 1_000, "m.room.redaction", json!({ "redacts": "$1" }));
-    redaction["redacts"] = json!("$1");
-    home.happens(vec![redaction]).await;
+    home.happens(vec![deletion("$gone", "b", "$1")]).await;
     assert_eq!(feed.events().await, Vec::<String>::new());
 }
 
@@ -206,12 +238,50 @@ async fn an_edited_message_should_show_its_new_words() {
     let home = Home::new().await;
     let mut feed = home.follow();
     home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
-    let mut edit = text("$edit", "b", 1_000, "* hello Ada");
-    edit["content"]["m.new_content"] = json!({ "msgtype": "m.text", "body": "hello Ada" });
-    edit["content"]["m.relates_to"] = json!({ "rel_type": "m.replace", "event_id": "$1" });
-    home.happens(vec![edit]).await;
-    let bodies: Vec<_> = feed.settled().await.iter().map(|entry| entry.body.clone()).collect();
-    assert_eq!(bodies, ["hello Ada"]);
+    home.happens(vec![edit("$edit", "b", 1_000, "$1", "hello Ada")]).await;
+    assert_eq!(feed.bodies().await, ["hello Ada"]);
+    // Deleting the edit brings back what it replaced.
+    home.happens(vec![deletion("$gone", "b", "$edit")]).await;
+    assert_eq!(feed.bodies().await, ["hi Ada"]);
+}
+
+#[tokio::test]
+async fn nobody_else_should_reword_a_message() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
+    home.happens(vec![edit("$edit", "c", 1_000, "$1", "forged")]).await;
+    assert_eq!(feed.bodies().await, ["hi Ada"]);
+}
+
+#[tokio::test]
+async fn a_reaction_to_an_edited_message_should_show_its_new_words() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![text("$mine", "a", 9_000, "shiped"), edit("$edit", "a", 8_000, "$mine", "shipped")]).await;
+    home.happens(vec![reaction("$1", "b", 2_000, "$mine")]).await;
+    assert_eq!(feed.bodies().await, ["shipped"]);
+}
+
+#[tokio::test]
+async fn a_reaction_should_come_once_its_message_is_readable() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let client = home.account.client().clone();
+    // The user's message, sent from another session, before its key and after.
+    let holds = async |value: Value| {
+        let raw = Raw::new(&value).unwrap().cast_unchecked();
+        let store = client.event_cache_store().lock().await.unwrap();
+        let store = store.as_clean().unwrap();
+        store.save_event(&RoomId::parse(ROOM).unwrap(), TimelineEvent::from_plaintext(raw)).await.unwrap();
+    };
+    let locked = json!({ "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "?", "session_id": "S" });
+    holds(event("$mine", "a", 9_000, "m.room.encrypted", locked)).await;
+    home.happens(vec![reaction("$1", "b", 2_000, "$mine")]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    holds(text("$mine", "a", 9_000, "shipped!")).await;
+    home.happens(vec![text("$2", "b", 1_000, "hello")]).await;
+    assert_eq!(feed.bodies().await, ["shipped!"]);
 }
 
 #[tokio::test]
@@ -238,8 +308,34 @@ async fn a_call_answered_on_another_device_should_not_be_missed() {
 async fn a_call_declined_here_should_not_be_missed() {
     let home = Home::new().await;
     let mut feed = home.follow();
+    home.account.activity.handled_at(ROOM, now_ms() - 50_000);
+    home.happens(vec![invite("$ring", "b", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    // Nor after a restart, which meets the ring again.
+    drop(feed);
+    home.account.activity.handled.lock().unwrap().clear();
+    let mut feed = home.follow();
+    home.happens(vec![text("$1", "b", 1_000, "hello")]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_call_should_be_missed_although_a_later_one_was_declined() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
     home.account.activity.call_handled(ROOM);
     home.happens(vec![invite("$ring", "b", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$ring"]);
+}
+
+#[tokio::test]
+async fn a_deleted_call_should_not_be_missed() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    // Over, its grace included, only once its deletion was heard.
+    home.happens(vec![invite("$ring", "b", 2_000, 1_000)]).await;
+    home.happens(vec![deletion("$gone", "b", "$ring")]).await;
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
     assert_eq!(feed.events().await, Vec::<String>::new());
 }
 
@@ -266,9 +362,52 @@ async fn seeing_the_feed_should_reach_the_other_sessions() {
     let mut feed = home.follow();
     home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
     let newest = feed.settled().await[0].timestamp_ms;
-    let _ = home.account.see_activity(newest).await;
+    home.account.see_activity(newest).await.unwrap();
     let unseen: Vec<_> = feed.settled().await.iter().map(|entry| entry.unseen).collect();
     assert_eq!((unseen, home.written.lock().unwrap().clone()), (vec![false], vec![json!({ "seen_ms": newest })]));
+}
+
+#[tokio::test]
+async fn what_was_seen_should_reach_the_server_once_it_can() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
+    let newest = feed.settled().await[0].timestamp_ms;
+    home.refuses.store(true, Ordering::Relaxed);
+    assert!(home.account.see_activity(newest).await.is_err());
+    // Seen here all the same, and after a restart.
+    assert!(!feed.settled().await[0].unseen);
+    drop(feed);
+    home.account.activity.seen_ms.store(0, Ordering::Relaxed);
+    let mut feed = home.follow();
+    assert!(!feed.settled().await[0].unseen);
+    home.refuses.store(false, Ordering::Relaxed);
+    home.account.see_activity(newest).await.unwrap();
+    assert_eq!(*home.written.lock().unwrap(), [json!({ "seen_ms": newest })]);
+}
+
+#[tokio::test]
+async fn an_earlier_look_on_another_session_should_not_undo_a_later_one() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.account.see_activity(now_ms()).await.unwrap();
+    let later = home.written.lock().unwrap().clone();
+    // The other session's write came after.
+    home.happens(vec![json!({ "type": SEEN_TYPE, "content": { "seen_ms": 5 } })]).await;
+    home.account.read_activity_seen().await;
+    home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
+    assert!(!feed.settled().await[0].unseen);
+    assert_eq!(*home.written.lock().unwrap(), [later.clone(), later].concat());
+}
+
+#[tokio::test]
+async fn reading_an_older_message_later_should_leave_newer_activity_unseen() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![text("$1", "b", 3_000, "hello"), mentioning(text("$2", "b", 2_000, "hi Ada"))]).await;
+    assert!(feed.settled().await[0].unseen);
+    home.happens(vec![receipt("$1")]).await;
+    assert!(feed.settled().await[0].unseen);
 }
 
 #[tokio::test]
@@ -277,10 +416,7 @@ async fn reading_the_room_should_see_its_activity() {
     let mut feed = home.follow();
     home.happens(vec![mentioning(text("$1", "b", 2_000, "hi Ada"))]).await;
     assert!(feed.settled().await[0].unseen);
-    let receipt = json!({ "type": "m.receipt", "content": { "$1": {
-        "m.read": { "@a:example.org": { "ts": now_ms(), "thread_id": "main" } }
-    } } });
-    home.happens(vec![receipt]).await;
+    home.happens(vec![receipt("$1")]).await;
     assert!(!feed.settled().await[0].unseen);
 }
 
@@ -296,9 +432,20 @@ async fn someone_ignored_should_make_no_activity() {
     assert_eq!(feed.events().await, Vec::<String>::new());
 }
 
+#[tokio::test]
+async fn updates_missed_while_others_wait_should_be_told() {
+    let (send, mut updates) = tokio::sync::broadcast::channel(2);
+    send.send(1).unwrap();
+    let first = updates.recv().await;
+    for update in 2..=4 {
+        send.send(update).unwrap();
+    }
+    assert_eq!(waiting(first, &mut updates), Some((vec![1, 3, 4], true)));
+}
+
 /// An entry of the feed at `timestamp_ms`.
-fn entry(timestamp_ms: u64) -> Activity {
-    Activity {
+fn entry(timestamp_ms: u64) -> Kept {
+    let entry = Activity {
         kind: ActivityKind::Mention,
         room_id: ROOM.into(),
         event_id: format!("${timestamp_ms}"),
@@ -309,7 +456,8 @@ fn entry(timestamp_ms: u64) -> Activity {
         body: String::new(),
         timestamp_ms,
         unseen: false,
-    }
+    };
+    Kept { entry, edit: None }
 }
 
 #[test]
@@ -318,7 +466,7 @@ fn the_feed_should_keep_the_newest_first_and_each_once() {
     for at in [2, 1, 3, 3] {
         feed.add(entry(at));
     }
-    let times: Vec<_> = feed.entries.iter().map(|entry| entry.timestamp_ms).collect();
+    let times: Vec<_> = feed.entries.iter().map(|kept| kept.entry.timestamp_ms).collect();
     assert_eq!(times, [3, 2, 1]);
 }
 
@@ -328,6 +476,6 @@ fn a_full_feed_should_drop_its_oldest() {
     for at in 1..=KEPT as u64 + 1 {
         feed.add(entry(at));
     }
-    assert_eq!((feed.entries.len(), feed.entries.last().map(|entry| entry.timestamp_ms)), (KEPT, Some(2)));
+    assert_eq!((feed.entries.len(), feed.entries.last().map(|kept| kept.entry.timestamp_ms)), (KEPT, Some(2)));
     assert!(!feed.add(entry(1)));
 }

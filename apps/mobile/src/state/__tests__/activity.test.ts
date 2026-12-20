@@ -3,10 +3,12 @@ import type { Activity, ActivityKind } from '@better-matrix/matrix-native/types'
 
 import { ADA, summary } from '../../test/fixtures';
 import { seeActivity } from '../actions/activity';
+import { setIgnored } from '../actions/safety';
 import {
   activityCount,
   activityItems,
   type ActivityFilter,
+  markNew,
   seenUpTo,
   unseenThreads,
 } from '../activity';
@@ -129,6 +131,28 @@ describe('the counts', () => {
 
   it('the threads tile should count unseen replies alone', () => {
     expect(unseenThreads(accountOf(setUp().store))).toBe(1);
+  });
+});
+
+it('someone being ignored should leave the feed at once', () => {
+  const { store } = setUp();
+  void setIgnored(store, ADA, '@grace:x', true);
+  expect([activityCount(accountOf(store)), listed(store, 'mentions')]).toEqual([1, []]);
+});
+
+describe('markNew', () => {
+  it('should mark what is unseen, and keep what was marked once it is seen', () => {
+    const marked = markNew(new Set(['$call']), FEED, 'all');
+    expect([...marked]).toEqual(['$call', '$thread', '$mention']);
+  });
+
+  it('should leave what the filter hides for later', () => {
+    expect([...markNew(new Set(), FEED, 'threads')]).toEqual(['$thread']);
+  });
+
+  it('should keep the set when nothing is new', () => {
+    const marked = new Set(['$thread', '$mention']);
+    expect(markNew(marked, FEED, 'all')).toBe(marked);
   });
 });
 

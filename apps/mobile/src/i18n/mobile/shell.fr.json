@@ -22,6 +22,7 @@
   "mobile.shell.elsewhere_unread": "un autre espace a du nouveau",
   "mobile.shell.others_unread": "Il y a du nouveau dans un autre compte",
   "mobile.shell.saved": "Enregistrés",
+  "mobile.shell.filter": "Filtrer",
   "mobile.shell.show_all": "Tout afficher",
   "mobile.shell.unread_count.one": "{{count}} non lu",
   "mobile.shell.unread_count.other": "{{count}} non lus",

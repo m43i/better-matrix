@@ -307,25 +307,33 @@ pub(crate) async fn thread_unread(
     sender: &str,
     latest_at: u64,
 ) -> bool {
-    use matrix_sdk::ruma::events::receipt::ReceiptType;
-    let me = room.own_user_id();
-    if sender == me.as_str() {
+    if sender == room.own_user_id().as_str() {
         return false;
     }
     let Ok(root) = matrix_sdk::ruma::EventId::parse(root) else { return false };
-    let mut read = reads
-        .iter()
-        .filter(|(along, _)| along.as_ref() == Some(&root))
-        .map(|(_, read)| read.clone())
-        .collect::<Vec<_>>();
-    for thread in [ReceiptThread::Thread(root), ReceiptThread::Unthreaded] {
+    read_up_to(room, reads, Some(&root)).await.is_none_or(|read| latest_at > read)
+}
+
+/// How far the user read in a room (`None`) or the thread of a root, as [`read_at`] says it:
+/// along its own receipts and those of the room as a whole, the ones sent this run (`reads`)
+/// before sync brings them back included. `None` when they never read there.
+pub(crate) async fn read_up_to(
+    room: &matrix_sdk::Room,
+    reads: &crate::account::Reads,
+    root: Option<&matrix_sdk::ruma::OwnedEventId>,
+) -> Option<u64> {
+    use matrix_sdk::ruma::events::receipt::ReceiptType;
+    let mut read =
+        reads.iter().filter(|(along, _)| along.as_ref() == root).map(|(_, read)| read.clone()).collect::<Vec<_>>();
+    let along = root.map_or(ReceiptThread::Main, |root| ReceiptThread::Thread(root.clone()));
+    for thread in [along, ReceiptThread::Unthreaded] {
         for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
-            if let Ok(Some((event_id, _))) = room.load_user_receipt(kind, &thread, me).await {
+            if let Ok(Some((event_id, _))) = room.load_user_receipt(kind, &thread, room.own_user_id()).await {
                 read.push(event_id);
             }
         }
     }
-    read_at(room, &read).await.is_none_or(|read| latest_at > read)
+    read_at(room, &read).await
 }
 
 /// How far the user read, given the events their reads acknowledge: the newest of them, by when
