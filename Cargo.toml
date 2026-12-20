@@ -83,6 +83,18 @@ opt-level = 2
 codegen-units = 1
 lto = "thin"
 
+# Near-release speed without the wait for `release`, to try something optimised locally. Never
+# shipped.
+[profile.release-quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+
+# `release-quick` with file and line numbers, for profilers.
+[profile.perf]
+inherits = "release-quick"
+debug = "line-tables-only"
+
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
 unsafe_code = "deny"

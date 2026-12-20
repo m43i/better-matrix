@@ -61,6 +61,9 @@ Date: 2026-11-14
   - `bundled-sqlite` on every platform: all builds link the same SQLite.
   - Release builds use thin LTO and one codegen unit: a faster engine and UI for the
     desktop and the phones, for slower release builds.
+  - Two profiles skip cross-crate LTO and use 16 codegen units, for optimised local builds
+    without the release build's wait: `cargo run --profile release-quick -p better-matrix-desktop`
+    to try something, `--profile perf` (the same with line numbers) to profile it. Neither ships.
   - The desktop's `frame-profile` feature enables Rune's frame log. To investigate scrolling,
     quit the running app first (single instance), then run
     `RUNE_FRAME_LOG=frames.jsonl cargo run --locked --release -p better-matrix-desktop --features frame-profile`.
