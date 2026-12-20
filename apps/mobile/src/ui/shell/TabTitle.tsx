@@ -33,6 +33,7 @@ import { sameJson } from '../../state/json';
 import { personName } from '../../state/names';
 import { useAppStore, useStore } from '../../state/react';
 import {
+  accountName,
   foldsOthers,
   scopeOf,
   type SwitcherAccount,
@@ -78,9 +79,10 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
   const fold = switcher === 'spaces' && foldsOthers(accounts);
 
   const headingOf = ({ summary, unread: count }: SwitcherAccount) => {
-    const name = summary.display_name ? personName(summary.display_name, nameFormat) : null;
+    const name = accountName(summary);
+    const label = name ? `${personName(name, nameFormat)} · ${summary.id}` : summary.id;
 
-    return withUnread(name === null ? summary.id : `${name} · ${summary.id}`, count);
+    return withUnread(label, count);
   };
 
   const scopeRow = (account: SwitcherAccount, scope: SwitcherScope) => (

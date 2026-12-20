@@ -24,6 +24,7 @@ import { roomListOf } from '../../state/selectors';
 import type { AccountData } from '../../state/types';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
+import { CallBar } from '../call/CallBar';
 import { EmptyState, ListRow } from '../components';
 import { usePeopleSearch } from '../people/usePeopleSearch';
 import { usePalette } from '../theme';
@@ -245,6 +246,7 @@ export function SearchResults({
       keyboardDismissMode="on-drag"
       sections={sections}
       stickySectionHeadersEnabled={false}
+      ListHeaderComponent={<CallBar />}
       keyExtractor={(item) => {
         switch (item.kind) {
           case 'link':

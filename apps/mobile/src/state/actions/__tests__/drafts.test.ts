@@ -1,12 +1,11 @@
 import { detachedEngine } from '@better-matrix/matrix-native/client';
 import type { Draft } from '@better-matrix/matrix-native/types';
 
-import { composer } from '../../composer';
+import { composer, startEdit, updateComposer } from '../../composer';
 import { KEEP_EVERY_MS } from '../../drafts';
 import { Store } from '../../store';
 import { roomKey } from '../../timeline';
 import { cancelEdit, completeDraft, sendComposer, setDraft } from '../composer';
-import { startEdit } from '../../composer';
 import { discardDraft, flushDraft, followDraft, listDrafts } from '../drafts';
 import { pillAt, userPill } from '../../pills';
 import { ADA, message, summary } from '../../../test/fixtures';
@@ -314,6 +313,27 @@ describe('the list of drafts', () => {
       'old text, better',
       '',
     ]);
+  });
+
+  it('throwing a draft away should bring back the message that waited for its place', () => {
+    const app = setup();
+    followDraft(app.store, ADA, KEY);
+    setDraft(app.store, ADA, KEY, 'typed since');
+    const refused = { draft: 'for tomorrow', pills: [], replyTo: message('$asked') };
+    updateComposer(app.store, ADA, KEY, (c) => ({ ...c, refused: [refused] }));
+    discardDraft(app.store, ADA, KEY);
+
+    expect(composer(app.store.getState(), ADA, KEY)).toMatchObject({ ...refused, refused: [] });
+  });
+
+  it('a draft found by opening its conversation should join the list', () => {
+    const app = setup();
+    listDrafts(app.store, ADA);
+    list(app, [kept(OTHER, 'before')]);
+    followDraft(app.store, ADA, KEY);
+    answer(app, { body: 'from an older version', html: null });
+
+    expect(bodies(app.store)).toEqual(['from an older version', 'before']);
   });
 
   it('a draft thrown away before its composer showed should not outlive its account', () => {

@@ -15,6 +15,7 @@ import { personName } from '../state/names';
 import { findPerson, joinRoom, previewRoom } from '../state/actions/links';
 import { openDirectChat } from '../state/actions/people';
 import {
+  accountChoices,
   joinedAfterPreview,
   joinedRoute,
   linkAccount,
@@ -41,16 +42,17 @@ export default function LinkScreen() {
   const router = useRouter();
   const palette = usePalette();
   const link = useMemo(() => parsePermalink(params.uri ?? ''), [params.uri]);
-  const accounts = useStore((s) => s.accounts.map((a) => a.summary), shallow);
+  // From Search, which shows one account: no other is named or acts.
+  const only = params.only === '1';
+  const choices = useStore((s) => accountChoices(s, only), shallow);
   const nameFormat = useStore((s) => s.settings.nameFormat);
 
   const [account, setAccount] = useState<AccountId | null>(() =>
-    linkAccount(store.getState(), params.account ?? null),
+    linkAccount(store.getState(), params.account ?? null, only),
   );
 
-  // Once the user picks the account (or from Search, which shows one alone), a room another
-  // account has joined no longer opens there.
-  const [chosen, setChosen] = useState(params.only === '1');
+  // Once the user picks the account, a room another account has joined no longer opens there.
+  const [chosen, setChosen] = useState(only);
 
   const [step, setStep] = useState<LinkStep>(() =>
     link?.kind === 'user' ? { type: 'person', person: null, loading: true } : { type: 'loading' },
@@ -189,9 +191,9 @@ export default function LinkScreen() {
           />
         ) : null}
       </View>
-      {accounts.length > 1 ? (
+      {choices.length > 0 ? (
         <ListSection title={t('link.as')} footer={t('mobile.links.as_footer')}>
-          {accounts.map((summary, i) => (
+          {choices.map((summary, i) => (
             <View key={summary.id}>
               {i > 0 ? <Divider inset={52} /> : null}
               <ListRow

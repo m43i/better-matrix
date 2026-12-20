@@ -48,21 +48,25 @@ export default function DraftsScreen() {
         data={drafts}
         keyExtractor={(draft) => timelineId(draft.key)}
         renderItem={({ item }) => <DraftRow account={account} draft={item} now={now} />}
-        ListEmptyComponent={
-          status === 'listed' ? (
-            <EmptyState icon="pencil" title={t('drafts.empty')} body={t('drafts.empty_hint')} />
-          ) : status === 'reading' ? (
-            <EmptyState loading title={t('info.loading')} />
-          ) : (
+        // Above whatever was written since, which is not all of them.
+        ListHeaderComponent={
+          status === 'failed' ? (
             <View style={styles.failed}>
-              <EmptyState icon="pencil" title={t('mobile.shell.drafts_failed')} />
+              <EmptyState icon="alert" title={t('mobile.shell.drafts_failed')} />
               <Button
                 testID="drafts-retry"
                 title={t('common.try_again')}
                 onPress={() => listDrafts(store, account)}
               />
             </View>
-          )
+          ) : undefined
+        }
+        ListEmptyComponent={
+          status === 'listed' ? (
+            <EmptyState icon="pencil" title={t('drafts.empty')} body={t('drafts.empty_hint')} />
+          ) : status === 'reading' ? (
+            <EmptyState loading title={t('info.loading')} />
+          ) : undefined
         }
       />
     </>
@@ -166,7 +170,7 @@ function RoomDraft({
 
 const styles = StyleSheet.create({
   list: { paddingVertical: 8 },
-  failed: { paddingHorizontal: 32, gap: 16 },
+  failed: { paddingHorizontal: 32, paddingBottom: 16, gap: 16 },
   row: { flexDirection: 'row', alignItems: 'flex-start', paddingRight: 8 },
   open: {
     flex: 1,

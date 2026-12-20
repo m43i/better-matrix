@@ -16,6 +16,7 @@ import { sameJson } from '../../state/json';
 import { personName } from '../../state/names';
 import { useAppStore, useStore } from '../../state/react';
 import {
+  accountName,
   scopeOf,
   type SwitcherAccount,
   switcherAccounts,
@@ -146,8 +147,9 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
   const palette = usePalette();
   const nameFormat = useStore((s) => s.settings.nameFormat);
   const { summary } = account;
-  const name = personName(summary.display_name || summary.id, nameFormat);
-  const label = summary.display_name ? `${name}, ${summary.id}` : name;
+  const named = accountName(summary);
+  const name = named ? personName(named, nameFormat) : summary.id;
+  const label = named ? `${name}, ${summary.id}` : name;
 
   const content = (
     <>
@@ -156,7 +158,7 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
         <Text style={[font.bodyStrong, { color: palette.text }]} numberOfLines={1}>
           {name}
         </Text>
-        {summary.display_name ? (
+        {named ? (
           <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
             {summary.id}
           </Text>

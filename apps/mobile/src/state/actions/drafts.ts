@@ -6,7 +6,7 @@
 
 import type { AccountId, Draft, TimelineKey } from '@better-matrix/matrix-native/types';
 
-import { type ComposerState, composerId, withoutDraft } from '../composer';
+import { type ComposerState, composerId, updateComposer, withoutDraft } from '../composer';
 import {
   draftWritten,
   KEEP_EVERY_MS,
@@ -103,7 +103,23 @@ class DraftKeeper {
     if (next !== composer) {
       this.store.update((s) => ({ ...s, composers: { ...s.composers, [id]: next } }));
       this.kept.set(id, draft);
+      this.list(id, draft);
     }
+  }
+
+  /** Notes a draft found by opening its conversation, if the account's list misses it. */
+  private list(id: string, draft: Draft): void {
+    const owner = this.owners.get(id);
+
+    if (!owner) return;
+    this.store.update((s) =>
+      updateAccount(s, owner.account, (a) =>
+        a.drafts?.status === 'listed' &&
+        !a.drafts.kept.some((kept) => timelineId(kept.key) === timelineId(owner.key))
+          ? { ...a, drafts: draftWritten(a.drafts, owner.key, draft, Date.now()) }
+          : a,
+      ),
+    );
   }
 
   /** Writes the draft of `key` now, if it changed: its conversation is being left. */
@@ -191,11 +207,9 @@ class DraftKeeper {
     const id = composerId(account, key);
     this.cancel(id);
     this.save(account, key, null);
-    this.store.update((s) => {
-      const composer = s.composers[id];
 
-      return composer ? { ...s, composers: { ...s.composers, [id]: withoutDraft(composer) } } : s;
-    });
+    // Emptied as by the user, so a message that waits for room in the composer comes back.
+    if (this.store.getState().composers[id]) updateComposer(this.store, account, key, withoutDraft);
   }
 }
 

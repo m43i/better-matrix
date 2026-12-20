@@ -2,7 +2,7 @@ import type { RoomSummary, SpaceSummary } from '@better-matrix/matrix-native/typ
 
 import { ADA, roomSummary, spaceSummary, summary } from '../../test/fixtures';
 import { apply, initialState } from '../reducer';
-import { foldsOthers, switcherAccounts } from '../switcher';
+import { accountName, foldsOthers, switcherAccounts } from '../switcher';
 import type { State } from '../types';
 
 const HOBBY = '@ada:hobby.example';
@@ -22,6 +22,16 @@ function signedIn(
 
   return { ...state, active: ADA };
 }
+
+describe('accountName', () => {
+  it('should be none when the engine gives the Matrix ID for a missing name', () => {
+    const names = ['Ada', ADA].map((display_name) =>
+      accountName({ ...summary(ADA), display_name }),
+    );
+
+    expect(names).toEqual(['Ada', null]);
+  });
+});
 
 describe('switcherAccounts', () => {
   const state = signedIn({

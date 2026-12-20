@@ -29,6 +29,11 @@ export type SwitcherAccount = {
   scopes: SwitcherScope[];
 };
 
+/** The name an account goes by beside its Matrix ID; `null` without one (the engine gives the ID). */
+export function accountName(summary: AccountSummary): string | null {
+  return summary.display_name && summary.display_name !== summary.id ? summary.display_name : null;
+}
+
 /** The scope a switcher entry stands for. */
 export function scopeOf(space: string | null): Scope {
   return space === null ? 'home' : { space };

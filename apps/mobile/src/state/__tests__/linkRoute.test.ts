@@ -2,6 +2,7 @@ import type { RoomPreview } from '@better-matrix/matrix-native/types';
 
 import { ADA, roomSummary, spaceSummary, summary } from '../../test/fixtures';
 import {
+  accountChoices,
   joinable,
   joinedAccounts,
   joinedAfterPreview,
@@ -153,6 +154,17 @@ describe('space links', () => {
 describe('linkAccount', () => {
   it('should fall back to the account on screen when the preferred one is signed out', () => {
     expect(linkAccount(signedIn(), '@gone:example.org')).toBe(ADA);
+  });
+
+  it('should be no other account for a link kept to one that signed out', () => {
+    expect(linkAccount(signedIn(), '@gone:example.org', true)).toBeNull();
+  });
+});
+
+describe('accountChoices', () => {
+  it('should offer every account unless the link is kept to one', () => {
+    const ids = (only: boolean) => accountChoices(signedIn(), only).map((summary) => summary.id);
+    expect([ids(false), ids(true)]).toEqual([[ADA, HOBBY], []]);
   });
 });
 
