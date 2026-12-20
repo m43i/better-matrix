@@ -4,7 +4,7 @@
 import type { AccountId, Message, RoomSummary } from '@better-matrix/matrix-native/types';
 import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { t, tp } from '../../i18n';
 import { routes } from '../../routes';
@@ -48,8 +48,8 @@ export function RoomCard({
   );
 
   const content = useMemo(
-    () => cardContent(timeline, room, ignored, latest),
-    [timeline, room, ignored, latest],
+    () => cardContent(account, timeline, room, ignored, latest),
+    [account, timeline, room, ignored, latest],
   );
 
   // Before it is drawn: what the timeline kept from before isn't new.
@@ -116,18 +116,20 @@ export function RoomCard({
               {t('mobile.shell.catch_up_more')}
             </Text>
           )}
-          <ScrollView contentContainerStyle={styles.messages}>
-            {content.messages.map((message) => (
+          <FlatList
+            data={content.messages}
+            keyExtractor={(message) => message.event_id}
+            contentContainerStyle={styles.messages}
+            renderItem={({ item: message }) => (
               <Pressable
-                key={message.event_id}
                 onPress={open}
                 accessibilityRole="button"
                 accessibilityHint={t('search.open_link', { target: name })}
               >
                 <Line account={account} message={message} now={now} />
               </Pressable>
-            ))}
-          </ScrollView>
+            )}
+          />
         </>
       )}
     </>

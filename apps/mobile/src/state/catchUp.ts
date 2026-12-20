@@ -3,7 +3,12 @@
 // under the user's finger never changes: conversations newly unread go to its end, ones read
 // elsewhere leave it.
 
-import type { Message, RoomSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
+import type {
+  AccountId,
+  Message,
+  RoomSummary,
+  TimelineEntry,
+} from '@better-matrix/matrix-native/types';
 
 import type { Timeline } from './types';
 import { type UnreadThreads, unreadThreads } from './unreadThreads';
@@ -83,6 +88,7 @@ type News = Pick<RoomSummary, 'unread' | 'mentions'>;
  * what it had when it was last open, which the user may have read.
  */
 export function cardContent(
+  account: AccountId,
   timeline: Timeline,
   news: News,
   ignored: readonly string[],
@@ -92,7 +98,7 @@ export function cardContent(
 
   if (timeline.opening) return { kind: 'loading' };
   const threads = unreadThreads(timeline.entries, ignored, latest);
-  const messages = newMessages(timeline, news, threads !== null);
+  const messages = newMessages(account, timeline, news, threads !== null);
 
   if (!threads && messages.length === 0) {
     if (timeline.historyError !== null) return { kind: 'failed' };
@@ -103,11 +109,21 @@ export function cardContent(
   }
 
   const more =
-    news.unread > messages.length + (threads?.count ?? 0) ||
+    news.unread > unreadAmong(account, messages).length + (threads?.count ?? 0) ||
     news.mentions > messages.filter((message) => message.highlighted).length;
 
   return { kind: 'shown', threads, messages, more };
 }
+
+/** Those of `messages` that count as unread: not the user's own, calls, deleted ones or live places. */
+const unreadAmong = (account: AccountId, messages: readonly Message[]): Message[] =>
+  messages.filter(
+    ({ sender_id: sender, content }) =>
+      sender !== account &&
+      content.type !== 'Call' &&
+      content.type !== 'Redacted' &&
+      !(content.type === 'Location' && content.data.live_until != null),
+  );
 
 /**
  * The messages to show, oldest first: those after where the user read to, or the newest `unread`
@@ -115,6 +131,7 @@ export function cardContent(
  * replies are in it. A conversation the user only marked unread shows its last message.
  */
 function newMessages(
+  account: AccountId,
   { entries, readBoundary }: Timeline,
   { unread, mentions }: News,
   inThreads: boolean,
@@ -137,7 +154,9 @@ function newMessages(
 
   // Read to before all of these, or to a reply in a thread. Unless more is unread than is here,
   // only the newest is sure to be new.
-  if (readBoundary.kind === 'unresolved' && unread <= all.length) return all.slice(-1);
+  const counted = unreadAmong(account, all);
+  const sure = readBoundary.kind === 'unresolved' && unread <= counted.length ? 1 : unread;
+  const first = counted.slice(-sure)[0];
 
-  return all.slice(-unread);
+  return first ? all.slice(all.indexOf(first)) : [];
 }

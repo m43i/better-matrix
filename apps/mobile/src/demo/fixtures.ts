@@ -948,7 +948,10 @@ function work(): Fixture {
       // Kai is calling: the card shows the call under way, with the way in.
       [
         { ...dm(DM_KAI, KAI, 'Kai', 1), call: { via: 'Rtc', participants: [KAI] } },
-        messages([[KAI, 'Kai', callCard(false), 0]]),
+        messages([
+          [KAI, 'Kai', callCard(false), 0],
+          [KAI, 'Kai', text('Do you have five minutes?'), 0],
+        ]),
       ],
       [
         noteToSelf(NOTES),

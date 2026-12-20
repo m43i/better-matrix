@@ -1,6 +1,6 @@
 import type { ThreadSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
 
-import { message } from '../../test/fixtures';
+import { ADA, message, messageEntry } from '../../test/fixtures';
 import { cardContent, dealt, decide, keptUnread, NEW_DECK, undecide } from '../catchUp';
 import { EMPTY_TIMELINE } from '../reducer';
 import type { Timeline } from '../types';
@@ -75,7 +75,7 @@ describe('a card', () => {
     unread: number,
     timeline?: Partial<Timeline>,
     mentions = 0,
-  ) => cardContent({ ...EMPTY_TIMELINE, entries, ...timeline }, { unread, mentions }, []);
+  ) => cardContent(ADA, { ...EMPTY_TIMELINE, entries, ...timeline }, { unread, mentions }, []);
 
   const shown = (entries: TimelineEntry[], unread: number, timeline?: Partial<Timeline>) => {
     const card = content(entries, unread, timeline);
@@ -162,6 +162,28 @@ describe('a card', () => {
     const boundary = { readBoundary: { kind: 'unresolved', eventId: '$old' } as const };
     const card = content([said('$1'), said('$2'), said('$3')], 60, boundary);
     expect(card).toMatchObject({ messages: { length: 3 }, more: true });
+  });
+
+  it('should not take a call or a message of the user for one of the unread', () => {
+    const call = messageEntry('$call', {
+      content: { type: 'Call', data: { video: false, direct: true, declined_by: [] } },
+    });
+
+    const mine = messageEntry('$mine', { sender_id: ADA });
+    expect(content([said('$1'), said('$2'), call], 1)).toMatchObject({
+      messages: [{ event_id: '$2' }, { event_id: '$call' }],
+      more: false,
+    });
+
+    const place = { description: null, geo_uri: 'geo:1,2', map: null };
+    const pin = messageEntry('$pin', { content: { type: 'Location', data: place } });
+    expect(content([said('$1'), pin], 1)).toMatchObject({
+      messages: [{ event_id: '$pin' }],
+      more: false,
+    });
+
+    // Two are unread, one of them a reply in a thread not loaded.
+    expect(content([said('$1'), marker, mine, said('$2'), call], 2)).toMatchObject({ more: true });
   });
 
   it('should say when a mention is not among the messages it shows', () => {
