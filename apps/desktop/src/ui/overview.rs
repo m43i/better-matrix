@@ -9,8 +9,8 @@ use super::theme::{Palette, font};
 use crate::i18n::{t, tf, tp};
 use crate::state::{AccountData, Scope, State};
 
-/// How many entries the Activity card lists before Show all.
-const ACTIVITY_SHOWN: usize = 5;
+/// How many entries the Activity card lists before Show all, so Unread below stays in sight.
+const ACTIVITY_SHOWN: usize = 3;
 
 pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: bool, p: &Palette) -> El {
     let scope = s.active_scope();

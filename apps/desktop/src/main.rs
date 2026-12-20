@@ -3143,8 +3143,8 @@ mod tests {
             let found = rt.elements().into_iter().find(|element| element.key.as_deref() == Some(key));
             found.and_then(|element| element.label).unwrap_or_default()
         };
-        assert_eq!(label("activity-$activity-mention"), "Grace Hopper mentioned you in Better Matrix, New");
-        assert_eq!(label("activity-$activity-call"), "Missed call from Grace Hopper");
+        assert_eq!(label("activity-$activity-mention"), "Grace Hopper mentioned you in general, New");
+        assert_eq!(label("activity-$activity-reaction"), "Alan Turing reacted to your message in general");
     }
 
     #[test]
