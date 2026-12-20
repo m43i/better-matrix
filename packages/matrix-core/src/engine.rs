@@ -4875,8 +4875,11 @@ async fn sync_loop(
     let _members = AbortOnDrop(members);
     let _unread = AbortOnDrop(follow_notable_updates(feed.clone(), updates));
     let _widgets = AbortOnDrop(follow_widgets(account.clone(), Arc::clone(&sink)));
-    let _activity =
-        AbortOnDrop(tokio::spawn(crate::activity::follow(account.clone(), Arc::clone(&sink))).abort_handle());
+    // The command line has no feed to show.
+    let _activity = progress
+        .watch_ready
+        .is_none()
+        .then(|| AbortOnDrop(tokio::spawn(crate::activity::follow(account.clone(), Arc::clone(&sink))).abort_handle()));
     let (presence, presence_updates) = mpsc::unbounded_channel();
     let _presence = AbortOnDrop({
         let (account, sink) = (account.clone(), Arc::clone(&sink));

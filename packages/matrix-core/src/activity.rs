@@ -743,7 +743,9 @@ impl Follower {
         let (Ok(room_id), Ok(root)) = (RoomId::parse(room_id), EventId::parse(root)) else { return false };
         let Some(room) = self.account.client().get_room(&room_id) else { return false };
         let Ok((cache, _handles)) = room.event_cache().await else { return false };
-        let replies = cache.find_event_relations(&root, Some(vec![RelationType::Thread])).await;
+        // A later page may hold only what is about replies of an earlier one.
+        let about_it = vec![RelationType::Thread, RelationType::Annotation, RelationType::Replacement];
+        let replies = cache.find_event_relations(&root, Some(about_it)).await;
         let events = replies.unwrap_or_default().into_iter().chain(stored(&room, root.as_str()).await).collect();
         let gained = self.gained(root.as_str(), events);
         self.take_in(&room, gained, false).await
@@ -962,6 +964,12 @@ impl Follower {
         let mut changed = self.feed.forget(room.room_id().as_str(), event_id);
         let edited = self.feed.entries.iter().find(|kept| kept.edit.as_deref() == Some(event_id));
         if let Some(message_id) = edited.map(|kept| kept.entry.message_id.clone()) {
+            // The server's copy of the message may be all that told of the edit.
+            let message = stored(room, &message_id).await;
+            let value = message.and_then(|message| message.raw().deserialize_as_unchecked::<Value>().ok());
+            if value.is_some_and(|value| value["unsigned"]["m.relations"]["m.replace"]["event_id"] == event_id) {
+                fetch(room, &message_id).await;
+            }
             changed |= self.reword(room, &message_id, &Value::Null).await;
         }
         changed
@@ -1073,10 +1081,13 @@ impl Follower {
             return true;
         }
         // In the call the ring was for, if that was just now.
-        if now_ms().saturating_sub(*rang.start()) < FRESH_MS
-            && room.active_room_call_participants().iter().any(|user| user == me)
-        {
-            return true;
+        if now_ms().saturating_sub(*rang.start()) < FRESH_MS {
+            let members = self.account.sticky.members(room.room_id().as_str(), now_ms());
+            if room.active_room_call_participants().iter().any(|user| user == me)
+                || members.iter().any(|member| member.user_id == me.as_str())
+            {
+                return true;
+            }
         }
         let stored = self.account.stored_events(room.room_id(), &ANSWERS).await.unwrap_or_default();
         stored
@@ -1176,15 +1187,17 @@ struct Words {
 async fn words(room: &Room, message: &TimelineEvent) -> Option<Words> {
     let says = |event: &Raw<AnySyncTimelineEvent>| crate::push::preview_of(&event.deserialize().ok()?);
     let (kind, body, _) = says(message.raw())?;
-    let (id, value) = (message.event_id()?, message.raw().deserialize_as_unchecked::<Value>().ok()?);
+    let (id, mut value) = (message.event_id()?, message.raw().deserialize_as_unchecked::<Value>().ok()?);
+    // A message asked of the server tells of its newest edit, which this device may not have.
+    let told = value["unsigned"]["m.relations"]["m.replace"].take();
     let edits = match room.event_cache().await {
         Ok((cache, _handles)) => {
             cache.find_event_relations(id, Some(vec![RelationType::Replacement])).await.unwrap_or_default()
         }
         Err(_) => Vec::new(),
     };
-    let newest = edits.iter().filter_map(|edit| {
-        let mut edit = edit.raw().deserialize_as_unchecked::<Value>().ok()?;
+    let edits = edits.iter().filter_map(|edit| edit.raw().deserialize_as_unchecked::<Value>().ok());
+    let newest = edits.chain([told]).filter_map(|mut edit| {
         let valid = related(&edit, "m.replace") == Some(id.as_str())
             && (&edit["sender"], &edit["type"]) == (&value["sender"], &value["type"])
             && edit["unsigned"]["redacted_because"].is_null();

@@ -233,8 +233,8 @@ see who is typing there.
     one counts once the message is paged in here, with its room or its thread (`Notes::paged`).
     For a fresh reply in a thread the user isn't known to be in, the server is asked once a run:
     they may have written there before this device was signed in.
-  - _Words:_ a message says what its newest edit does, if its author sent it; deleting the edit
-    brings back what it said before. An edit that mentions the user is an entry of its own, at the
+  - _Words:_ a message says what its newest edit does, if its author sent it (a message asked of
+    the server tells of its edit itself); deleting the edit brings back what it said before. An edit that mentions the user is an entry of its own, at the
     edit's time, unless its message mentioned them already.
   - _Missed calls:_ a ring that would ring here (ADR 0009) counts two seconds after it ran out, unless the user answered or
     declined it meanwhile on any device, or is in that call. An answer of

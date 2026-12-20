@@ -150,9 +150,14 @@ impl Home {
             }
             if let Some((_, asked)) = request.lines().next().and_then(|line| line.split_once("/relations/")) {
                 let older = holding.lock().unwrap();
+                // The replies first, then a page of the reactions.
+                if asked.contains("from=reactions") {
+                    let reactions = older.iter().filter(|event| event["type"] == "m.reaction");
+                    return json!({ "chunk": reactions.collect::<Vec<_>>() });
+                }
                 let replies =
                     older.iter().filter(|event| related(event, "m.thread").is_some_and(|root| asked.starts_with(root)));
-                return json!({ "chunk": replies.collect::<Vec<_>>() });
+                return json!({ "chunk": replies.collect::<Vec<_>>(), "next_batch": "reactions" });
             }
             if !request.contains("/sync?") {
                 return json!({ crate::test_server::NOT_FOUND_STATUS: true, "errcode": "M_NOT_FOUND", "error": "none" });
@@ -347,6 +352,43 @@ async fn a_reaction_to_an_edited_message_should_show_its_new_words() {
 }
 
 #[tokio::test]
+async fn a_message_asked_of_the_server_should_say_what_its_edit_does_until_that_is_deleted() {
+    let home = Home::new().await;
+    let mine = text("$mine", "a", 9_000, "shiped");
+    let mut edited = mine.clone();
+    edited["unsigned"] = json!({ "m.relations": { "m.replace": edit("$edit", "a", 8_000, "$mine", "shipped") } });
+    home.older.lock().unwrap().push(edited);
+    let mut feed = home.follow();
+    home.happens(vec![reaction("$1", "b", 2_000, "$mine")]).await;
+    assert_eq!(feed.bodies().await, ["shipped"]);
+    // Another finds the message stored.
+    home.happens(vec![reaction("$2", "c", 1_000, "$mine")]).await;
+    assert_eq!(feed.bodies().await, ["shipped", "shipped"]);
+    *home.older.lock().unwrap() = vec![mine];
+    home.happens(vec![deletion("$gone", "a", "$edit")]).await;
+    assert_eq!(feed.bodies().await, ["shiped", "shiped"]);
+}
+
+#[tokio::test]
+async fn a_call_joined_on_a_device_only_the_servers_snapshot_tells_of_should_not_be_missed() {
+    let home = Home::new().await;
+    home.account.rtc_answered(Some("https://livekit.example.org".into()));
+    let content = json!({
+        "slot_id": "m.call#ROOM", "application": { "type": "m.call" }, "msc4354_sticky_key": "laptop",
+        "transports": { "published": [
+            { "type": "livekit", "livekit_service_url": "https://jwt.example.org", "livekit_alias": "!room" },
+        ] },
+        "member": { "id": "laptop", "device_id": "LAPTOP", "user_id": "@a:example.org", "membership": "join" },
+    });
+    let mut laptop = event("$laptop", "a", 50_000, "org.matrix.msc4143.rtc.member", content);
+    laptop["msc4354_sticky"] = json!({ "duration_ms": 3_600_000 });
+    assert!(home.account.sticky.heard(ROOM, &laptop, true, now_ms()).is_some());
+    let mut feed = home.follow();
+    home.happens(vec![ring("$ring", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn a_mention_should_come_once_it_is_readable() {
     let home = Home::new().await;
     let mut feed = home.follow();
@@ -415,13 +457,20 @@ async fn a_page_of_a_threads_older_replies_should_bring_what_was_about_the_users
     ])
     .await;
     assert_eq!(feed.events().await, Vec::<String>::new());
-    *home.older.lock().unwrap() = vec![in_thread(text("$wrote", "a", minutes(40), "me too"), "$root"), root];
+    let wrote = in_thread(text("$wrote", "a", minutes(40), "me too"), "$root");
+    *home.older.lock().unwrap() = vec![wrote, root, reaction("$3", "d", minutes(15), "$wrote")];
     let key = crate::TimelineKey::thread(ROOM, "$root");
     let timeline = Arc::new(home.account.timeline(&key).await.unwrap());
     let (_done, done) = tokio::sync::watch::channel(crate::timeline_bootstrap::Progress::Complete);
-    let (sink, id) = (Arc::new(|_| {}), home.account.id().clone());
-    crate::engine::load_history(timeline, done, 20, sink, id, key, &home.account.activity).await.unwrap();
+    let page = || {
+        let (timeline, done, sink) = (Arc::clone(&timeline), done.clone(), Arc::new(|_| {}));
+        let id = home.account.id().clone();
+        crate::engine::load_history(timeline, done, 20, sink, id, key.clone(), &home.account.activity)
+    };
+    page().await.unwrap();
     assert_eq!(feed.events().await, ["$2", "$1"]);
+    page().await.unwrap();
+    assert_eq!(feed.events().await, ["$3", "$2", "$1"]);
 }
 
 #[tokio::test]
