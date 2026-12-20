@@ -71,23 +71,25 @@ export function SwitcherDrawer({ children }: { children: ReactNode }) {
       swipeEnabled={home || open}
       // The whole list: the screen's edge is Android's own Back gesture.
       swipeEdgeWidth={width}
-      renderDrawerContent={() => <SwitcherList open={open} />}
+      renderDrawerContent={() => <SwitcherList open={open} home={home} />}
     >
       {children}
     </Drawer>
   );
 }
 
-function SwitcherList({ open }: { open: boolean }) {
+function SwitcherList({ open, home }: { open: boolean; home: boolean }) {
   const store = useAppStore();
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const accounts = useStore(switcherAccounts, sameJson);
   const mode = useStore((s) => s.switcher);
-  // It keeps what it listed while it slides away.
   const [listed, setListed] = useState<'accounts' | 'spaces'>('spaces');
+  // It keeps what it listed while it slides away; on Home, where a swipe opens it, it waits with
+  // the spaces.
+  const next = mode !== 'closed' ? mode : home ? 'spaces' : listed;
 
-  if (mode !== 'closed' && mode !== listed) setListed(mode);
+  if (next !== listed) setListed(next);
 
   /** Closes the drawer, then opens `href` over the tabs. */
   const go = (href: Parameters<typeof router.push>[0]) => {

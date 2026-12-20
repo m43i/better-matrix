@@ -255,7 +255,7 @@ export function listDrafts(store: Store, account: AccountId): void {
     .catch(() =>
       store.update((s) =>
         updateAccount(s, account, (a) =>
-          a.drafts ? { ...a, drafts: { ...a.drafts, status: 'failed' } } : a,
+          a.drafts?.status === 'reading' ? { ...a, drafts: { ...a.drafts, status: 'failed' } } : a,
         ),
       ),
     );

@@ -78,11 +78,10 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
   const space = active?.scopes.find((scope) => scope.selected)?.space ?? null;
   const fold = switcher === 'spaces' && foldsOthers(accounts);
 
-  const headingOf = ({ summary, unread: count }: SwitcherAccount) => {
+  const nameOf = ({ summary }: SwitcherAccount) => {
     const name = accountName(summary);
-    const label = name ? `${personName(name, nameFormat)} · ${summary.id}` : summary.id;
 
-    return withUnread(label, count);
+    return name ? `${personName(name, nameFormat)} · ${summary.id}` : summary.id;
   };
 
   const scopeRow = (account: SwitcherAccount, scope: SwitcherScope) => (
@@ -105,7 +104,7 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
       isOn={account.active}
       onIsOnChange={() => switchTo(store, account.summary.id)}
     >
-      {rowLabel(account.summary.id, account.unread, 'user')}
+      {rowLabel(nameOf(account), account.unread, 'user')}
     </Toggle>
   );
 
@@ -149,13 +148,16 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
               fold && !account.active ? (
                 <Menu
                   key={account.summary.id}
-                  label={withUnread(account.summary.id, account.unread)}
+                  label={withUnread(nameOf(account), account.unread)}
                   systemImage={icons.user.ios}
                 >
                   {scopes(account)}
                 </Menu>
               ) : (
-                <Section key={account.summary.id} title={headingOf(account)}>
+                <Section
+                  key={account.summary.id}
+                  title={withUnread(nameOf(account), account.unread)}
+                >
                   {scopes(account)}
                 </Section>
               ),
