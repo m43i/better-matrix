@@ -236,7 +236,8 @@ see who is typing there.
     edit's time, unless its message mentioned them already.
   - _Missed calls:_ a ring that would ring here (ADR 0009) counts two seconds after it ran out, unless the user answered or
     declined it meanwhile on any device, or is in that call. An answer of
-    another device heard of later takes the missed call back. What they answered is kept, since
+    another device heard of later takes the missed call back, as does joining the call here once
+    its ring is over (the newest that rang there in the ten minutes before). What they answered is kept, since
     declining may send nothing and a restart meets the ring again; so are the rings not over yet,
     for the next start to file.
   - _Kept_ in the account's store: the newest 100 entries, of events up to 30 days old when met. A

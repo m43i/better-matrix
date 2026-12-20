@@ -389,6 +389,17 @@ async fn what_came_before_the_users_message_was_loaded_should_come_with_it() {
 }
 
 #[tokio::test]
+async fn an_old_edit_that_mentions_should_count_once_its_message_is_loaded() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    let edited = mentioning(edit("$edit", "b", 20 * 60_000, "$1", "hi Ada"));
+    home.happens(vec![edited]).await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    home.happens(vec![text("$1", "b", 40 * 60_000, "hi")]).await;
+    assert_eq!(feed.bodies().await, ["hi Ada"]);
+}
+
+#[tokio::test]
 async fn a_message_readable_together_with_its_edit_should_be_one_mention() {
     let home = Home::new().await;
     let mut feed = home.follow();
@@ -519,6 +530,32 @@ async fn declining_a_group_call_should_leave_the_other_one_missed() {
     let decline = event("$no", "a", 50_000, "org.matrix.msc4310.rtc.decline", json!({ "m.relates_to": relates }));
     home.happens(vec![ring("$first", 60_000, 30_000), ring("$second", 55_000, 10_000), decline]).await;
     assert_eq!(feed.events().await, ["$first"]);
+}
+
+#[tokio::test]
+async fn a_call_joined_after_it_rang_out_should_not_be_missed() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![invite("$earlier", "b", 300_000, 30_000), invite("$ring", "b", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$ring", "$earlier"]);
+    home.account.activity.joined_late(ROOM);
+    assert_eq!(feed.events().await, ["$earlier"]);
+    // For good: after a restart its room's cache brings the ring again.
+    drop(feed);
+    home.account.activity.handled.lock().unwrap().clear();
+    let mut feed = home.follow();
+    home.happens(vec![text("$1", "b", 1_000, "hello")]).await;
+    assert_eq!(feed.events().await, ["$earlier"]);
+}
+
+#[tokio::test]
+async fn a_call_joined_late_before_its_ring_is_heard_of_should_not_be_missed() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    home.account.activity.joined_late(ROOM);
+    home.happens(vec![invite("$earlier", "b", 300_000, 30_000), invite("$ring", "b", 60_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$earlier"]);
 }
 
 #[tokio::test]
@@ -737,7 +774,7 @@ fn entry(timestamp_ms: u64) -> Kept {
         timestamp_ms,
         unseen: false,
     };
-    Kept { entry, edit: None }
+    Kept { entry, edit: None, read: false }
 }
 
 #[test]

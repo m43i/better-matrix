@@ -90,14 +90,14 @@ Date: 2026-11-16
     (`ui/shell/ShellSearch.android.tsx`).
   - _Create:_ the desktop's create menu (a chat, a room where the scope allows, a space from
     Home, a section; `state/create.ts`). Android shows Material 3's floating action button menu at
-    the bottom right of Home, Direct messages and Rooms (`ui/shell/CreateFab.android.tsx`):
+    the bottom right of Home and Direct messages (`ui/shell/CreateFab.android.tsx`):
     labelled buttons above the button, which turns into a close button over a scrim. iOS has no
-    floating button: "+" is a menu in the header of Home and Rooms, and Direct messages has a
+    floating button: "+" is a menu in the header of Home, and Direct messages has a
     button for a new chat beside its filter.
   - Header buttons and menus elsewhere are `Stack.Toolbar` items; Android needs their icons as
     images, so the Material Symbol is drawn to one (`ui/shell/toolbarIcon`). Room lists are as
-    compact as the desktop's sidebar (`#` for rooms, a small avatar for direct chats); the DMs,
-    Rooms and Search tabs and Unread add the latest message once it is known (no empty line
+    compact as the desktop's sidebar (`#` for rooms, a small avatar for direct chats); the DMs
+    and Search tabs and Unread add the latest message once it is known (no empty line
     while it isn't). Rooms keep `#` there too, whatever picture they have. In a conversation, a
     phone puts the read indicator on a line under the read message, at the end of its reactions'
     line when it has some (they keep to that line and scroll under it); only a tablet keeps the

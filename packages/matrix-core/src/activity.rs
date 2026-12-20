@@ -139,6 +139,8 @@ pub(crate) struct Notes {
     changed: tokio::sync::Notify,
     /// When the user answered or declined rings, with their room: a decline may send nothing.
     handled: Mutex<Vec<Handled>>,
+    /// The rooms whose call the user joined once its ring was over, with when.
+    late: Mutex<Vec<(String, u64)>>,
 }
 
 impl Notes {
@@ -151,6 +153,14 @@ impl Notes {
     pub(crate) fn call_handled(&self, room_id: &str) {
         self.handled_at(room_id, now_ms(), None);
         // Kept at once: a phone may end the app right after.
+        self.refresh();
+    }
+
+    /// The user answered a call in a room once its ring was over, and is joining it.
+    pub(crate) fn joined_late(&self, room_id: &str) {
+        if let Ok(mut late) = self.late.lock() {
+            late.push((room_id.to_owned(), now_ms()));
+        }
         self.refresh();
     }
 
@@ -258,6 +268,9 @@ struct Kept {
     entry: Activity,
     /// The edit its words are from, if its message was edited.
     edit: Option<String>,
+    /// The user read that far in its room or thread, which nothing takes back.
+    #[serde(skip)]
+    read: bool,
 }
 
 /// The feed as the store keeps it, newest first.
@@ -551,7 +564,7 @@ pub(crate) async fn follow(account: Account, sink: Arc<dyn EventSink>) {
                         && follower.feed.entries.iter().any(|kept| kept.entry.room_id == update.room_id.as_str())
                 });
             }
-            () = notes.changed.notified() => {}
+            () = notes.changed.notified() => follower.join_late(),
             () = lapsed => follower.end_rings().await,
             // Time to tell the server again what it missed.
             () = tokio::time::sleep(retry), if notes.untold() => news = false,
@@ -698,7 +711,7 @@ impl Follower {
 
     /// Takes in events of a room, with what was about them and is here already: the user's own
     /// message may be paged in or become readable after the reactions and replies to it, another
-    /// one become readable (`late`) after its edit. Whether it changed the feed.
+    /// one after its edit. `late` when they became readable. Whether it changed the feed.
     async fn take_in(&mut self, room: &Room, events: Vec<TimelineEvent>, late: bool) -> bool {
         let Ok((cache, _handles)) = room.event_cache().await else { return false };
         let me = room.own_user_id().as_str();
@@ -706,6 +719,7 @@ impl Follower {
             let value = event.raw().deserialize_as_unchecked::<Value>().ok()?;
             Some((event, value))
         };
+        let old = now_ms().saturating_sub(FRESH_MS);
         let mut threads = HashSet::new();
         let mut all: Vec<_> = events.into_iter().filter_map(parsed).collect();
         let mut waited = Vec::new();
@@ -716,7 +730,8 @@ impl Follower {
             let mine = value["sender"] == me;
             let about_it = if mine {
                 vec![RelationType::Annotation, RelationType::Thread]
-            } else if late {
+            } else if late || value["origin_server_ts"].as_u64().is_some_and(|sent| sent < old) {
+                // A fresh edit asks for what it edits itself.
                 vec![RelationType::Replacement]
             } else {
                 continue;
@@ -908,11 +923,12 @@ impl Follower {
             timestamp_ms: event["origin_server_ts"].as_u64().unwrap_or_default(),
             unseen: false,
         };
-        self.feed.add(Kept { entry, edit: told.says.edit })
+        self.feed.add(Kept { entry, edit: told.says.edit, read: false })
     }
 
     /// Adds the calls that rang out unanswered.
     async fn end_rings(&mut self) {
+        self.join_late();
         let now = now_ms();
         let (over, ringing) = std::mem::take(&mut self.ringing).into_iter().partition(|ring| *ring.rang.end() <= now);
         self.ringing = ringing;
@@ -931,6 +947,32 @@ impl Follower {
             self.add(&ring.room, &ring.event, told).await;
         }
         self.keep().await;
+    }
+
+    /// Counts the calls the user joined once their ring was over as answered: the newest that rang
+    /// in the room just before. One this device hasn't heard of yet waits for it.
+    fn join_late(&mut self) {
+        let notes = Arc::clone(&self.account.activity);
+        let late = notes.late.lock().map(|mut late| std::mem::take(&mut *late)).unwrap_or_default();
+        for (room_id, at) in late.into_iter().filter(|(_, at)| now_ms().saturating_sub(*at) < FRESH_MS) {
+            let just_before = at.saturating_sub(FRESH_MS)..=at;
+            let ringing = self.ringing.iter().filter(|ring| ring.room.room_id().as_str() == room_id);
+            let ringing = ringing.filter_map(|ring| Some((*ring.rang.start(), ring.event["event_id"].as_str()?)));
+            let missed = self
+                .feed
+                .entries
+                .iter()
+                .map(|kept| &kept.entry)
+                .filter(|entry| matches!(entry.kind, ActivityKind::MissedCall { .. }) && entry.room_id == room_id);
+            let missed = missed.map(|entry| (entry.timestamp_ms, entry.event_id.as_str()));
+            let newest = ringing.chain(missed).filter(|(rang, _)| just_before.contains(rang)).max();
+            if let Some(id) = newest.map(|(_, id)| id.to_owned()) {
+                notes.handled_at(&room_id, at, Some(&id));
+                self.feed.forget(&room_id, &id);
+            } else if let Ok(mut late) = notes.late.lock() {
+                late.push((room_id, at));
+            }
+        }
     }
 
     /// Remembers that a call was answered or declined: nothing may tell later, as when being in
@@ -1000,30 +1042,30 @@ impl Follower {
             self.feed.handled = handled;
             self.keep().await;
         }
-        let mut read: HashMap<(&str, Option<&str>), Option<u64>> = HashMap::new();
+        let mut places: HashMap<(String, Option<String>), Option<u64>> = HashMap::new();
         let mut shown = Vec::with_capacity(self.feed.entries.len());
-        for Kept { entry, .. } in &self.feed.entries {
+        for Kept { entry, read, .. } in &mut self.feed.entries {
             let room = RoomId::parse(&entry.room_id).ok().and_then(|id| self.account.client().get_room(&id));
             let Some(room) = room.filter(|room| room.state() == matrix_sdk::RoomState::Joined) else { continue };
             if self.ignored.contains(&entry.person.id) {
                 continue;
             }
-            let mut unseen = entry.timestamp_ms > seen_ms;
-            if unseen {
-                let place = (entry.room_id.as_str(), entry.thread.as_deref());
-                let read_ms = match read.get(&place) {
+            let newer = entry.timestamp_ms > seen_ms;
+            if newer && !*read {
+                let place = (entry.room_id.clone(), entry.thread.clone());
+                let read_ms = match places.get(&place) {
                     Some(read_ms) => *read_ms,
                     None => {
-                        let reads = self.account.reads.of(place.0);
-                        let root = place.1.and_then(|root| EventId::parse(root).ok());
+                        let reads = self.account.reads.of(&place.0);
+                        let root = place.1.as_deref().and_then(|root| EventId::parse(root).ok());
                         let read_ms = crate::timeline::read_up_to(&room, &reads, root.as_ref()).await;
-                        read.insert(place, read_ms);
+                        places.insert(place, read_ms);
                         read_ms
                     }
                 };
-                unseen = read_ms.is_none_or(|read_ms| entry.timestamp_ms > read_ms);
+                *read = read_ms.is_some_and(|read_ms| entry.timestamp_ms <= read_ms);
             }
-            shown.push(Activity { unseen, ..entry.clone() });
+            shown.push(Activity { unseen: newer && !*read, ..entry.clone() });
         }
         if self.reported.as_ref() != Some(&shown) {
             self.sink.emit(Event::Activity { account: self.account.id().clone(), entries: shown.clone() });

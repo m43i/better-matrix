@@ -3039,6 +3039,7 @@ impl State {
                     // rings), but the room's call may still be under way: answering joins it.
                     (Ok(found), None) => match self.lapsed_answer(&found, &account, &room_id) {
                         LapsedAnswer::Join => {
+                            found.activity.joined_late(&room_id);
                             self.start_call(found, room_id, crate::calls::Start::Rtc { video });
                             Ok(())
                         }
