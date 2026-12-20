@@ -66,6 +66,14 @@ fn receipt(id: &str, thread: &str) -> Value {
     } } })
 }
 
+/// A group call rings.
+fn ring(id: &str, age_ms: u64, lifetime: u64) -> Value {
+    let content = json!({
+        "sender_ts": now_ms() - age_ms, "lifetime": lifetime, "notification_type": "ring", "m.mentions": { "room": true },
+    });
+    event(id, "b", age_ms, "org.matrix.msc4075.rtc.notification", content)
+}
+
 fn answer(age_ms: u64) -> Value {
     let content =
         json!({ "call_id": "call", "party_id": "Q", "version": "1", "answer": { "type": "answer", "sdp": "v=0" } });
@@ -389,6 +397,49 @@ async fn what_came_before_the_users_message_was_loaded_should_come_with_it() {
 }
 
 #[tokio::test]
+async fn a_reply_should_count_in_a_thread_the_user_wrote_in_before_this_device() {
+    let root = |id: &str, joined: bool| {
+        let mut root = text(id, "c", 40 * 60_000, "what do you think?");
+        root["unsigned"] = json!({ "m.relations": { "m.thread": {
+            "count": 2, "current_user_participated": joined, "latest_event": text("$last", "b", 60_000, "yes"),
+        } } });
+        root
+    };
+    let replies = || {
+        vec![
+            // Too old to ask the server about its thread.
+            in_thread(text("$1", "b", 20 * 60_000, "one"), "$joined"),
+            in_thread(text("$2", "b", 2_000, "two"), "$joined"),
+            in_thread(text("$3", "b", 1_000, "three"), "$other"),
+        ]
+    };
+    for stored_first in [false, true] {
+        let home = Home::new().await;
+        *home.older.lock().unwrap() = vec![root("$joined", true), root("$other", false)];
+        if stored_first {
+            home.happens([vec![root("$joined", true), root("$other", false)], replies()].concat()).await;
+            assert_eq!(home.follow().events().await, ["$2"]);
+        } else {
+            let mut feed = home.follow();
+            home.happens(replies()).await;
+            assert_eq!(feed.events().await, ["$2"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_mention_met_by_its_edit_first_should_be_one_entry() {
+    let home = Home::new().await;
+    let message = mentioning(text("$1", "b", 2_000, "hi Ada"));
+    home.older.lock().unwrap().push(message.clone());
+    let mut feed = home.follow();
+    home.happens(vec![mentioning(edit("$edit", "b", 1_000, "$1", "hi there Ada"))]).await;
+    assert_eq!(feed.bodies().await, ["hi there Ada"]);
+    home.happens(vec![message]).await;
+    assert_eq!(feed.events().await, ["$1"]);
+}
+
+#[tokio::test]
 async fn an_old_edit_that_mentions_should_count_once_its_message_is_loaded() {
     let home = Home::new().await;
     let mut feed = home.follow();
@@ -519,13 +570,8 @@ async fn a_call_joined_in_element_call_should_not_be_missed_although_the_user_le
 #[tokio::test]
 async fn declining_a_group_call_should_leave_the_other_one_missed() {
     let home = Home::new().await;
+    home.account.rtc_answered(Some("https://livekit.example.org".into()));
     let mut feed = home.follow();
-    let ring = |id: &str, age_ms: u64, lifetime: u64| {
-        let content = json!({
-            "sender_ts": now_ms() - age_ms, "lifetime": lifetime, "notification_type": "ring", "m.mentions": { "room": true },
-        });
-        event(id, "b", age_ms, "org.matrix.msc4075.rtc.notification", content)
-    };
     let relates = json!({ "rel_type": "m.reference", "event_id": "$second" });
     let decline = event("$no", "a", 50_000, "org.matrix.msc4310.rtc.decline", json!({ "m.relates_to": relates }));
     home.happens(vec![ring("$first", 60_000, 30_000), ring("$second", 55_000, 10_000), decline]).await;
@@ -571,6 +617,25 @@ async fn a_call_joined_late_before_its_ring_is_heard_of_should_not_be_missed() {
     home.account.activity.joined_late(ROOM);
     home.happens(vec![invite("$earlier", "b", 300_000, 30_000), invite("$ring", "b", 60_000, 30_000)]).await;
     assert_eq!(feed.events().await, ["$earlier"]);
+}
+
+#[tokio::test]
+async fn a_group_call_should_wait_for_the_call_service_to_be_missed() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    home.happens(vec![ring("$ring", 60_000, 30_000), invite("$invite", "b", 70_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$invite"]);
+    home.account.rtc_answered(Some("https://livekit.example.org".into()));
+    assert_eq!(feed.events().await, ["$ring", "$invite"]);
+}
+
+#[tokio::test]
+async fn a_group_call_the_homeserver_offers_no_service_for_should_not_be_missed() {
+    let home = Home::new().await;
+    home.account.rtc_answered(None);
+    let mut feed = home.follow();
+    home.happens(vec![ring("$ring", 60_000, 30_000), invite("$invite", "b", 70_000, 30_000)]).await;
+    assert_eq!(feed.events().await, ["$invite"]);
 }
 
 #[tokio::test]

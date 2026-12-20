@@ -871,9 +871,13 @@ impl Account {
     }
 
     /// Whether the call service lookup has answered: until then, no service isn't "none".
-    #[cfg(feature = "native-media")]
     pub(crate) fn rtc_looked_up(&self) -> bool {
         self.rtc.borrow().is_some()
+    }
+
+    /// Hears the call service lookup's answers.
+    pub(crate) fn rtc_answers(&self) -> tokio::sync::watch::Receiver<Option<Option<String>>> {
+        self.rtc.subscribe()
     }
 
     /// The LiveKit service the homeserver names for calls, once the lookup answers, waiting for it
@@ -887,7 +891,7 @@ impl Account {
     }
 
     /// Keeps what the call service lookup answered.
-    #[cfg(feature = "native-media")]
+    #[cfg(any(test, feature = "native-media"))]
     pub(crate) fn rtc_answered(&self, service: Option<String>) {
         self.rtc.send_replace(Some(service));
     }

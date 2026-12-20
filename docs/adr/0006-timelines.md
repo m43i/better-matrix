@@ -231,6 +231,8 @@ see who is typing there.
     messages only the store still holds), with the edits that waited for it. A reaction or reply
     needs the message it is about: a fresh one may ask the server for it and stores it, an older
     one counts once the message is paged in here.
+    For a fresh reply in a thread the user isn't known to be in, the server is asked once a run:
+    they may have written there before this device was signed in.
   - _Words:_ a message says what its newest edit does, if its author sent it; deleting the edit
     brings back what it said before. An edit that mentions the user is an entry of its own, at the
     edit's time, unless its message mentioned them already.
@@ -239,7 +241,8 @@ see who is typing there.
     another device heard of later takes the missed call back, as does joining the call here once
     its ring is over (the newest that rang there in the ten minutes before). What they answered is kept, since
     declining may send nothing and a restart meets the ring again; so are the rings not over yet,
-    for the next start to file.
+    for the next start to file. A group call isn't missed where the homeserver offers no service
+    for them; until that is known, it waits.
   - _Kept_ in the account's store: the newest 100 entries, of events up to 30 days old when met. A
     deleted message takes its entries along. Rooms the user left and people they ignore are left
     out as it is reported; the apps leave out whom an ignore still being saved names (ADR 0011).
