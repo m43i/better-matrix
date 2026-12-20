@@ -34,7 +34,15 @@ export default function DraftsScreen() {
     return data ? listedDrafts(data) : [];
   }, shallow);
 
-  const status = useStore((s) => accountOf(s, account)?.drafts?.status ?? 'reading');
+  // Which drafts to list depends on the rooms the account is in, known a moment after it starts.
+  const status = useStore((s) => {
+    const data = accountOf(s, account);
+
+    return data?.drafts && (data.roomsLoaded || data.drafts.status === 'failed')
+      ? data.drafts.status
+      : 'reading';
+  });
+
   useEffect(() => listDrafts(store, account), [store, account]);
 
   return (
