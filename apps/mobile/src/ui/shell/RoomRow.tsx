@@ -8,7 +8,7 @@
 import type { AccountId, Message, RoomSummary } from '@better-matrix/matrix-native/types';
 import { usePersonName, useRoomName } from '../displayNames';
 import { router } from 'expo-router';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
@@ -125,7 +125,7 @@ export const RoomRow = memo(function RoomRow({
       onPress={onPress ?? (() => router.push(routes.room(account, room.room_id)))}
       onLongPress={() => router.push(routes.roomMenu(account, room.room_id))}
       delayLongPress={350}
-      style={detailed ? styles.detailed : styles.compact}
+      style={detailed ? styles.detailed : compactRow}
     >
       {detailed ? (
         <>
@@ -178,7 +178,7 @@ export const RoomRow = memo(function RoomRow({
         </>
       ) : (
         <>
-          <View style={styles.leading}>
+          <CompactLeading>
             {room.note_to_self ? (
               <Icon name="note" size={18} color={palette.textMuted} />
             ) : direct ? (
@@ -200,7 +200,7 @@ export const RoomRow = memo(function RoomRow({
                 #
               </Text>
             )}
-          </View>
+          </CompactLeading>
           {name}
           {status}
           <Badge count={badge} mention={room.mentions > 0} />
@@ -209,6 +209,11 @@ export const RoomRow = memo(function RoomRow({
     </Touchable>
   );
 });
+
+/** What a compact row starts with, centred in the column all of them share. */
+export function CompactLeading({ children }: { children: ReactNode }) {
+  return <View style={styles.leading}>{children}</View>;
+}
 
 const styles = StyleSheet.create({
   compact: {
@@ -245,3 +250,6 @@ const styles = StyleSheet.create({
   tag: { flexShrink: 0, maxWidth: 120, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 },
   preview: { flex: 1, fontSize: 13 },
 });
+
+/** A compact row's layout, for the rows beside the rooms too. */
+export const compactRow = styles.compact;

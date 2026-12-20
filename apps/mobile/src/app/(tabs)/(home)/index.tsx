@@ -37,7 +37,7 @@ import { EmptyState, Touchable } from '../../../ui/components';
 import { Icon } from '../../../ui/icons';
 import { CreateFab } from '../../../ui/shell/CreateFab';
 import { useHeaderInset } from '../../../ui/shell/header';
-import { HomeTiles } from '../../../ui/shell/HomeTiles';
+import { HomeRows } from '../../../ui/shell/HomeRows';
 import { RoomRow } from '../../../ui/shell/RoomRow';
 import { useNow } from '../../../ui/shell/useNow';
 import { SectionHeader } from '../../../ui/shell/SectionHeader';
@@ -127,7 +127,7 @@ export default function HomeScreen() {
       <EndedSessions />
       <SecurityBanner />
       <CallBar />
-      <HomeTiles account={id} />
+      <HomeRows account={id} />
       {notes ? (
         <RoomRow account={id} room={notes} last={lastMessage(account, notes.room_id)} now={now} />
       ) : null}

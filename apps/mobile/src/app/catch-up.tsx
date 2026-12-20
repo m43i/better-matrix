@@ -1,4 +1,4 @@
-// Catch up, from Home's tile: the account's unread conversations as a deck of cards. A swipe to
+// Catch up, from Home's row: the account's unread conversations as a deck of cards. A swipe to
 // the right marks one read, to the left leaves it unread; the buttons do the same.
 
 import type { AccountId, RoomSummary } from '@better-matrix/matrix-native/types';

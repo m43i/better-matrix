@@ -32,7 +32,7 @@ export default function ActivityScreen() {
 function Feed({ account }: { account: AccountData }) {
   const now = useNow();
   const id = account.summary.id;
-  // In the tab's address, so Home's Threads tile opens it filtered.
+  // In the tab's address, so Home's Threads row opens it filtered.
   const { show } = useLocalSearchParams<{ show?: string }>();
 
   const filter: HeaderFilterProps<ActivityFilter> = {

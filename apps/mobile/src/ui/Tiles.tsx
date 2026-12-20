@@ -1,5 +1,5 @@
-// Tiles in a row at the top of a screen, each leading to a place of its own (Home's, a room's
-// details): an icon over its name, and how much waits there.
+// Tiles in a row at the top of a room's details, each leading to a place of its own: an icon over
+// its name, and how much is there.
 
 import { type Href, router } from 'expo-router';
 import type { ReactNode } from 'react';

@@ -1,4 +1,4 @@
-// The Drafts page, from Home's tile: every message the user started on this account and hasn't
+// The Drafts page, from Home's row: every message the user started on this account and hasn't
 // sent, the one written last first, as the desktop's page lists them. A row opens its room (or
 // thread) with the draft back in the composer; its bin, once confirmed, throws the draft away.
 

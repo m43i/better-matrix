@@ -101,11 +101,11 @@ export const routes = {
     pathname: '/add-widget',
     params: { account, roomId },
   }),
-  /** The messages started on an account and not sent, from Home's tile. */
+  /** The messages started on an account and not sent, from Home's row. */
   drafts: (account: AccountId): Href => ({ pathname: '/drafts', params: { account } }),
-  /** The account's unread conversations as cards, from Home's tile. */
+  /** The account's unread conversations as cards, from Home's row. */
   catchUp: (account: AccountId): Href => ({ pathname: '/catch-up', params: { account } }),
-  /** The messages the account saved, from Home's tile. */
+  /** The messages the account saved, from Home's row. */
   saved: (account: AccountId): Href => ({ pathname: '/saved-messages', params: { account } }),
   /** File actions over an attachment preview. */
   attachmentActions: (

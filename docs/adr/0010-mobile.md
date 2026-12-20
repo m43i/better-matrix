@@ -69,13 +69,15 @@ Date: 2026-11-16
     invitations. Looking at the tab with the app in front sees what it lists (`useSeen`), short
     of an unseen entry the filter hides (`seenUpTo`); what was new stays marked until the user
     leaves the tab. An entry opens its message, in its thread if it is in one. A mention in a thread
-    is listed under the replies too: answering someone there mentions them. The filter is in the tab's address, so Home's Threads tile opens it on replies.
+    is listed under the replies too: answering someone there mentions them. The filter is in the tab's address, so Home's Threads row opens it on replies.
   - _Home_ lists every conversation of its scope once (`homeSections`): those wanting attention in
     an Unread section on top, with their latest message, the rest in their own sections (a room
     in several shows in the first); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
-    room in its section. Above them, tiles open Catch up, the replies in the account's threads
-    (Activity, filtered), its Drafts page (read once with
-    `ListDrafts`, then kept by each write, as on the desktop) and Saved messages. Unlike the
+    room in its section. Above them, rows drawn as the rooms' (`HomeRows`) open Catch up,
+    the replies in the account's threads (Activity, filtered), its Drafts page (read once with
+    `ListDrafts`, then kept by each write, as on the desktop) and Saved messages; what waits in the
+    first two has a room's badge and bold name, the drafts are only counted. They were tiles first,
+    which matched nothing around them and shrank longer names to fit. Unlike the
     desktop, Home and spaces show no greeting, space summary or caught-up card: on a phone they
     took the height the rooms need.
   - _Catch up_ (`state/catchUp.ts`, `ui/catchUp`)_:_ the account's unread conversations, whatever
@@ -92,8 +94,8 @@ Date: 2026-11-16
     a screen of its own (`room-threads`, `pinned-messages`, `room-files`, `room-people`; `inRoom`
     empties all but the pinned ones once the user left the room), then
     what is done often (call, search in the room, notifications, invite, share its link), then
-    the rest as a list, with Leave and Report last. Tiles are shared with Home (`ui/Tiles`), the
-    search in a room with the Search tab's messages (`useMessageSearch`, `MessageHitRow`).
+    the rest as a list, with Leave and Report last. The search in a room shares the Search tab's
+    messages (`useMessageSearch`, `MessageHitRow`).
   - _Swipes:_ a direct chat's row swipes right to mark it read or unread and left to mute it or let
     it notify (`SwipeRow`); its long-press sheet has both too.
   - _Status message:_ the account menu opens an editor: the emoji the message starts with as a
