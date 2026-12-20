@@ -104,13 +104,12 @@ export function RoomCard({
         </View>
       ) : content.kind === 'loading' ? (
         <EmptyState loading title={t('timeline.loading')} />
-      ) : !content.threads && content.messages.length === 0 ? (
-        <EmptyState icon="chat" title={t('mobile.shell.catch_up_elsewhere')} />
       ) : (
         <>
           {content.threads ? (
             <UnreadThread account={account} roomId={roomId} unread={content.threads} inset={0} />
           ) : null}
+          {content.more ? <EmptyState icon="chat" title={t('mobile.shell.catch_up_more')} /> : null}
           <ScrollView contentContainerStyle={styles.messages}>
             {content.messages.map((message) => (
               <Pressable

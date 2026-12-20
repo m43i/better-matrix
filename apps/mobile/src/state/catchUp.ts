@@ -24,8 +24,9 @@ export const NEW_DECK: Deck = { left: [], decided: {}, turns: {} };
 
 /** The deck once `unread` are the conversations to catch up on; the same one when nothing changed. */
 export function dealt(deck: Deck, unread: readonly string[]): Deck {
-  const decided = Object.entries(deck.decided).filter(([id]) => unread.includes(id));
-  const left = deck.left.filter((id) => unread.includes(id));
+  const still = new Set(unread);
+  const decided = Object.entries(deck.decided).filter(([id]) => still.has(id));
+  const left = deck.left.filter((id) => still.has(id));
   const known = new Set([...left, ...decided.map(([id]) => id)]);
   const added = unread.filter((id) => !known.has(id));
 
@@ -66,7 +67,13 @@ export function keptUnread(deck: Deck): number {
 export type CardContent =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'shown'; threads: UnreadThreads | null; messages: Message[] };
+  | {
+      kind: 'shown';
+      threads: UnreadThreads | null;
+      messages: Message[];
+      /** More is unread than shows: which messages those are can't be told. */
+      more: boolean;
+    };
 
 /**
  * What is new in a conversation. Not from a timeline still opening, or that couldn't be: it keeps
@@ -82,7 +89,7 @@ export function cardContent(
 
   if (timeline.opening) return { kind: 'loading' };
   const threads = unreadThreads(timeline.entries, ignored, latest);
-  const messages = newMessages(timeline, unread, threads?.count ?? 0);
+  const messages = newMessages(timeline, unread, threads !== null);
 
   if (!threads && messages.length === 0) {
     if (timeline.historyError !== null) return { kind: 'failed' };
@@ -92,18 +99,20 @@ export function cardContent(
       return { kind: 'loading' };
   }
 
-  return { kind: 'shown', threads, messages };
+  const more = messages.length === 0 && unread > (threads?.count ?? 0);
+
+  return { kind: 'shown', threads, messages, more };
 }
 
 /**
  * The messages to show, oldest first: those after where the user read to, or the newest `unread`
- * while that isn't loaded, at least the newest one (a conversation the user marked unread)
- * unless what is unread is in `threads`. None when what is unread is in a thread not loaded.
+ * while that isn't loaded, at least the newest one (a conversation the user marked unread). With
+ * something unread `inThreads` the count doesn't say how many: the replies are in it.
  */
 function newMessages(
   { entries, readBoundary }: Timeline,
   unread: number,
-  threads: number,
+  inThreads: boolean,
 ): Message[] {
   const messages = (from: readonly TimelineEntry[]) =>
     from.flatMap((entry) => (entry.kind.type === 'Message' ? [entry.kind.data] : []));
@@ -115,14 +124,14 @@ function newMessages(
     marker >= 0 || readBoundary.kind !== 'loaded'
       ? marker
       : entries.findIndex(
-          ({ kind }) => kind.type === 'Message' && kind.data.event_id === readBoundary.eventId,
+          ({ kind }) =>
+            (kind.type === 'Message' || kind.type === 'Hidden') &&
+            kind.data.event_id === readBoundary.eventId,
         );
 
   const since = read < 0 ? [] : messages(entries.slice(read + 1));
 
-  if (since.length > 0 || (read >= 0 && (threads > 0 || unread > 0))) return since;
-  // At least one message is unread in each of the threads.
-  const newest = Math.max(unread - threads, threads > 0 ? 0 : 1);
+  if (since.length > 0 || inThreads || (read >= 0 && unread > 0)) return since;
 
-  return newest > 0 ? messages(entries).slice(-newest) : [];
+  return messages(entries).slice(-Math.max(unread, 1));
 }

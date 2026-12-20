@@ -40,6 +40,6 @@
   "mobile.shell.catch_up_keep": "Keep unread",
   "mobile.shell.catch_up_kept.one": "{{count}} conversation kept unread",
   "mobile.shell.catch_up_kept.other": "{{count}} conversations kept unread",
-  "mobile.shell.catch_up_elsewhere": "What’s new can’t be shown here. Open the conversation to see it.",
+  "mobile.shell.catch_up_more": "Not everything new can be shown here. Open the conversation to see it.",
   "mobile.shell.catch_up_failed": "Couldn't mark {{room}} as read. It comes up again."
 }

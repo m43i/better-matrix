@@ -40,6 +40,6 @@
   "mobile.shell.catch_up_keep": "Laisser non lu",
   "mobile.shell.catch_up_kept.one": "{{count}} conversation laissée non lue",
   "mobile.shell.catch_up_kept.other": "{{count}} conversations laissées non lues",
-  "mobile.shell.catch_up_elsewhere": "La nouveauté ne peut pas être affichée ici. Ouvrez la conversation pour la voir.",
+  "mobile.shell.catch_up_more": "Toutes les nouveautés ne peuvent pas être affichées ici. Ouvrez la conversation pour les voir.",
   "mobile.shell.catch_up_failed": "Impossible de marquer {{room}} comme lu. La carte revient."
 }

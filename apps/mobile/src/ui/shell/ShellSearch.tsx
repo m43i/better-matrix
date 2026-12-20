@@ -37,7 +37,8 @@ export function ShellSearch({
   useEffect(() => {
     if (!autoFocus) return;
 
-    const stop = navigation.addListener('transitionEnd', () => {
+    const stop = navigation.addListener('transitionEnd', ({ data }) => {
+      if (data.closing) return;
       stop();
       bar.current?.focus();
     });

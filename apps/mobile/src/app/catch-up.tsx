@@ -43,7 +43,7 @@ export default function CatchUpScreen() {
     >
       <Stack.Screen options={{ title: t('mobile.shell.catch_up') }} />
       {loaded ? (
-        <Cards account={account} rooms={rooms ?? []} />
+        <Cards key={account} account={account} rooms={rooms ?? []} />
       ) : (
         <EmptyState loading title={t('sidebar.syncing')} />
       )}

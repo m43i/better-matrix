@@ -18,6 +18,9 @@ export function inRoom(Screen: ComponentType<InRoomProps>) {
     const { account, roomId } = useLocalSearchParams<{ account: string; roomId: string }>();
     const joined = useStore((s) => room(s, account, roomId) !== undefined);
 
-    return joined ? <Screen account={account} roomId={roomId} /> : null;
+    // A link may bring another room or account to the same screen: nothing of the last one stays.
+    return joined ? (
+      <Screen key={`${account} ${roomId}`} account={account} roomId={roomId} />
+    ) : null;
   };
 }

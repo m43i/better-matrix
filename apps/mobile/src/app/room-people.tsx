@@ -37,7 +37,8 @@ function RoomPeople({ account, roomId }: InRoomProps) {
 
   // Sync changing who is in the room drops the list (a request approved, someone unbanned): it is
   // asked for again while the screen shows.
-  const gone = members === undefined;
+  // A list may hold some of them only, as an invitation from elsewhere left it.
+  const gone = !members?.complete;
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (gone && !failed) listAllMembers(store, account, roomId, () => setFailed(true));

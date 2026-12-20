@@ -1,6 +1,6 @@
 // Searching one room's messages, from its details, with the Search tab's field and rows.
 
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { FlatList } from 'react-native';
 
@@ -10,13 +10,15 @@ import { shallow, useStore } from '../state/react';
 import { account as accountOf, room as roomOf } from '../state/selectors';
 import { Divider, EmptyState } from '../ui/components';
 import { useRoomName } from '../ui/displayNames';
+import { inRoom, type InRoomProps } from '../ui/inRoom';
 import { MessageHitRow } from '../ui/shell/MessageHitRow';
 import { ShellSearch } from '../ui/shell/ShellSearch';
 import { useMessageSearch } from '../ui/shell/useMessageSearch';
 import { useNow } from '../ui/shell/useNow';
 
-export default function RoomSearchScreen() {
-  const { account, roomId } = useLocalSearchParams<{ account: string; roomId: string }>();
+export default inRoom(RoomSearch);
+
+function RoomSearch({ account, roomId }: InRoomProps) {
   const name = useRoomName(useStore((s) => roomOf(s, account, roomId)));
   const [term, setTerm] = useState('');
   const search = useMessageSearch(account, term, roomId);

@@ -1,6 +1,6 @@
 import type { ThreadSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
 
-import { message } from '../../test/fixtures';
+import { hiddenEntry, message } from '../../test/fixtures';
 import { cardContent, dealt, decide, keptUnread, NEW_DECK, undecide } from '../catchUp';
 import { EMPTY_TIMELINE } from '../reducer';
 import type { Timeline } from '../types';
@@ -102,13 +102,32 @@ describe('a card', () => {
   });
 
   it('should not show a message already read when what is unread is in a thread not loaded', () => {
-    expect(shown([said('$1'), said('$2')], 1, readTo('$2'))).toEqual([]);
+    expect(content([said('$1'), said('$2')], 1, readTo('$2'))).toMatchObject({
+      messages: [],
+      more: true,
+    });
   });
 
   it('should show new messages beside an unread thread', () => {
     const entries = [said('$1', {}), said('$2'), said('$3')];
-    expect(shown(entries, 2)).toEqual(['$3']);
-    expect(shown(entries, 4, readTo('$1'))).toEqual(['$2', '$3']);
+    expect(content(entries, 4, readTo('$1'))).toMatchObject({
+      messages: [{ event_id: '$2' }, { event_id: '$3' }],
+      more: false,
+    });
+  });
+
+  it('should not take unread replies of a thread for messages when it was read to is not here', () => {
+    const entries = [said('$1', {}), said('$2'), said('$3')];
+    const boundary = { kind: 'unresolved', eventId: '$reply' } as const;
+    expect(content(entries, 2, { readBoundary: boundary })).toMatchObject({
+      threads: { root: '$1' },
+      messages: [],
+      more: true,
+    });
+  });
+
+  it('should know where the user read to from a message that is hidden', () => {
+    expect(shown([said('$1'), hiddenEntry('2'), said('$3')], 2, readTo('$2'))).toEqual(['$3']);
   });
 
   it('should not show what it kept from before as new while it opens again, or could not', () => {
