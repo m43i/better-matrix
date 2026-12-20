@@ -23,6 +23,7 @@ import { useRoomName } from '../ui/displayNames';
 import { useHeaderInset } from '../ui/shell/header';
 import { useNow } from '../ui/shell/useNow';
 import { usePalette } from '../ui/theme';
+import { useOnShow } from '../ui/useOnShow';
 
 export default function CatchUpScreen() {
   const { account } = useLocalSearchParams<{ account: string }>();
@@ -63,11 +64,22 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
 
   const next = useRoomName(rooms.find((room) => room.room_id === deck.left[0]));
   const left = tp('mobile.shell.catch_up_left', deck.left.length);
-  // Android reads the count aloud as it changes (`accessibilityLiveRegion`); VoiceOver is told.
+  const onShow = useOnShow();
+  // Android reads the count aloud as it changes (`accessibilityLiveRegion`); VoiceOver is told,
+  // not while a conversation, maybe another account's, is over the deck.
   useEffect(() => {
-    if (Platform.OS === 'ios' && next)
+    if (Platform.OS === 'ios' && onShow && next)
       AccessibilityInfo.announceForAccessibility(`${next}, ${left}`);
-  }, [next, left]);
+  }, [onShow, next, left]);
+
+  const covered = useRef(false);
+  useEffect(() => {
+    covered.current = !onShow;
+
+    return () => {
+      covered.current = false;
+    };
+  }, [onShow]);
 
   const onDecide = async (room: RoomSummary, choice: Choice) => {
     setDeck((d) => decide(d, room.room_id, choice));
@@ -75,8 +87,8 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
     if (choice === 'keep' || (await markRoomRead(store, account, room.room_id))) return;
     setDeck((d) => undecide(d, room.room_id));
 
-    // Not over another account, were the user there by now.
-    if (store.getState().active === account)
+    // Not over another account, were the user there by now; under another screen the card is back.
+    if (!covered.current && store.getState().active === account)
       store.update((s) =>
         addNotice(
           s,

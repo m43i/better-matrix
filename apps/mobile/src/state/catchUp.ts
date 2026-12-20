@@ -60,14 +60,23 @@ export function keptUnread(deck: Deck): number {
 
 /**
  * The messages a card shows, oldest first: those after the "New" marker, or the newest `unread`
- * while the marker isn't loaded, at least the newest one (a conversation the user marked unread).
+ * while the marker isn't loaded, at least the newest one (a conversation the user marked unread)
+ * unless the unread ones are in `threads`, which the card shows apart.
  */
-export function cardMessages(entries: readonly TimelineEntry[], unread: number): Message[] {
+export function cardMessages(
+  entries: readonly TimelineEntry[],
+  unread: number,
+  threads = 0,
+): Message[] {
   const messages = (from: readonly TimelineEntry[]) =>
     from.flatMap((entry) => (entry.kind.type === 'Message' ? [entry.kind.data] : []));
 
   const marker = entries.findIndex((entry) => entry.kind.type === 'ReadMarker');
   const since = marker < 0 ? [] : messages(entries.slice(marker + 1));
 
-  return since.length > 0 ? since : messages(entries).slice(-Math.max(unread, 1));
+  if (since.length > 0) return since;
+  // At least one message is unread in each of the threads.
+  const newest = Math.max(unread - threads, threads > 0 ? 0 : 1);
+
+  return newest > 0 ? messages(entries).slice(-newest) : [];
 }

@@ -13,7 +13,7 @@ import { routes } from '../../../routes';
 import { startCall } from '../../../state/actions/calls';
 import { leaveRoom, listAllMembers, setNotificationMode } from '../../../state/actions/people';
 import { conversationShared } from '../../../state/share';
-import { useAppStore, useStore } from '../../../state/react';
+import { shallow, useAppStore, useStore } from '../../../state/react';
 import {
   account as accountOf,
   avatarId,
@@ -45,7 +45,7 @@ export default function RoomInfoScreen() {
   const name = useRoomName(room);
   const members = useStore((s) => accountOf(s, account)?.members[roomId]);
   const widgetCount = useStore((s) => roomWidgetCount(s, account, roomId));
-  const call = useStore((s) => headerCall(room, s.call.current, account));
+  const call = useStore((s) => headerCall(room, s.call.current, account), shallow);
   const openStage = useOpenStage();
 
   const defaultMode = useStore(

@@ -11,15 +11,19 @@ import { routes } from '../../routes';
 import { releaseTimeline, retainTimeline, retryHistory } from '../../state/actions/timeline';
 import { cardMessages } from '../../state/catchUp';
 import { listTime, messageText } from '../../state/lists';
-import { useAppStore, useStore } from '../../state/react';
-import { avatarId, shownTimeline } from '../../state/selectors';
+import { shallow, useAppStore, useStore } from '../../state/react';
+import { account as accountOf, avatarId, shownIgnored, shownTimeline } from '../../state/selectors';
 import { roomKey } from '../../state/timeline';
+import { unreadThreads } from '../../state/unreadThreads';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { Badge, Button, EmptyState, Touchable } from '../components';
 import { usePersonName, useRoomName } from '../displayNames';
 import { Icon } from '../icons';
 import { usePalette } from '../theme';
+import { UnreadThread } from '../timeline/UnreadThread';
+
+const NO_ONE: readonly string[] = [];
 
 export function RoomCard({
   account,
@@ -37,9 +41,20 @@ export function RoomCard({
   const key = useMemo(() => roomKey(roomId), [roomId]);
   const timeline = useStore((s) => shownTimeline(s, account, key));
 
+  const ignored = useStore((s) => shownIgnored(accountOf(s, account)) ?? NO_ONE, shallow);
+
+  const latest = useStore((s) =>
+    unread > 0 || mentions > 0 ? accountOf(s, account)?.latest[roomId] : undefined,
+  );
+
+  const threads = useMemo(
+    () => unreadThreads(timeline.entries, ignored, latest),
+    [timeline.entries, ignored, latest],
+  );
+
   const messages = useMemo(
-    () => cardMessages(timeline.entries, unread),
-    [timeline.entries, unread],
+    () => cardMessages(timeline.entries, unread, threads?.count),
+    [timeline.entries, unread, threads?.count],
   );
 
   useEffect(() => {
@@ -79,6 +94,9 @@ export function RoomCard({
         <Badge count={mentions} mention />
         <Icon name="chevronRight" size={18} color={palette.textMuted} />
       </Touchable>
+      {threads ? (
+        <UnreadThread account={account} roomId={roomId} unread={threads} inset={0} />
+      ) : null}
       {messages.length > 0 ? (
         <ScrollView contentContainerStyle={styles.messages}>
           {messages.map((message) => (

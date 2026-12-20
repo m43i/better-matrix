@@ -52,8 +52,8 @@ describe('cardMessages', () => {
 
   const marker: TimelineEntry = { id: 'marker', kind: { type: 'ReadMarker' } };
 
-  const shown = (entries: TimelineEntry[], unread: number) =>
-    cardMessages(entries, unread).map((m) => m.event_id);
+  const shown = (entries: TimelineEntry[], unread: number, threads?: number) =>
+    cardMessages(entries, unread, threads).map((m) => m.event_id);
 
   it('should show what came after the New marker', () => {
     expect(shown([said('$1'), marker, said('$2'), said('$3')], 1)).toEqual(['$2', '$3']);
@@ -65,6 +65,12 @@ describe('cardMessages', () => {
 
   it('should show the last message of a conversation only marked unread', () => {
     expect(shown([said('$1'), said('$2')], 0)).toEqual(['$2']);
+  });
+
+  it('should not show a read message for one unread in a thread', () => {
+    expect(shown([said('$1'), said('$2')], 1, 1)).toEqual([]);
+    expect(shown([said('$1'), said('$2')], 0, 1)).toEqual([]);
+    expect(shown([said('$1'), said('$2')], 2, 1)).toEqual(['$2']);
   });
 
   it('should have nothing to show before anything is loaded', () => {

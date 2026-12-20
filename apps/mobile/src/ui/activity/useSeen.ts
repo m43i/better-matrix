@@ -4,11 +4,11 @@
 import type { AccountId, Activity } from '@better-matrix/matrix-native/types';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
 
 import { seeActivity } from '../../state/actions/activity';
 import { type ActivityFilter, markNew, seenUpTo } from '../../state/activity';
 import { useAppStore } from '../../state/react';
+import { useOnShow } from '../useOnShow';
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -20,18 +20,9 @@ export function useSeen(
 ): ReadonlySet<string> {
   const store = useAppStore();
   const focused = useIsFocused();
-  const [active, setActive] = useState(AppState.currentState === 'active');
+  const onShow = useOnShow();
   const [fresh, setFresh] = useState(NONE);
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) =>
-      setActive(state === 'active'),
-    );
-
-    return () => subscription.remove();
-  }, []);
-
-  const onShow = focused && active;
   const marked = onShow ? markNew(fresh, entries, filter) : fresh;
 
   if (marked !== fresh) setFresh(marked);
