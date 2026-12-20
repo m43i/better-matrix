@@ -11,6 +11,7 @@ import { type Located, locateMessage } from '../../state/actions/messages';
 import { type LinkRoute, routeLink } from '../../state/linkRoute';
 import { parsePermalink } from '../../state/permalinks';
 import { addNotice } from '../../state/reducer';
+import { account as accountOf } from '../../state/selectors';
 import type { Store } from '../../state/store';
 import { type Jump, jumps } from './jumps';
 
@@ -70,7 +71,8 @@ export function openPermalink(
  * Opens a room an account has joined, or shows a joined space as the account's scope on Home. A
  * link to a message asks the engine which timeline shows it first, so a reply in a thread opens
  * in its thread; the room's timeline when the engine can't tell. The answer opens it only while
- * this is the latest jump and the screen that asked is on show (`shown`).
+ * this is the latest jump and the screen that asked is on show (`shown`). Nothing opens once the
+ * account went.
  */
 export function openJoined(
   store: Store,
@@ -78,7 +80,10 @@ export function openJoined(
   navigation: Pick<typeof ExpoRouter, 'navigate' | 'push'> = appRouter(),
   shown?: () => boolean,
 ): void {
-  const wanted = JUMPS.begin(shown);
+  const signedIn = () => accountOf(store.getState(), route.account) !== undefined;
+
+  if (!signedIn()) return;
+  const wanted = JUMPS.begin(() => signedIn() && (shown?.() ?? true));
 
   if (store.getState().active !== route.account) setActive(store, route.account);
 

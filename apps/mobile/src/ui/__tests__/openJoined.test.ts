@@ -42,6 +42,22 @@ describe('openJoined', () => {
     ]);
   });
 
+  it('a room or space of an account that went should open nothing and leave the account on show', () => {
+    const store = setUp();
+    openJoined(store, { type: 'space', account: '@gone:x', spaceId: '!guild:x' }, navigation);
+    openJoined(
+      store,
+      { type: 'room', account: '@gone:x', roomId: '!r:x', eventId: null },
+      navigation,
+    );
+
+    expect([
+      store.getState().active,
+      navigation.navigate.mock.calls,
+      navigation.push.mock.calls,
+    ]).toEqual([ADA, [], []]);
+  });
+
   it('a room joined by another account should open in that account', () => {
     const store = setUp();
     openJoined(store, { type: 'room', account: GRACE, roomId: '!r:x', eventId: null }, navigation);
@@ -337,6 +353,23 @@ describe('openPermalink', () => {
     openPermalink(store, 'https://matrix.to/#/!r:x/$m', ADA, () => shown, navigation);
     shown = false;
     engine.emit({ type: 'Finished', data: { request: sent[0]!.request, result: { Err: 'no' } } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(navigation.push.mock.calls).toEqual([]);
+  });
+
+  it('a permalink tapped in a message should open nothing once its account went', async () => {
+    const { engine, sent } = detachedEngine();
+    const store = new Store(engine);
+    engine.emit({ type: 'AccountAdded', data: summary(ADA) });
+    engine.emit({ type: 'AccountAdded', data: summary(GRACE) });
+    engine.emit({
+      type: 'RoomsUpdated',
+      data: { account: ADA, list: { rooms: [roomSummary('!r:x')], spaces: [], invitations: [] } },
+    });
+    openPermalink(store, 'https://matrix.to/#/!r:x/$m', ADA, () => true, navigation);
+    const request = sent.find(({ command }) => command.type === 'LocateMessage')!.request;
+    engine.emit({ type: 'AccountRemoved', data: ADA });
+    engine.emit({ type: 'Finished', data: { request, result: { Err: 'no' } } });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(navigation.push.mock.calls).toEqual([]);
   });

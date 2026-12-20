@@ -25,7 +25,11 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
       testID="tab-title"
       accessibilityRole="button"
       accessibilityLabel={spokenTitle(title, account, unread)}
-      accessibilityHint={t('mobile.shell.switcher_hint')}
+      accessibilityHint={t(
+        switcher === 'accounts'
+          ? 'mobile.shell.switcher_accounts_hint'
+          : 'mobile.shell.switcher_hint',
+      )}
       hitSlop={8}
       onPress={() => setSwitcher(store, switcher)}
       style={({ pressed }) => [styles.title, { opacity: pressed ? 0.6 : 1 }]}

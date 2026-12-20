@@ -27,7 +27,7 @@ import {
 } from '../state/linkRoute';
 import { parsePermalink } from '../state/permalinks';
 import { shallow, useAppStore, useStore } from '../state/react';
-import { roomPreviewPicture } from '../state/selectors';
+import { account as accountOf, roomPreviewPicture } from '../state/selectors';
 import type { CommandFailed } from '../state/requests';
 import { font } from '../theme/palette';
 import { Avatar } from '../ui/Avatar';
@@ -50,6 +50,12 @@ export default function LinkScreen() {
   const [account, setAccount] = useState<AccountId | null>(() =>
     linkAccount(store.getState(), params.account ?? null, only),
   );
+
+  // The sheet acts for its account alone: it goes with it.
+  const left = useStore((s) => account !== null && !accountOf(s, account));
+  useEffect(() => {
+    if (left) router.dismiss();
+  }, [left, router]);
 
   // Once the user picks the account, a room another account has joined no longer opens there.
   const [chosen, setChosen] = useState(only);

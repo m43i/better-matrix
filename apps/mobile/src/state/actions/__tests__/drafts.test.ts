@@ -408,6 +408,33 @@ describe('the list of drafts', () => {
       expect([saves(app.sent), bodies(app.store)]).toEqual([[null, null], ['before']]);
     });
 
+    it('should come back to a composer opened before the answer', async () => {
+      const app = setup();
+      listDrafts(app.store, ADA);
+      list(app, [kept(KEY, 'half a thought')]);
+      discardDraft(app.store, ADA, KEY);
+      followDraft(app.store, ADA, KEY);
+
+      const [save, load] = ['SaveDraft', 'LoadDraft'].map(
+        (type) => app.sent.find(({ command }) => command.type === type)!.request,
+      );
+
+      const draft = { body: 'half a thought', html: null };
+      app.engine.emitAll([
+        { type: 'Finished', data: { request: save!, result: { Err: 'disk' } } },
+        { type: 'DraftLoaded', data: { request: load!, account: ADA, key: KEY, draft } },
+        { type: 'Finished', data: { request: load!, result: { Ok: null } } },
+      ]);
+      await new Promise<void>((resolve) => setImmediate(() => resolve()));
+      flushDraft(app.store, ADA, KEY);
+
+      expect([draftIn(app.store), bodies(app.store), saves(app.sent)]).toEqual([
+        'half a thought',
+        ['half a thought'],
+        [null],
+      ]);
+    });
+
     it('should not replace what was written since', async () => {
       const app = discarded();
       setDraft(app.store, ADA, KEY, 'a new one');

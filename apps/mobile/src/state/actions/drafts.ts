@@ -236,7 +236,11 @@ class DraftKeeper {
         if (draft) this.kept.set(id, draft);
         this.store.update((s) => {
           const now = s.composers[id];
-          const back = now === emptied ? before : draft && now && withKeptDraft(now, draft);
+          // A composer opened since, whose read was ignored as older than the discard, gets it too.
+          const open = now !== undefined || this.owners.has(id);
+
+          const back =
+            before && now === emptied ? before : draft && open && withKeptDraft(now, draft);
 
           const next = addNotice(
             back ? { ...s, composers: { ...s.composers, [id]: back } } : s,

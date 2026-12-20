@@ -117,7 +117,13 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
         modifiers={[
           accessibilityIdentifier('tab-title'),
           accessibilityLabel(spokenTitle(title, active?.summary.id ?? '', unread)),
-          accessibilityHint(t('mobile.shell.switcher_hint')),
+          accessibilityHint(
+            t(
+              switcher === 'accounts'
+                ? 'mobile.shell.switcher_accounts_hint'
+                : 'mobile.shell.switcher_hint',
+            ),
+          ),
         ]}
         label={
           <VStack spacing={0} modifiers={[frame({ maxWidth: MAX_WIDTH })]}>
