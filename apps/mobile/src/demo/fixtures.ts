@@ -1084,7 +1084,12 @@ function accountEvents(
     { type: 'Keywords', data: { account: id, keywords: ['deploy', 'release'] } },
   ];
 
-  for (const [summary, list] of fixture.rooms) {
+  for (const [summary, said] of fixture.rooms) {
+    // The newest are the unread mentions, as the engine counts them.
+    const list = said.map((m, i) =>
+      i < said.length - summary.mentions ? m : { ...m, highlighted: true },
+    );
+
     const last = list[list.length - 1];
 
     if (last)

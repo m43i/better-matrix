@@ -102,7 +102,9 @@ export function cardContent(
       return { kind: 'loading' };
   }
 
-  const more = Math.max(news.unread, news.mentions) > messages.length + (threads?.count ?? 0);
+  const more =
+    news.unread > messages.length + (threads?.count ?? 0) ||
+    news.mentions > messages.filter((message) => message.highlighted).length;
 
   return { kind: 'shown', threads, messages, more };
 }
@@ -120,24 +122,16 @@ function newMessages(
   const messages = (from: readonly TimelineEntry[]) =>
     from.flatMap((entry) => (entry.kind.type === 'Message' ? [entry.kind.data] : []));
 
-  // The marker isn't there when nothing follows what was read.
   const marker = entries.findIndex((entry) => entry.kind.type === 'ReadMarker');
-
-  const read =
-    marker >= 0 || readBoundary.kind !== 'loaded'
-      ? marker
-      : entries.findIndex(
-          ({ kind }) =>
-            (kind.type === 'Message' || kind.type === 'Hidden') &&
-            kind.data.event_id === readBoundary.eventId,
-        );
-
-  const since = read < 0 ? [] : messages(entries.slice(read + 1));
+  const since = marker < 0 ? [] : messages(entries.slice(marker + 1));
 
   if (since.length > 0 || inThreads) return since;
 
   if (unread === 0 && mentions === 0) return messages(entries).slice(-1);
 
-  // What is new came before (an edit may mention the user), or isn't loaded.
-  return read >= 0 || unread === 0 ? [] : messages(entries).slice(-unread);
+  // The marker isn't there when nothing follows what was read: what is new is in a thread not
+  // loaded, or an edit of an older message that mentions the user.
+  if (marker >= 0 || readBoundary.kind === 'loaded' || unread === 0) return [];
+
+  return messages(entries).slice(-unread);
 }

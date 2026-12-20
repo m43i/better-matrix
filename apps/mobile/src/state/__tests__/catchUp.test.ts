@@ -1,6 +1,6 @@
 import type { ThreadSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
 
-import { hiddenEntry, message } from '../../test/fixtures';
+import { message } from '../../test/fixtures';
 import { cardContent, dealt, decide, keptUnread, NEW_DECK, undecide } from '../catchUp';
 import { EMPTY_TIMELINE } from '../reducer';
 import type { Timeline } from '../types';
@@ -113,7 +113,7 @@ describe('a card', () => {
   });
 
   it('should show new messages beside an unread thread', () => {
-    const entries = [said('$1', {}), said('$2'), said('$3')];
+    const entries = [said('$1', {}), marker, said('$2'), said('$3')];
     expect(content(entries, 3, readTo('$1'))).toMatchObject({
       messages: [{ event_id: '$2' }, { event_id: '$3' }],
       more: false,
@@ -137,11 +137,23 @@ describe('a card', () => {
       more: true,
     });
     // A new message, and a reply in a thread not loaded.
-    expect(content(entries, 2, readTo('$1'))).toMatchObject({
+    const after = [said('$1'), marker, said('$2')];
+    expect(content(after, 2)).toMatchObject({ messages: [{ event_id: '$2' }], more: true });
+    expect(content(after, 1)).toMatchObject({ more: false });
+  });
+
+  it('should say when a mention is not among the messages it shows', () => {
+    // An edit of an older message mentions the user; another message came after.
+    const entries = [said('$1'), marker, said('$2')];
+    expect(content(entries, 1, {}, 1)).toMatchObject({
       messages: [{ event_id: '$2' }],
       more: true,
     });
-    expect(content(entries, 1, readTo('$1'))).toMatchObject({ more: false });
+
+    const mention = said('$2');
+
+    if (mention.kind.type === 'Message') mention.kind.data.highlighted = true;
+    expect(content([said('$1'), marker, mention], 1, {}, 1)).toMatchObject({ more: false });
   });
 
   it('should not show a message already read when only an edit mentioned the user', () => {
@@ -150,8 +162,14 @@ describe('a card', () => {
     expect(content(entries, 0, {}, 1)).toMatchObject({ messages: [], more: true });
   });
 
-  it('should know where the user read to from a message that is hidden', () => {
-    expect(shown([said('$1'), hiddenEntry('2'), said('$3')], 2, readTo('$2'))).toEqual(['$3']);
+  it('should not show messages read in the conversation beside a thread still unread', () => {
+    // The marker went as they were read; the boundary is still from when the timeline opened.
+    const entries = [said('$1', {}), said('$2'), said('$3')];
+    expect(content(entries, 1, readTo('$1'))).toMatchObject({
+      threads: { root: '$1' },
+      messages: [],
+      more: false,
+    });
   });
 
   it('should not show what it kept from before as new while it opens again, or could not', () => {

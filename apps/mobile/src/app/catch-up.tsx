@@ -24,6 +24,7 @@ import { useHeaderInset } from '../ui/shell/header';
 import { useNow } from '../ui/shell/useNow';
 import { usePalette } from '../ui/theme';
 import { useOnShow } from '../ui/useOnShow';
+import { useShown } from '../ui/useShown';
 
 export default function CatchUpScreen() {
   const { account } = useLocalSearchParams<{ account: string }>();
@@ -80,14 +81,7 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
       AccessibilityInfo.announceForAccessibility(`${next}, ${left}`);
   }, [onShow, next, left]);
 
-  const covered = useRef(false);
-  useEffect(() => {
-    covered.current = !onShow;
-
-    return () => {
-      covered.current = false;
-    };
-  }, [onShow]);
+  const shown = useShown();
 
   const onDecide = async (card: Card, choice: Choice) => {
     const { room } = card;
@@ -98,8 +92,8 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
     if (choice === 'keep' || (await markRoomRead(store, account, room.room_id))) return;
     setDeck((d) => undecide(d, room.room_id));
 
-    // Not over another account, were the user there by now; under another screen the card is back.
-    if (!covered.current && store.getState().active === account)
+    // Not once the user went on: the card is back, or the conversation still unread on Home.
+    if (shown.current && store.getState().active === account)
       store.update((s) =>
         addNotice(
           s,
