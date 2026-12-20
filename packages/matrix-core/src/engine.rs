@@ -2071,6 +2071,8 @@ struct OpenTimeline {
     items: eyeball_im::Vector<Arc<matrix_sdk_ui::timeline::TimelineItem>>,
     /// The account's reads sent this run, which thread roots' dots take in.
     reads: crate::account::SentReads,
+    /// The account's activity feed, told of a thread's older replies.
+    activity: Arc<crate::activity::Notes>,
 }
 
 type FirstPage = std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<crate::TimelineEntry>, Error>> + Send>>;
@@ -3258,9 +3260,10 @@ impl State {
                     .and_then(|running| running.timelines.get(&key))
                     .map(|(timeline, following)| (Arc::clone(timeline), following.catchup.clone()))
                     .ok_or_else(|| Error::TimelineClosed(key.room_id.clone()));
+                let account = self.account(&id);
                 Box::pin(async move {
                     let (timeline, catchup) = history?;
-                    load_history(timeline, catchup, crate::HISTORY_PAGE, sink, id, key).await?;
+                    load_history(timeline, catchup, crate::HISTORY_PAGE, sink, id, key, &account?.activity).await?;
                     Ok(Outcome::Done)
                 })
             }
@@ -5955,6 +5958,7 @@ async fn open_timeline(
         read_boundary,
         items,
         reads: account.reads.clone(),
+        activity: Arc::clone(&account.activity),
     })
 }
 
@@ -5986,6 +5990,7 @@ fn start_timeline(open: OpenTimeline, sink: &Arc<dyn EventSink>) -> TimelineWatc
         read_boundary,
         items,
         reads,
+        activity,
     } = open;
     let mut bootstrap = first_page
         .as_ref()
@@ -6086,7 +6091,7 @@ fn start_timeline(open: OpenTimeline, sink: &Arc<dyn EventSink>) -> TimelineWatc
         let progress = catching_up.clone();
         tokio::spawn(async move {
             if let Err(error) =
-                load_history(timeline, progress, needed, Arc::clone(&sink), id.clone(), key.clone()).await
+                load_history(timeline, progress, needed, Arc::clone(&sink), id.clone(), key.clone(), &activity).await
             {
                 sink.emit(Event::HistoryFailed { account: id, key, error: error.to_string() });
             }
@@ -6157,17 +6162,21 @@ impl<T: Clone, F: Fn(&T) -> bool> BoundaryMirror<T, F> {
 }
 
 /// Both first loads and explicit retries fill any outstanding bootstrap coverage.
-async fn load_history(
+pub(crate) async fn load_history(
     timeline: Arc<matrix_sdk_ui::timeline::Timeline>,
     mut catching_up: tokio::sync::watch::Receiver<crate::timeline_bootstrap::Progress>,
     mut count: u16,
     sink: Arc<dyn EventSink>,
     account: AccountId,
     key: TimelineKey,
+    activity: &crate::activity::Notes,
 ) -> Result<(), Error> {
     use crate::timeline_bootstrap::Progress;
     loop {
         let reached_start = timeline.paginate_backwards(count).await?;
+        if let Some(root) = &key.thread {
+            activity.paged(&key.room_id, root);
+        }
         sink.emit(Event::HistoryLoaded { account: account.clone(), key: key.clone(), reached_start });
         // The early root is a display anchor, not proof of SDK pagination coverage.
         loop {
@@ -6976,6 +6985,7 @@ mod tests {
             let _ = events.send(event);
         });
         let (timeline, account, key) = (Arc::clone(&open.timeline), open.account.clone(), open.key.clone());
+        let activity = Arc::clone(&open.activity);
         let forward = start_timeline(open, &sink);
         let mut retried = false;
         let caught_up = tokio::time::timeout(Duration::from_secs(8), async {
@@ -6983,7 +6993,7 @@ mod tests {
                 if let Event::HistoryFailed { .. } = &event {
                     assert!(fail_first_page && !retried, "unexpected page failure: {event:?}");
                     retried = true;
-                    load_history(Arc::clone(&timeline), forward.catchup.clone(), crate::HISTORY_PAGE, Arc::clone(&sink), account.clone(), key.clone()).await.expect("retry history");
+                    load_history(Arc::clone(&timeline), forward.catchup.clone(), crate::HISTORY_PAGE, Arc::clone(&sink), account.clone(), key.clone(), &activity).await.expect("retry history");
                 }
                 if let Event::TimelineChanged { diffs, .. } = event {
                     for diff in diffs {

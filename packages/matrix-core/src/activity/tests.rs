@@ -109,7 +109,7 @@ struct Home {
     refuses: Arc<AtomicBool>,
     /// What happens once it stored account data, before it says so.
     meanwhile: Arc<Mutex<Option<Meanwhile>>>,
-    /// Events from before this device that it hands out one by one.
+    /// Events from before this device that it hands out one by one, and as a thread's replies.
     older: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -147,6 +147,12 @@ impl Home {
                 .cloned();
             if let Some(event) = asked {
                 return event;
+            }
+            if let Some((_, asked)) = request.lines().next().and_then(|line| line.split_once("/relations/")) {
+                let older = holding.lock().unwrap();
+                let replies =
+                    older.iter().filter(|event| related(event, "m.thread").is_some_and(|root| asked.starts_with(root)));
+                return json!({ "chunk": replies.collect::<Vec<_>>() });
             }
             if !request.contains("/sync?") {
                 return json!({ crate::test_server::NOT_FOUND_STATUS: true, "errcode": "M_NOT_FOUND", "error": "none" });
@@ -394,6 +400,28 @@ async fn what_came_before_the_users_message_was_loaded_should_come_with_it() {
     assert_eq!(feed.events().await, ["$2", "$1"]);
     home.happens(vec![in_thread(text("$wrote", "a", minutes(30), "me too"), "$root")]).await;
     assert_eq!(feed.events().await, ["$3", "$2", "$1"]);
+}
+
+#[tokio::test]
+async fn a_page_of_a_threads_older_replies_should_bring_what_was_about_the_users() {
+    let home = Home::new().await;
+    let mut feed = home.follow();
+    // Too old to ask the server for what they are about.
+    let minutes = |minutes: u64| minutes * 60_000;
+    let root = text("$root", "b", minutes(50), "theirs");
+    home.happens(vec![
+        reaction("$1", "c", minutes(20), "$wrote"),
+        in_thread(text("$2", "b", minutes(18), "a reply"), "$root"),
+    ])
+    .await;
+    assert_eq!(feed.events().await, Vec::<String>::new());
+    *home.older.lock().unwrap() = vec![in_thread(text("$wrote", "a", minutes(40), "me too"), "$root"), root];
+    let key = crate::TimelineKey::thread(ROOM, "$root");
+    let timeline = Arc::new(home.account.timeline(&key).await.unwrap());
+    let (_done, done) = tokio::sync::watch::channel(crate::timeline_bootstrap::Progress::Complete);
+    let (sink, id) = (Arc::new(|_| {}), home.account.id().clone());
+    crate::engine::load_history(timeline, done, 20, sink, id, key, &home.account.activity).await.unwrap();
+    assert_eq!(feed.events().await, ["$2", "$1"]);
 }
 
 #[tokio::test]

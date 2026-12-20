@@ -20,7 +20,7 @@ function invitationsOf(account: AccountData): Invitation[] {
   return shownInvitations(account.invitations, account.safety, shownIgnored(account));
 }
 
-/** The filter an entry is under. */
+/** The filter that names an entry's kind. */
 export function filterOf({ kind }: Activity): Exclude<ActivityFilter, 'all' | 'invitations'> {
   if (kind === 'Mention') return 'mentions';
 
@@ -49,8 +49,13 @@ export function shownActivity(account: AccountData): Activity[] {
   return account.activity.filter((entry) => !ignored.includes(entry.person.id));
 }
 
+/** A mention in a thread is listed under both: answering someone there mentions them. */
 function listedUnder(filter: ActivityFilter, entry: Activity): boolean {
-  return filter === 'all' || filterOf(entry) === filter;
+  return (
+    filter === 'all' ||
+    filterOf(entry) === filter ||
+    (filter === 'threads' && entry.kind === 'Mention' && entry.thread !== null)
+  );
 }
 
 /** What the tab lists under `filter`. */
@@ -105,6 +110,6 @@ export function activityCount(account: AccountData): number {
 
 /** How many replies in threads the user hasn't seen, for Home's Threads tile. */
 export function unseenThreads(account: AccountData): number {
-  return shownActivity(account).filter((entry) => entry.unseen && filterOf(entry) === 'threads')
+  return shownActivity(account).filter((entry) => entry.unseen && listedUnder('threads', entry))
     .length;
 }

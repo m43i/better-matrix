@@ -230,7 +230,7 @@ see who is typing there.
     encrypted is looked at once its key comes (the SDK's decryption reports, which also name
     messages only the store still holds), with the edits that waited for it. A reaction or reply
     needs the message it is about: a fresh one may ask the server for it and stores it, an older
-    one counts once the message is paged in here.
+    one counts once the message is paged in here, with its room or its thread (`Notes::paged`).
     For a fresh reply in a thread the user isn't known to be in, the server is asked once a run:
     they may have written there before this device was signed in.
   - _Words:_ a message says what its newest edit does, if its author sent it; deleting the edit

@@ -43,6 +43,21 @@ import { scenes, isScene } from '../scenes';
 
 const noMedia = async () => null;
 
+it('every demo entry of the feed should open a message of its room', () => {
+  const store = bootDemo('home', noMedia);
+  const account = activeAccount(store.getState());
+  const entries = account?.activity ?? [];
+  expect(entries).not.toHaveLength(0);
+
+  const lost = entries.filter(({ room_id, message_id }) => {
+    const timeline = account?.timelines[timelineId({ room_id, thread: null })];
+
+    return !findMessage(timeline?.entries ?? [], message_id);
+  });
+
+  expect(lost).toEqual([]);
+});
+
 describe('demoScene', () => {
   it('should read the scene from a demo link', () =>
     expect(demoScene('bettermatrix://demo/room')).toBe('room'));

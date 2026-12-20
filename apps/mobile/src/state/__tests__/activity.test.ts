@@ -124,6 +124,17 @@ describe('the counts', () => {
     expect(activityCount(accountOf(setUp().store))).toBe(3);
   });
 
+  it('an answer that mentions the user should count in its thread and among the mentions', () => {
+    const { engine, store } = setUp();
+    const answer = { ...entry('$answer', 'Mention', 5, true), thread: '$root' };
+    engine.emit({ type: 'Activity', data: { account: ADA, entries: [answer, ...FEED] } });
+    expect(listed(store, 'threads')).toEqual(['$answer', '$thread']);
+    expect(listed(store, 'mentions')).toEqual(['$answer', '$mention']);
+    expect([unseenThreads(accountOf(store)), activityCount(accountOf(store))]).toEqual([2, 4]);
+    // Looking at the threads sees it too, short of the mention they hide.
+    expect(seenUpTo([answer, ...FEED.slice(0, 2)], 'threads')).toBe(5);
+  });
+
   it('a hidden invitation should be neither listed nor counted', () => {
     const { store } = setUp(true);
     expect([activityCount(accountOf(store)), listed(store, 'invitations')]).toEqual([2, []]);

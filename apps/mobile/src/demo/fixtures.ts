@@ -1425,7 +1425,7 @@ export function demoActivity(): Activity[] {
   const entry = (
     id: string,
     kind: ActivityKind,
-    roomId: string,
+    [roomId, messageId]: readonly [string, string],
     who: Person,
     body: string,
     minutesAgo: number,
@@ -1433,7 +1433,7 @@ export function demoActivity(): Activity[] {
     kind,
     room_id: roomId,
     event_id: `$activity-${id}`,
-    message_id: DEMO_THREAD.root,
+    message_id: messageId,
     thread: null,
     person: who,
     message: 'Text',
@@ -1444,32 +1444,40 @@ export function demoActivity(): Activity[] {
 
   const grace = person(GRACE, 'Grace Hopper');
   const kai = person(KAI, 'Kai');
+  const inDm = [DM_GRACE, `$demo-${ADA}-0`] as const;
   const reacted = (key: string): ActivityKind => ({ Reaction: { key } });
 
   return [
-    entry('mention', 'Mention', GENERAL, grace, 'Ada, can you look at the notes?', 12),
+    entry(
+      'mention',
+      'Mention',
+      [GENERAL, `$demo-${GRACE}-6`],
+      grace,
+      'Ada, can you look at the notes?',
+      12,
+    ),
     {
-      ...entry('thread', 'Thread', GENERAL, kai, 'Works on my machine, both of them.', 41),
+      ...entry(
+        'thread',
+        'Thread',
+        [GENERAL, DEMO_THREAD.root],
+        kai,
+        'Works on my machine, both of them.',
+        41,
+      ),
       thread: DEMO_THREAD.root,
     },
     entry(
       'reaction',
       reacted('🎉'),
-      GENERAL,
+      [GENERAL, READ_BY_SIX],
       person(ALAN, 'Alan Turing'),
-      'The release is out!',
+      'Thanks everyone, tagging it after lunch.',
       95,
     ),
-    entry('call', { MissedCall: { video: true } }, DM_GRACE, grace, '', 180),
-    entry(
-      'reaction-dm',
-      reacted('❤️'),
-      DM_GRACE,
-      grace,
-      'I’ll bring the slides on Thursday.',
-      1_500,
-    ),
-    entry('mention-old', 'Mention', DESIGN, kai, '@room new icons are up', 2_900),
+    entry('call', { MissedCall: { video: true } }, inDm, grace, '', 180),
+    entry('reaction-dm', reacted('❤️'), inDm, grace, 'I’ll bring the slides on Thursday.', 1_500),
+    entry('mention-old', 'Mention', [DESIGN, SCREENSHOT], grace, '@room new icons are up', 2_900),
   ];
 }
 

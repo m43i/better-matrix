@@ -141,8 +141,11 @@ pub(crate) struct Notes {
     handled: Mutex<Vec<Handled>>,
     /// The rooms whose call the user joined once its ring was over, with when.
     pub(crate) late: Mutex<Vec<(String, u64)>>,
-    /// Whether the server says the user wrote in a thread, by root, as asked this run.
+    /// Whether the user takes part in a thread, by root, as found out this run: from what this
+    /// device holds, or asked of the server.
     joined: Mutex<HashMap<String, bool>>,
+    /// The threads a page of older replies was loaded of, with their room.
+    paged: Mutex<HashSet<(String, String)>>,
 }
 
 impl Notes {
@@ -162,6 +165,15 @@ impl Notes {
     pub(crate) fn joined_late(&self, room_id: &str) {
         if let Ok(mut late) = self.late.lock() {
             late.push((room_id.to_owned(), now_ms()));
+        }
+        self.refresh();
+    }
+
+    /// A page of older replies in a thread was loaded: what a room's cache tells of doesn't say
+    /// so.
+    pub(crate) fn paged(&self, room_id: &str, root: &str) {
+        if let Ok(mut paged) = self.paged.lock() {
+            paged.insert((room_id.to_owned(), root.to_owned()));
         }
         self.refresh();
     }
@@ -442,6 +454,10 @@ impl<'a> Place<'a> {
 
     /// Whether the user started the thread of `root`, which `reply` is in, or wrote in it.
     async fn takes_part_in(&self, root: &str, reply: &Value) -> bool {
+        let joined = self.notes.joined.lock().ok().and_then(|joined| joined.get(root).copied());
+        if joined == Some(true) {
+            return true;
+        }
         let known = self.threads.lock().ok().and_then(|threads| threads.get(root).copied());
         let here = match (self.own, known) {
             (Some(own), _) => own.takes_part_in(root),
@@ -454,7 +470,19 @@ impl<'a> Place<'a> {
                 wrote
             }
         };
-        here || fresh(reply) && self.joined_elsewhere(root).await
+        let found = if here {
+            Some(true)
+        } else if joined.is_none() && fresh(reply) {
+            self.joined_elsewhere(root).await
+        } else {
+            None
+        };
+        if let Some(found) = found
+            && let Ok(mut joined) = self.notes.joined.lock()
+        {
+            joined.insert(root.to_owned(), found);
+        }
+        found == Some(true)
     }
 
     /// Whether what this device holds says so.
@@ -469,20 +497,13 @@ impl<'a> Place<'a> {
         replies.iter().any(|reply| reply.sender().as_deref() == me)
     }
 
-    /// Whether the server says so, asked once a run: they may have written there before this
-    /// device was signed in. What it says of a thread isn't kept with the stored message.
-    async fn joined_elsewhere(&self, root: &str) -> bool {
-        if let Some(joined) = self.notes.joined.lock().ok().and_then(|joined| joined.get(root).copied()) {
-            return joined;
-        }
-        let Some(message) = fetch(self.room, root).await else { return false };
+    /// Whether the server says so, if it answers: they may have written there before this device
+    /// was signed in. What it says of a thread isn't kept with the stored message.
+    async fn joined_elsewhere(&self, root: &str) -> Option<bool> {
+        let message = fetch(self.room, root).await?;
         let says = message.raw().deserialize_as_unchecked::<Value>().unwrap_or_default();
-        let joined = says["sender"] == self.room.own_user_id().as_str()
-            || says["unsigned"]["m.relations"]["m.thread"]["current_user_participated"] == true;
-        if let Ok(mut known) = self.notes.joined.lock() {
-            known.insert(root.to_owned(), joined);
-        }
-        joined
+        let wrote = says["unsigned"]["m.relations"]["m.thread"]["current_user_participated"] == true;
+        Some(wrote || says["sender"] == self.room.own_user_id().as_str())
     }
 }
 
@@ -491,7 +512,7 @@ struct Follower {
     account: Account,
     sink: Arc<dyn EventSink>,
     feed: Feed,
-    /// The events of each room's cache already looked at.
+    /// The events already looked at: of each room's cache, and of each thread paged in (by root).
     looked_at: HashMap<String, HashSet<OwnedEventId>>,
     ringing: Vec<Ringing>,
     /// Whom the user ignores, as last read.
@@ -587,7 +608,13 @@ pub(crate) async fn follow(account: Account, sink: Arc<dyn EventSink>) {
                         && follower.feed.entries.iter().any(|kept| kept.entry.room_id == update.room_id.as_str())
                 });
             }
-            () = notes.changed.notified() => follower.join_late(),
+            () = notes.changed.notified() => {
+                follower.join_late();
+                let paged = notes.paged.lock().map(|mut paged| std::mem::take(&mut *paged)).unwrap_or_default();
+                for (room_id, root) in paged {
+                    follower.look_at_thread(&room_id, &root).await;
+                }
+            }
             () = lapsed => follower.end_rings().await,
             // Rings that waited to know whether this account can answer such calls may end.
             Ok(()) = services.changed() => news = false,
@@ -706,7 +733,25 @@ impl Follower {
         let Some(room) = self.account.client().get_room(room_id).filter(|room| !room.is_space()) else { return false };
         let Ok((cache, _handles)) = room.event_cache().await else { return false };
         let Ok(events) = cache.events().await else { return false };
-        let looked_at = self.looked_at.remove(room_id.as_str()).unwrap_or_default();
+        let gained = self.gained(room_id.as_str(), events);
+        self.take_in(&room, gained, false).await
+    }
+
+    /// Looks at what a thread gained, which its room's cache doesn't hold. Whether it changed the
+    /// feed.
+    async fn look_at_thread(&mut self, room_id: &str, root: &str) -> bool {
+        let (Ok(room_id), Ok(root)) = (RoomId::parse(room_id), EventId::parse(root)) else { return false };
+        let Some(room) = self.account.client().get_room(&room_id) else { return false };
+        let Ok((cache, _handles)) = room.event_cache().await else { return false };
+        let replies = cache.find_event_relations(&root, Some(vec![RelationType::Thread])).await;
+        let events = replies.unwrap_or_default().into_iter().chain(stored(&room, root.as_str()).await).collect();
+        let gained = self.gained(root.as_str(), events);
+        self.take_in(&room, gained, false).await
+    }
+
+    /// Those of a room's or thread's `events` not looked at yet.
+    fn gained(&mut self, of: &str, events: Vec<TimelineEvent>) -> Vec<TimelineEvent> {
+        let looked_at = self.looked_at.remove(of).unwrap_or_default();
         let mut now_looked_at = HashSet::with_capacity(events.len());
         let mut gained = Vec::new();
         for event in events {
@@ -720,8 +765,8 @@ impl Follower {
             }
             now_looked_at.insert(id);
         }
-        self.looked_at.insert(room_id.to_string(), now_looked_at);
-        self.take_in(&room, gained, false).await
+        self.looked_at.insert(of.to_owned(), now_looked_at);
+        gained
     }
 
     /// Looks at events that became readable. Whether it changed the feed.
@@ -891,7 +936,7 @@ impl Follower {
         else {
             return false;
         };
-        if place.own.is_some_and(|own| !own.messages.contains_key(message_id)) {
+        if place.own.is_some_and(|own| !own.messages.contains_key(message_id)) && !fresh(value) {
             return false;
         }
         let Some(message) = find(room, message_id, value).await else { return false };

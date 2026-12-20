@@ -488,30 +488,49 @@ pub fn seed(s: &mut State) {
 /// What concerned Ada lately, one of each kind: the newest two not seen yet.
 fn activity() -> Vec<matrix_core::Activity> {
     use matrix_core::{Activity, ActivityKind, NotificationKind};
-    let entry =
-        |id: &str, kind: ActivityKind, room: &str, (user, name): (&str, &str), body: &str, minutes_ago: u64| Activity {
-            kind,
-            room_id: room.into(),
-            event_id: format!("$activity-{id}"),
-            message_id: DEMO_THREAD.1.into(),
-            thread: None,
-            person: Person { id: user.into(), name: name.into(), avatar: None },
-            message: NotificationKind::Text,
-            body: body.into(),
-            timestamp_ms: DEMO_DAY_MS + 15 * 3_600_000 - minutes_ago * 60_000,
-            unseen: minutes_ago < 60,
-        };
+    let entry = |id: &str,
+                 kind: ActivityKind,
+                 (room, message): (&str, &str),
+                 (user, name): (&str, &str),
+                 body: &str,
+                 minutes_ago: u64| Activity {
+        kind,
+        room_id: room.into(),
+        event_id: format!("$activity-{id}"),
+        message_id: message.into(),
+        thread: None,
+        person: Person { id: user.into(), name: name.into(), avatar: None },
+        message: NotificationKind::Text,
+        body: body.into(),
+        timestamp_ms: DEMO_DAY_MS + 15 * 3_600_000 - minutes_ago * 60_000,
+        unseen: minutes_ago < 60,
+    };
     let (grace, kai, alan) =
         (("@grace:example.org", "Grace Hopper"), ("@kai:example.org", "Kai"), ("@alan:example.org", "Alan Turing"));
-    let dm = "!dm-grace:example.org";
+    let general = DEMO_THREAD.0;
+    let dm = ("!dm-grace:example.org", "$demo-@ada:example.org-0");
     let thread = Activity {
         thread: Some(DEMO_THREAD.1.into()),
-        ..entry("thread", ActivityKind::Thread, DEMO_THREAD.0, kai, "Works on my machine, both of them.", 41)
+        ..entry("thread", ActivityKind::Thread, DEMO_THREAD, kai, "Works on my machine, both of them.", 41)
     };
     vec![
-        entry("mention", ActivityKind::Mention, DEMO_THREAD.0, grace, "Ada, can you look at the notes?", 12),
+        entry(
+            "mention",
+            ActivityKind::Mention,
+            (general, "$demo-@grace:example.org-6"),
+            grace,
+            "Ada, can you look at the notes?",
+            12,
+        ),
         thread,
-        entry("reaction", ActivityKind::Reaction { key: "🎉".into() }, DEMO_THREAD.0, alan, "The release is out!", 95),
+        entry(
+            "reaction",
+            ActivityKind::Reaction { key: "🎉".into() },
+            (general, "$demo-@ada:example.org-9"),
+            alan,
+            "Thanks everyone, tagging it after lunch.",
+            95,
+        ),
         entry("call", ActivityKind::MissedCall { video: true }, dm, grace, "", 180),
         entry(
             "reaction-dm",
@@ -521,7 +540,14 @@ fn activity() -> Vec<matrix_core::Activity> {
             "I'll bring the slides on Thursday.",
             1_500,
         ),
-        entry("mention-old", ActivityKind::Mention, "!design:example.org", kai, "@room new icons are up", 2_900),
+        entry(
+            "mention-old",
+            ActivityKind::Mention,
+            ("!design:example.org", "$demo-@grace:example.org-1"),
+            grace,
+            "@room new icons are up",
+            2_900,
+        ),
     ]
 }
 

@@ -58,8 +58,8 @@ Date: 2026-11-16
     invitations first, answered in the row. The tab's badge counts what is unseen and the
     invitations. Looking at the tab with the app in front sees what it lists (`useSeen`), short
     of an unseen entry the filter hides (`seenUpTo`); what was new stays marked until the user
-    leaves the tab. An entry opens its message, in its thread if it
-    is in one. The filter is in the tab's address, so Home's Threads tile opens it on replies.
+    leaves the tab. An entry opens its message, in its thread if it is in one. A mention in a thread
+    is listed under the replies too: answering someone there mentions them. The filter is in the tab's address, so Home's Threads tile opens it on replies.
   - _Home_ lists every conversation of its scope once (`homeSections`): those wanting attention in
     an Unread section on top, with their latest message, the rest in their own sections (a room
     in several shows in the first); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
