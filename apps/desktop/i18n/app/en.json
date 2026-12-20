@@ -1500,5 +1500,20 @@
   "room_menu.add_home": "Add to Home",
   "room_menu.remove_home": "Remove from Home",
   "room_menu.added_home": "Added to Home",
-  "room_menu.removed_home": "Removed from Home"
+  "room_menu.removed_home": "Removed from Home",
+  "activity.title": "Activity",
+  "activity.empty": "Nothing new",
+  "activity.empty_hint": "Mentions, replies in your threads, reactions, missed calls and invitations show up here.",
+  "activity.mention": "{{name}} mentioned you",
+  "activity.mention_in": "{{name}} mentioned you in {{room}}",
+  "activity.thread": "{{name}} replied in a thread",
+  "activity.thread_in": "{{name}} replied in a thread in {{room}}",
+  "activity.reaction": "{{name}} reacted to your message",
+  "activity.reaction_in": "{{name}} reacted to your message in {{room}}",
+  "activity.missed_call": "Missed call from {{name}}",
+  "activity.missed_call_in": "Missed call from {{name}} in {{room}}",
+  "activity.see_all": "Mark all as seen",
+  "activity.show_all": "Show all",
+  "activity.show_fewer": "Show fewer",
+  "activity.unseen": "New"
 }

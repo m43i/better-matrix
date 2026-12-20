@@ -362,7 +362,7 @@ impl Account {
             if room.is_space() || !scope.holds_room(room.room_id().as_str()) {
                 continue;
             }
-            let events = self.stored_events(room.room_id()).await?;
+            let events = self.stored_events(room.room_id(), &SEARCHED_TYPES).await?;
             let query = term.to_owned();
             let room_id = room.room_id().to_string();
             let senders = scope.clone();
@@ -388,15 +388,19 @@ impl Account {
         Ok(found.into_iter().map(|(_, hit)| hit).collect())
     }
 
-    /// A room's stored events of the types search reads.
-    async fn stored_events(&self, room_id: &matrix_sdk::ruma::RoomId) -> Result<Vec<TimelineEvent>, Error> {
+    /// A room's stored events of the given types, each type's on its own.
+    pub(crate) async fn stored_events(
+        &self,
+        room_id: &matrix_sdk::ruma::RoomId,
+        types: &[&str],
+    ) -> Result<Vec<TimelineEvent>, Error> {
         let lock = self.client().event_cache_store().lock().await.map_err(|e| Error::Account(e.to_string()))?;
         // Reading persistent events doesn't rely on the in-memory cache's generation.
         let (MappedCrossProcessLockState::Clean(store) | MappedCrossProcessLockState::Dirty(store)) = lock;
-        // Only the types search reads (the store indexes them): reactions, state and
+        // Only the types asked for (the store indexes them): reactions, state and
         // undecrypted events are most of a room's history.
         let mut events = Vec::new();
-        for kind in SEARCHED_TYPES {
+        for kind in types {
             let found =
                 store.get_room_events(room_id, Some(kind), None).await.map_err(|e| Error::Account(e.to_string()))?;
             events.extend(found);

@@ -349,8 +349,8 @@ pub struct Notification {
 }
 
 /// What kind of message a [`Notification`] is about, for the apps to word it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ffi", derive(serde::Serialize, serde::Deserialize, ts_rs::TS))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ffi", derive(ts_rs::TS))]
 pub enum NotificationKind {
     /// Text, a notice, or anything else read as text: the body says it.
     #[default]
@@ -669,8 +669,8 @@ pub struct ReadReceipt {
 }
 
 /// Someone as a timeline shows them: ID, name in the room, and picture.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(feature = "ffi", derive(serde::Serialize, serde::Deserialize, ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ffi", derive(ts_rs::TS))]
 pub struct Person {
     /// The full Matrix user ID.
     pub id: String,
@@ -1349,8 +1349,8 @@ impl Attachment {
 
 /// An opaque handle to a piece of Matrix media (plain or encrypted), as the engine needs it to
 /// download. Compare and hash it to key caches; never parse it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "ffi", derive(serde::Serialize, serde::Deserialize, ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ffi", derive(ts_rs::TS))]
 pub struct MediaRef(pub(crate) String);
 
 impl MediaRef {

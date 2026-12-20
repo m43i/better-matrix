@@ -1,0 +1,123 @@
+// An invitation in the Activity tab, answered there: Decline, or Accept, which opens what it is
+// to. Tapping the rest opens the invitation's sheet (its topic, ignoring who sent it, reporting).
+
+import type { AccountId, Invitation } from '@better-matrix/matrix-native/types';
+import { router } from 'expo-router';
+import { memo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { t } from '../../i18n';
+import { routes } from '../../routes';
+import { afterAnswer, answerInvitation } from '../../state/actions/invitations';
+import { useAppStore, useStore } from '../../state/react';
+import { account as accountOf } from '../../state/selectors';
+import { font } from '../../theme/palette';
+import { Avatar } from '../Avatar';
+import { Button, Touchable } from '../components';
+import { openJoined } from '../links/open';
+import { usePalette } from '../theme';
+import { useShown } from '../useShown';
+
+export const InvitationRow = memo(function InvitationRow({
+  account,
+  invitation,
+}: {
+  account: AccountId;
+  invitation: Invitation;
+}) {
+  const store = useAppStore();
+  const palette = usePalette();
+  // With pictures in invitations off (ADR 0011), initials, and nothing fetched.
+  const pictures = useStore((s) => accountOf(s, account)?.safety.invite_pictures ?? true);
+  const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const shown = useShown();
+  const { room_id: roomId, inviter, space } = invitation;
+  const name = !space && invitation.kind === 'Group' ? `# ${invitation.name}` : invitation.name;
+  const from = inviter && t('invitations.from', { name: inviter.name, user: inviter.id });
+
+  const answer = async (accept: boolean) => {
+    setBusy(accept ? 'accept' : 'decline');
+    setError(null);
+    const result = await answerInvitation(store, account, roomId, accept);
+    setBusy(null);
+
+    if (result.kind === 'failed') setError(result.error);
+    // Not once the user went elsewhere, another account included.
+    const next = afterAnswer(result, space, shown.current && store.getState().active === account);
+
+    if (next.type === 'space') openJoined(store, { type: 'space', account, spaceId: next.spaceId });
+
+    if (next.type === 'room')
+      openJoined(store, { type: 'room', account, roomId: next.roomId, eventId: null });
+  };
+
+  return (
+    <View>
+      <Touchable
+        testID={`invitation-${roomId}`}
+        accessibilityRole="button"
+        accessibilityLabel={from ? `${name}, ${from}` : name}
+        onPress={() => router.push(routes.invitation(account, roomId))}
+        style={styles.row}
+      >
+        <Avatar
+          account={account}
+          id={roomId}
+          name={invitation.name}
+          media={pictures ? invitation.avatar : null}
+          size={32}
+        />
+        <View style={styles.text}>
+          <Text style={[font.navStrong, { color: palette.text }]} numberOfLines={1}>
+            {name}
+          </Text>
+          {from ? (
+            <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={2}>
+              {from}
+            </Text>
+          ) : null}
+        </View>
+      </Touchable>
+      {error ? (
+        <Text style={[font.meta, styles.error, { color: palette.danger }]}>{error}</Text>
+      ) : null}
+      <View style={styles.answers}>
+        <Button
+          testID={`invitation-decline-${roomId}`}
+          title={t('invitations.decline')}
+          kind="secondary"
+          small
+          busy={busy === 'decline'}
+          disabled={busy !== null}
+          onPress={() => void answer(false)}
+        />
+        <Button
+          testID={`invitation-accept-${roomId}`}
+          title={t('invitations.accept')}
+          small
+          busy={busy === 'accept'}
+          disabled={busy !== null}
+          onPress={() => void answer(true)}
+        />
+      </View>
+    </View>
+  );
+});
+
+/** Under the text, past the picture. */
+const INSET = 16 + 32 + 12;
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  text: { flex: 1, gap: 2 },
+  error: { paddingLeft: INSET, paddingRight: 16, paddingBottom: 6 },
+  answers: { flexDirection: 'row', gap: 8, paddingLeft: INSET, paddingBottom: 12 },
+});

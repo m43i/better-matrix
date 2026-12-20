@@ -1500,5 +1500,20 @@
   "room_menu.add_home": "Zum Start hinzufügen",
   "room_menu.remove_home": "Vom Start entfernen",
   "room_menu.added_home": "Zum Start hinzugefügt",
-  "room_menu.removed_home": "Vom Start entfernt"
+  "room_menu.removed_home": "Vom Start entfernt",
+  "activity.title": "Aktivität",
+  "activity.empty": "Nichts Neues",
+  "activity.empty_hint": "Erwähnungen, Antworten in deinen Threads, Reaktionen, verpasste Anrufe und Einladungen erscheinen hier.",
+  "activity.mention": "{{name}} hat dich erwähnt",
+  "activity.mention_in": "{{name}} hat dich in {{room}} erwähnt",
+  "activity.thread": "{{name}} hat in einem Thread geantwortet",
+  "activity.thread_in": "{{name}} hat in einem Thread in {{room}} geantwortet",
+  "activity.reaction": "{{name}} hat auf deine Nachricht reagiert",
+  "activity.reaction_in": "{{name}} hat in {{room}} auf deine Nachricht reagiert",
+  "activity.missed_call": "Verpasster Anruf von {{name}}",
+  "activity.missed_call_in": "Verpasster Anruf von {{name}} in {{room}}",
+  "activity.see_all": "Alle als gesehen markieren",
+  "activity.show_all": "Alle anzeigen",
+  "activity.show_fewer": "Weniger anzeigen",
+  "activity.unseen": "Neu"
 }

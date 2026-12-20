@@ -33,7 +33,7 @@ use crate::platform::{Toast, ToastAction, ToastKind, ToastTarget};
 
 /// What a message's notification says under its title: the text; for media, its caption, or
 /// what was sent (by whom, in a group, whose title names the room); an emote after its sender.
-pub(super) fn message_text(kind: NotificationKind, one_to_one: bool, sender: &str, body: &str) -> String {
+pub(crate) fn message_text(kind: NotificationKind, one_to_one: bool, sender: &str, body: &str) -> String {
     use NotificationKind as Kind;
     if kind.is_media() && !body.trim().is_empty() {
         return body.to_owned();

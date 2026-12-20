@@ -9,6 +9,7 @@
 
 mod account_actions;
 mod accounts;
+mod activity;
 mod admin;
 mod attachments;
 pub mod backdrop;
@@ -114,6 +115,7 @@ pub use media::{MAX_PICTURE, MediaCache, THUMBNAIL_SIZE, UploadThumbnails, read_
 pub use message_actions::CODE_COPIED_FOR;
 pub use navigation::{navigate, navigate_now};
 pub use newest::{JumpButton, NewestJump, ROOM_TIMELINE, UNREAD_TOP};
+pub(crate) use notifications::message_text;
 pub use pack_manager::{ImageForm, PackField, PackManager};
 pub use packs::{PACK_IMAGE_SIZE, RecentStickers};
 pub use panes::{Pane, PaneLayout, PaneSize, PaneWidths};
@@ -883,6 +885,8 @@ enum Purpose {
     Edit(Box<composer::Edit>),
     /// Deleting one of the user's messages.
     Delete,
+    /// Marking Home's activity seen; a failure is left for the next time.
+    Activity,
     /// Message utilities whose failures become a notice.
     MessageAction,
     /// A slash command's own action (a topic, a display name); a failure becomes a notice.
@@ -1209,6 +1213,8 @@ pub struct State {
     /// Scheduled drafts the server refused while their composer held something else, by timeline:
     /// each comes back once its composer is free.
     refused: Vec<(drafts::Owner, composer::Draft)>,
+    /// Home's Activity card lists every entry rather than the newest few.
+    pub all_activity: bool,
     /// Spoilers the user revealed, by the link id their words carry in a message.
     pub revealed: HashSet<String>,
     /// The invite dialog's search.
@@ -1425,6 +1431,7 @@ impl State {
             pack_manager: None,
             location: LocationForm::default(),
             scheduled: scheduled::Scheduled::default(),
+            all_activity: false,
             revealed: HashSet::new(),
             refused: Vec::new(),
             invite_search: PeopleSearch::default(),
@@ -2247,6 +2254,10 @@ impl State {
                 self.accounts.set_saved_messages(&account, messages);
                 self.request_avatars();
             }
+            Event::Activity { account, entries } => {
+                self.accounts.set_activity(&account, entries);
+                self.request_avatars();
+            }
             Event::DraftLoaded { account, key, draft, .. } => self.draft_loaded((account, key), draft),
             Event::Drafts { account, drafts } => self.drafts_listed(&account, drafts),
             Event::Files { account, room_id, files } => self.accounts.set_files(&account, room_id, files),
@@ -2640,7 +2651,7 @@ impl State {
             }
             Purpose::Membership { .. } => self.notice = Some(Notice::problem(tf!("notice.membership", error = error))),
             Purpose::Discover | Purpose::SignIn => self.sign_in.fail(request, error),
-            Purpose::Cancel => {}
+            Purpose::Cancel | Purpose::Activity => {}
             Purpose::Media { media, .. } => {
                 self.media.failed(media, std::time::Instant::now());
                 self.schedule_retry();
@@ -3779,8 +3790,13 @@ impl State {
                         .take(6)
                         .filter_map(|room| room.avatar.clone())
                 });
+            let reactions = account.activity.iter().filter_map(|entry| match &entry.kind {
+                matrix_core::ActivityKind::Reaction { key } => account.reaction_media(&entry.room_id, key, false),
+                _ => None,
+            });
             wanted.extend(
                 members
+                    .chain(reactions)
                     .chain(person)
                     .chain(pins)
                     .chain(log)
@@ -3804,7 +3820,7 @@ impl State {
     }
 
     /// Fetches the pictures the lists show (every account's own, and the active account's
-    /// rooms, spaces and invitations) once those lists change: the media cache keeps them
+    /// rooms, spaces, invitations and activity) once those lists change: the media cache keeps them
     /// outside its budget (`MediaCache::keep`), so nothing needs to touch them in between.
     /// When the lists change, any of their pictures not here (a failed one whose wait is over)
     /// is asked for again, even if the lists show the same pictures.
@@ -3831,7 +3847,8 @@ impl State {
                     .listed_invitations()
                     .filter(|_| account.safety.invite_pictures)
                     .filter_map(|invite| invite.avatar.as_ref());
-                rooms.chain(spaces).chain(invitations).map(move |media| (id, media))
+                let people = account.activity.iter().filter_map(|entry| entry.person.avatar.as_ref());
+                rooms.chain(spaces).chain(invitations).chain(people).map(move |media| (id, media))
             });
             own.chain(active)
         };

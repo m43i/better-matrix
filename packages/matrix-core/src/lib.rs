@@ -13,6 +13,7 @@
 #![recursion_limit = "256"]
 
 pub mod account;
+pub mod activity;
 pub mod admin;
 pub mod calls;
 pub mod discovery;
@@ -68,6 +69,7 @@ pub mod widgets;
 pub mod links;
 
 pub use account::{Account, ClientIdentity, LoginRequest, OAuthRedirect};
+pub use activity::{Activity, ActivityKind};
 pub use admin::{NewRoom, Permission, PermissionLevel, RoomRights, RoomSetting, RoomSettings, SpaceChange};
 pub use calls::{
     CallDevices, CallEnd, CallInfo, CallParticipant, CallPhase, CallVia, DeviceChoice, DeviceKind, IncomingCall,

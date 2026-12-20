@@ -1,15 +1,25 @@
 // The tab bar, the platform's own (UITabBar on iOS, Material's bottom navigation on Android):
-// Home, Direct messages, Rooms and Search, which iOS sets apart beside the others
-// (`role="search"`). The account is the avatar at the right of each tab's header, and its title
-// opens the switcher (`ui/shell/TabHeader`): on Android a drawer over the tabs.
+// Home, Direct messages, Activity (with how much of it is new) and Search, which iOS sets apart
+// beside the others (`role="search"`). The account is the avatar at the right of each tab's
+// header, and its title opens the switcher (`ui/shell/TabHeader`): on Android a drawer over the
+// tabs.
 
 import { NativeTabs } from 'expo-router/native-tabs';
 import { t } from '../../i18n';
+import { activityCount } from '../../state/activity';
+import { useStore } from '../../state/react';
+import { activeAccount } from '../../state/selectors';
 import { SwitcherDrawer } from '../../ui/shell/SwitcherDrawer';
 import { usePalette } from '../../ui/theme';
 
 export default function TabsLayout() {
   const palette = usePalette();
+
+  const activity = useStore((s) => {
+    const account = activeAccount(s);
+
+    return account ? activityCount(account) : 0;
+  });
 
   return (
     <SwitcherDrawer>
@@ -35,9 +45,17 @@ export default function TabsLayout() {
             md="forum"
           />
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="rooms">
-          <NativeTabs.Trigger.Label>{t('sidebar.rooms')}</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf="number" md="tag" />
+        <NativeTabs.Trigger name="activity">
+          <NativeTabs.Trigger.Label>{t('activity.title')}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            sf={{ default: 'bell', selected: 'bell.fill' }}
+            md="notifications"
+          />
+          {activity > 0 ? (
+            <NativeTabs.Trigger.Badge>
+              {activity > 99 ? '99+' : String(activity)}
+            </NativeTabs.Trigger.Badge>
+          ) : null}
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="search" role="search">
           <NativeTabs.Trigger.Label>{t('mobile.tabs.search')}</NativeTabs.Trigger.Label>

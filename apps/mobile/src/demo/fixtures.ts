@@ -4,6 +4,8 @@
 
 import type { EngineEvent } from '@better-matrix/matrix-native/client';
 import type {
+  Activity,
+  ActivityKind,
   AccountId,
   Attachment,
   CallInfo,
@@ -1418,10 +1420,64 @@ export function demoIdentity(userId: string): Identity {
 }
 
 /** Everything the demo starts with: Ada's work and hobby accounts, as the engine reports them. */
+/** What concerned Ada lately, the desktop demo's: the newest two not seen yet. */
+export function demoActivity(): Activity[] {
+  const entry = (
+    id: string,
+    kind: ActivityKind,
+    roomId: string,
+    who: Person,
+    body: string,
+    minutesAgo: number,
+  ): Activity => ({
+    kind,
+    room_id: roomId,
+    event_id: `$activity-${id}`,
+    message_id: DEMO_THREAD.root,
+    thread: null,
+    person: who,
+    message: 'Text',
+    body,
+    timestamp_ms: DEMO_DAY_MS + 15 * 3_600_000 - minutesAgo * 60_000,
+    unseen: minutesAgo < 60,
+  });
+
+  const grace = person(GRACE, 'Grace Hopper');
+  const kai = person(KAI, 'Kai');
+  const reacted = (key: string): ActivityKind => ({ Reaction: { key } });
+
+  return [
+    entry('mention', 'Mention', GENERAL, grace, 'Ada, can you look at the notes?', 12),
+    {
+      ...entry('thread', 'Thread', GENERAL, kai, 'Works on my machine, both of them.', 41),
+      thread: DEMO_THREAD.root,
+    },
+    entry(
+      'reaction',
+      reacted('🎉'),
+      GENERAL,
+      person(ALAN, 'Alan Turing'),
+      'The release is out!',
+      95,
+    ),
+    entry('call', { MissedCall: { video: true } }, DM_GRACE, grace, '', 180),
+    entry(
+      'reaction-dm',
+      reacted('❤️'),
+      DM_GRACE,
+      grace,
+      'I’ll bring the slides on Thursday.',
+      1_500,
+    ),
+    entry('mention-old', 'Mention', DESIGN, kai, '@room new icons are up', 2_900),
+  ];
+}
+
 export function seedEvents(): EngineEvent[] {
   return [
     { type: 'Restoring', data: [] },
     ...accountEvents(ADA, 'Ada Lovelace', 'example.org', 'Password', work()),
+    { type: 'Activity', data: { account: ADA, entries: demoActivity() } },
     {
       type: 'LinkPreview',
       data: {

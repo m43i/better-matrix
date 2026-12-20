@@ -98,6 +98,24 @@ const KIND_WORDS: Partial<Record<NotificationKind, { alone: Key; by: Key }>> = {
   Poll: { alone: 'notify.kind.poll', by: 'notify.kind_by.poll' },
 };
 
+/**
+ * A message's words without saying whose: the text, an emote after its sender's name, media by its
+ * kind ("Sent an image") unless it has a caption. `null`: the body says it all.
+ */
+function kindWords(kind: NotificationKind, body: string): { alone: Key; by: Key } | null {
+  if (kind === 'Emote') return { alone: 'notify.emote', by: 'notify.emote' };
+  const words = KIND_WORDS[kind];
+
+  return words && (kind === 'Poll' || body.trim() === '') ? words : null;
+}
+
+/** What a message says where its sender is named already. */
+export function wordsAlone(kind: NotificationKind, sender: string, body: string): string {
+  const words = kindWords(kind, body);
+
+  return words ? t(words.alone, { sender, body }) : body;
+}
+
 /** Whether a notification is in a group: it then names its sender in the body. */
 function inGroup(n: Notification): boolean {
   return !(n.one_to_one || n.sender_name === n.room_name);
@@ -110,18 +128,11 @@ function inGroup(n: Notification): boolean {
  */
 export function messageBody(n: Notification, format: NameFormat = AS_SET): string {
   const sender = personName(n.sender_name, format);
-  const group = inGroup(n);
-  const kind = n.kind;
-  const asText = () => (group ? t('overview.preview', { sender, body: n.body }) : n.body);
 
-  if (kind === 'Emote') return t('notify.emote', { sender, body: n.body });
+  if (!inGroup(n)) return wordsAlone(n.kind, sender, n.body);
+  const by = kindWords(n.kind, n.body)?.by ?? 'overview.preview';
 
-  const words = KIND_WORDS[kind];
-
-  // Text, and media whose caption says more than its kind.
-  if (!words || (kind !== 'Poll' && n.body.trim() !== '')) return asText();
-
-  return t(group ? words.by : words.alone, { sender, body: n.body });
+  return t(by, { sender, body: n.body });
 }
 
 /**

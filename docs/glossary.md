@@ -118,8 +118,15 @@ copy it. An install the app can't place links the release's page instead.
 
 **Overview**
 : The main pane when no room is open: the scope's greeting or size, its unread rooms and recent
-conversations. Home also offers shortcuts for a new chat and saved messages. Desktop only: a
-phone's Home is the sidebar.
+conversations. Home also has the **Activity** card and shortcuts for a new chat and saved
+messages. Desktop only: a phone's Home is the sidebar.
+
+**Activity**
+: What concerns the user across one account's rooms, newest first: mentions, replies in threads
+they take part in, reactions to their messages and missed calls, with the account's invitations
+before them. A card on the desktop's Home, a tab on phones. An entry is _unseen_ until the user
+looks at the feed or reads that far in its room. `Activity` in code; see
+[ADR 0006](adr/0006-timelines.md).
 
 **Navigation**
 : The screen, account, scope and room currently shown (`Nav`, with `Location` as a snapshot).
@@ -128,8 +135,8 @@ the current room. See [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Invitations**
 : The fixed, collapsible section at the top of the sidebar for rooms and spaces the account
-was invited to. Its counter stays while collapsed. Home also lists invitations; each opens
-a preview with Accept and Decline.
+was invited to. Its counter stays while collapsed. **Activity** lists them too, the only place
+on phones; each opens a preview with Accept and Decline.
 
 **Public rooms**
 : Rooms anyone may join, discovered through the homeserver’s public directory or a space’s
@@ -149,7 +156,8 @@ spaces, and how many conversations want attention in each. The system's menu on 
 on Android. The only place that shows more than the account on screen.
 
 **Home tiles**
-: On phones, the cards at the top of Home that open the account's own pages: Drafts and Saved.
+: On phones, the cards at the top of Home that open the account's own pages: Threads (Activity,
+filtered), Drafts and Saved.
 
 **Filter**
 : On phones, the header button narrowing a tab's list, with the system's menu. While it does, a

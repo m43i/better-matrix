@@ -923,6 +923,14 @@ pub enum Command {
         /// Its rooms (and subspaces) to leave too.
         rooms: Vec<String>,
     },
+    /// The user saw an account's activity up to an entry: those up to it are no longer unseen, on
+    /// every session. Answered by [`Event::Activity`].
+    SeeActivity {
+        /// Whose.
+        account: AccountId,
+        /// The newest entry's time, in milliseconds since the Unix epoch.
+        up_to_ms: u64,
+    },
     /// Save how the user arranged the sidebar; it syncs to their other sessions.
     SetSidebarLayout {
         /// Whose.
@@ -1506,6 +1514,14 @@ pub enum Event {
         account: AccountId,
         /// The settings.
         settings: Box<crate::RoomSettings>,
+    },
+    /// What concerns the user across an account's rooms, newest first ([`crate::activity`]):
+    /// sent once an account is ready and whenever it changes, whole each time.
+    Activity {
+        /// Whose.
+        account: AccountId,
+        /// The entries.
+        entries: Vec<crate::Activity>,
     },
     /// How the user arranged the sidebar, as saved: sent once an account is ready.
     SidebarLayout {
@@ -3004,6 +3020,9 @@ impl State {
             #[cfg(feature = "native-media")]
             Command::AnswerCall { account, room_id, video } => {
                 self.deferred.remove(&(account.clone(), room_id.clone()));
+                if let Ok(found) = self.account(&account) {
+                    found.activity.call_handled(&room_id);
+                }
                 let ring = self.end_ring(&account, &room_id).filter(|ring| ring.until() > now_ms());
                 let result = match (self.account(&account), ring) {
                     (Ok(found), Some(Ring::Rtc { .. })) => {
@@ -3032,6 +3051,9 @@ impl State {
             #[cfg(feature = "native-media")]
             Command::DeclineCall { account, room_id } => {
                 self.deferred.remove(&(account.clone(), room_id.clone()));
+                if let Ok(found) = self.account(&account) {
+                    found.activity.call_handled(&room_id);
+                }
                 if let (Some(Ring::Direct { invite, .. }), Ok(found)) =
                     (self.end_ring(&account, &room_id), self.account(&account))
                 {
@@ -4036,6 +4058,13 @@ impl State {
                     Ok(Outcome::Done)
                 })
             }
+            Command::SeeActivity { account, up_to_ms } => {
+                let account = self.account(&account);
+                Box::pin(async move {
+                    account?.see_activity(up_to_ms).await?;
+                    Ok(Outcome::Done)
+                })
+            }
             Command::SetSidebarLayout { account, layout } => {
                 let account = self.account(&account);
                 Box::pin(async move {
@@ -4838,6 +4867,8 @@ async fn sync_loop(
     let _members = AbortOnDrop(members);
     let _unread = AbortOnDrop(follow_notable_updates(feed.clone(), updates));
     let _widgets = AbortOnDrop(follow_widgets(account.clone(), Arc::clone(&sink)));
+    let _activity =
+        AbortOnDrop(tokio::spawn(crate::activity::follow(account.clone(), Arc::clone(&sink))).abort_handle());
     let (presence, presence_updates) = mpsc::unbounded_channel();
     let _presence = AbortOnDrop({
         let (account, sink) = (account.clone(), Arc::clone(&sink));
@@ -5160,6 +5191,10 @@ async fn sync_until_error(
                 && let Some(safety) = account.synced_safety().await
             {
                 sink.emit(Event::Safety { account: account.id().clone(), safety });
+                account.activity.refresh();
+            }
+            if crate::activity::changed_in(&response.account_data) {
+                account.read_activity_seen().await;
             }
             let report = |status| sink.emit(Event::Status { account: account.id().clone(), status });
             account.follow_status(&response.account_data, (!terminal).then_some(&sent), report).await;

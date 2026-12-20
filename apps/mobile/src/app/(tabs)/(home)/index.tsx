@@ -1,10 +1,10 @@
 // Home: the desktop's sidebar as Slack's mobile app lays it out, every conversation in it once.
 // The header's title is the scope (Home or a space) and opens the switcher. Under the banners and
-// the tiles (the account's drafts and saved messages): invitations, Unread while something is,
-// then the scope's sections with the rest, in rows as compact as the desktop's. Android's
+// the tiles (the account's threads, drafts and saved messages): Unread while something is, then the
+// scope's sections with the rest, in rows as compact as the desktop's. Android's
 // floating button opens the create menu.
 
-import type { Invitation, RoomSummary } from '@better-matrix/matrix-native/types';
+import type { RoomSummary } from '@better-matrix/matrix-native/types';
 import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { SectionList, StyleSheet, Text, View } from 'react-native';
@@ -25,7 +25,6 @@ import {
   noteToSelf,
   ROOMS,
   sameScope,
-  scopeKey,
   UNREAD,
 } from '../../../state/sections';
 import { activeAccount, activeRoomList, type RoomListData } from '../../../state/selectors';
@@ -39,15 +38,11 @@ import { Icon } from '../../../ui/icons';
 import { CreateFab } from '../../../ui/shell/CreateFab';
 import { useHeaderInset } from '../../../ui/shell/header';
 import { HomeTiles } from '../../../ui/shell/HomeTiles';
-import { InvitationRow } from '../../../ui/shell/InvitationRow';
 import { RoomRow } from '../../../ui/shell/RoomRow';
 import { useNow } from '../../../ui/shell/useNow';
 import { SectionHeader } from '../../../ui/shell/SectionHeader';
 import { TabHeader } from '../../../ui/shell/TabHeader';
 import { usePalette } from '../../../ui/theme';
-
-/** Invitations waiting for an answer, first of all, as the desktop's fixed section. */
-const INVITATIONS = 'invitations';
 
 interface ListSection {
   id: string;
@@ -58,12 +53,8 @@ interface ListSection {
   /** One of the user's own sections holding nothing: it says how to fill it. */
   empty: boolean;
   attention: number;
-  /** The rooms (or invitations) shown: none while collapsed. */
-  data: Array<RoomSummary | Invitation>;
-}
-
-function isInvitation(item: RoomSummary | Invitation): item is Invitation {
-  return 'inviter' in item;
+  /** The rooms shown: none while collapsed. */
+  data: RoomSummary[];
 }
 
 /** A section's name, when the user didn't give it one. */
@@ -83,37 +74,16 @@ function builtinTitle(id: string): string {
 }
 
 function listSections(account: RoomListData, now: number): ListSection[] {
-  const scope = account.scope;
-  const collapsed = new Set(account.sidebar.scopes[scopeKey(scope)]?.collapsed ?? []);
-  const out: ListSection[] = [];
-
-  if (account.invitations.length > 0) {
-    const closed = collapsed.has(INVITATIONS);
-    out.push({
-      id: INVITATIONS,
-      key: INVITATIONS,
-      title: t('invitations.heading', { count: account.invitations.length }),
-      collapsed: closed,
-      empty: false,
-      attention: 0,
-      data: closed ? [] : account.invitations,
-    });
-  }
-
-  for (const view of homeSections(account, scope, now)) {
-    out.push({
-      id: view.id,
-      key: view.id,
-      title: view.name ?? builtinTitle(view.id),
-      collapsed: view.collapsed,
-      empty: view.id !== UNREAD && !isBuiltin(view.id) && view.rooms.length === 0 && !view.moved,
-      // Only Unread holds conversations wanting attention.
-      attention: view.id === UNREAD ? view.rooms.length : 0,
-      data: view.collapsed ? [] : view.rooms,
-    });
-  }
-
-  return out;
+  return homeSections(account, account.scope, now).map((view) => ({
+    id: view.id,
+    key: view.id,
+    title: view.name ?? builtinTitle(view.id),
+    collapsed: view.collapsed,
+    empty: view.id !== UNREAD && !isBuiltin(view.id) && view.rooms.length === 0 && !view.moved,
+    // Only Unread holds conversations wanting attention.
+    attention: view.id === UNREAD ? view.rooms.length : 0,
+    data: view.collapsed ? [] : view.rooms,
+  }));
 }
 
 /** Another scope of the account on screen has something new: the title's chevron gets a dot. */
@@ -193,7 +163,7 @@ export default function HomeScreen() {
               count={section.attention}
               onToggle={() => toggleSection(store, id, scope, section.id)}
               onMenu={
-                section.id === INVITATIONS || section.id === UNREAD
+                section.id === UNREAD
                   ? undefined
                   : () => router.push(routes.sectionMenu(id, section.id))
               }
@@ -206,20 +176,16 @@ export default function HomeScreen() {
               </Text>
             ) : null
           }
-          renderItem={({ item, section }) =>
-            isInvitation(item) ? (
-              <InvitationRow account={id} invitation={item} />
-            ) : (
-              <RoomRow
-                account={id}
-                room={item}
-                detailed={section.id === UNREAD}
-                last={lastMessage(account, item.room_id)}
-                now={now}
-                space={scope === 'home' ? addedFrom(account, item.room_id) : undefined}
-              />
-            )
-          }
+          renderItem={({ item, section }) => (
+            <RoomRow
+              account={id}
+              room={item}
+              detailed={section.id === UNREAD}
+              last={lastMessage(account, item.room_id)}
+              now={now}
+              space={scope === 'home' ? addedFrom(account, item.room_id) : undefined}
+            />
+          )}
           ListFooterComponent={
             <Touchable
               testID="add-section"

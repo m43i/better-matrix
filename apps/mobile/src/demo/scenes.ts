@@ -395,7 +395,15 @@ export const scenes = {
   'home-dark': { about: 'Home in the dark appearance', settings: { appearance: 'dark' } },
   space: { about: 'A space in scope', setup: general },
   dms: { about: 'The direct messages tab', routes: [routes.dms()] },
-  rooms: { about: 'The rooms tab: every room the account is in', routes: [routes.rooms()] },
+  activity: {
+    about:
+      'The activity tab: an invitation, a mention, a thread reply, reactions and a missed call',
+    routes: [routes.activity()],
+  },
+  'activity-threads': {
+    about: 'The activity tab with its filter on: replies in threads, as Home’s tile opens it',
+    routes: [routes.activity('threads')],
+  },
   'account-menu': {
     about: 'The account menu, from the avatar in the header',
     routes: [routes.accountMenu()],

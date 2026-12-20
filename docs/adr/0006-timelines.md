@@ -220,6 +220,24 @@ see who is typing there.
   filters and whether the menu is open live in the dialog's own state (`SavedList`), so they
   go with it however it closes or is replaced, filter the listed messages locally, and start
   empty each time it opens.
+- **Activity** (`matrix_core::activity`): what concerns the user across an account's rooms, as
+  one list of `Activity`, newest first: mentions (what their push rules highlight), replies in
+  threads they started or wrote in, reactions to their messages and missed calls. Invitations
+  come with the room list (ADR 0008), which the apps put before them.
+  - _Where from:_ the SDK's event cache on this device, so encrypted rooms count once their
+    messages are readable and no server search is asked. The stored history is read through once
+    (`Follower::scan`), then only what a room's cache gained (its generic updates); a message met
+    encrypted is looked at again when its key comes. A reaction or reply needs the message it is
+    about: a fresh one may ask the server for it, an older one counts only if it is stored here.
+  - _Missed calls:_ a ring counts two seconds after it ran out, unless the user answered or
+    declined it on any device, or is in that call.
+  - _Kept_ in the account's store: the newest 100 entries, of events up to 30 days old when met. A deleted message
+    takes its entries along and an edited one changes their words. Rooms the user left and
+    people they ignore are left out as it is reported.
+  - _Reported_ whole (`Event::Activity`) whenever it reads differently. An entry is `unseen` while it
+    is newer than both what the user last saw of the feed and what they read in its room or
+    thread. The first is one time in the account's data (`chat.bettermatrix.activity_seen`,
+    `Command::SeeActivity`), so seeing it on one device shows on the others.
 - **Message layout:** a device setting (`Settings::message_layout`, `messageLayout` on phones),
   classic rows by default. Both layouts are built from the same plan and the same parts
   (`message_parts`: what a message says, then what hangs off it), so a feature added to a

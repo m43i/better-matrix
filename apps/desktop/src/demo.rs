@@ -481,7 +481,48 @@ pub fn seed(s: &mut State) {
         Security { session_verified: false, recovery: RecoveryStatus::Enabled, offline_device: OfflineDevice::Off };
     apply(s, Event::SecurityChanged { account: AccountId::new("@ada:hobby.chat"), security: fresh });
     apply(s, Event::Sessions { account: AccountId::new(ADA), sessions: sessions() });
+    apply(s, Event::Activity { account: AccountId::new(ADA), entries: activity() });
     s.select_account(&AccountId::new(ADA));
+}
+
+/// What concerned Ada lately, one of each kind: the newest two not seen yet.
+fn activity() -> Vec<matrix_core::Activity> {
+    use matrix_core::{Activity, ActivityKind, NotificationKind};
+    let entry =
+        |id: &str, kind: ActivityKind, room: &str, (user, name): (&str, &str), body: &str, minutes_ago: u64| Activity {
+            kind,
+            room_id: room.into(),
+            event_id: format!("$activity-{id}"),
+            message_id: DEMO_THREAD.1.into(),
+            thread: None,
+            person: Person { id: user.into(), name: name.into(), avatar: None },
+            message: NotificationKind::Text,
+            body: body.into(),
+            timestamp_ms: DEMO_DAY_MS + 15 * 3_600_000 - minutes_ago * 60_000,
+            unseen: minutes_ago < 60,
+        };
+    let (grace, kai, alan) =
+        (("@grace:example.org", "Grace Hopper"), ("@kai:example.org", "Kai"), ("@alan:example.org", "Alan Turing"));
+    let dm = "!dm-grace:example.org";
+    let thread = Activity {
+        thread: Some(DEMO_THREAD.1.into()),
+        ..entry("thread", ActivityKind::Thread, DEMO_THREAD.0, kai, "Works on my machine, both of them.", 41)
+    };
+    vec![
+        entry("mention", ActivityKind::Mention, DEMO_THREAD.0, grace, "Ada, can you look at the notes?", 12),
+        thread,
+        entry("reaction", ActivityKind::Reaction { key: "🎉".into() }, DEMO_THREAD.0, alan, "The release is out!", 95),
+        entry("call", ActivityKind::MissedCall { video: true }, dm, grace, "", 180),
+        entry(
+            "reaction-dm",
+            ActivityKind::Reaction { key: "❤️".into() },
+            dm,
+            grace,
+            "I'll bring the slides on Thursday.",
+            1_500,
+        ),
+        entry("mention-old", ActivityKind::Mention, "!design:example.org", kai, "@room new icons are up", 2_900),
+    ]
 }
 
 /// Ada's sessions: this desktop, her phone, and an old laptop nobody verified.

@@ -115,6 +115,8 @@ pub struct Account {
     pub(crate) meeting_server: Arc<Mutex<Option<String>>>,
     /// The user's status as this session knows it (`crate::status`).
     pub(crate) status: Arc<tokio::sync::Mutex<crate::status::Known>>,
+    /// What the engine tells the account's activity feed (`crate::activity`).
+    pub(crate) activity: Arc<crate::activity::Notes>,
     /// Held while a status is saved: one save at a time, apart from the lock syncs take.
     pub(crate) status_saves: Arc<tokio::sync::Mutex<()>>,
     /// Held while a room's saved messages change: one change at a time (`crate::saved`).
@@ -523,6 +525,7 @@ impl Account {
             meeting_server: Arc::default(),
             status: Arc::default(),
             status_saves: Arc::default(),
+            activity: Arc::default(),
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
@@ -570,6 +573,7 @@ impl Account {
             meeting_server: Arc::default(),
             status: Arc::default(),
             status_saves: Arc::default(),
+            activity: Arc::default(),
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
@@ -734,6 +738,7 @@ impl Account {
             meeting_server: Arc::default(),
             status: Arc::default(),
             status_saves: Arc::default(),
+            activity: Arc::default(),
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),
@@ -1907,6 +1912,7 @@ mod tests {
             meeting_server: Arc::default(),
             status: Arc::default(),
             status_saves: Arc::default(),
+            activity: Arc::default(),
             saved_changes: Arc::default(),
             safety_changes: Arc::default(),
             safety_queue: crate::drafts::DraftQueue::default(),

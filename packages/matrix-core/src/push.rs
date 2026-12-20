@@ -269,7 +269,7 @@ fn ring_in(raw: &RawNotificationEvent, me: &str) -> Option<crate::calls::Ringing
 /// How a message or sticker reads in a notification, as the sync's notifications say it: its
 /// kind, its words and the thread it is in. `None` for anything else, an event still encrypted
 /// included.
-fn preview_of(event: &AnySyncTimelineEvent) -> Option<(NotificationKind, String, Option<String>)> {
+pub(crate) fn preview_of(event: &AnySyncTimelineEvent) -> Option<(NotificationKind, String, Option<String>)> {
     let AnySyncTimelineEvent::MessageLike(event) = event else { return None };
     match event {
         AnySyncMessageLikeEvent::RoomMessage(SyncRoomMessageEvent::Original(message)) => {

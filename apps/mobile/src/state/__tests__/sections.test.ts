@@ -18,7 +18,6 @@ import {
   DIRECT,
   deleteSection,
   directChats,
-  joinedRooms,
   FAVOURITES,
   accountUnread,
   hasUnread,
@@ -627,20 +626,6 @@ describe('directChats', () => {
     );
 
     expect(ids(directChats(account, NOW))).toEqual(['!b', '!a']);
-  });
-});
-
-describe('joinedRooms', () => {
-  it('every room should be listed, latest first, whatever space it is in', () => {
-    const account = accountWith(
-      [room('!a'), dm('!dm', '@a:x'), room('!b')],
-      [spaceSummary('!s', ['!a'])],
-      {
-        latest: { '!b': { ...message('$b'), timestamp_ms: NOW - 1 } },
-      },
-    );
-
-    expect(ids(joinedRooms(account, NOW))).toEqual(['!b', '!a']);
   });
 });
 

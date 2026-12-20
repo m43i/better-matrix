@@ -1500,5 +1500,20 @@
   "room_menu.add_home": "Ajouter à l’accueil",
   "room_menu.remove_home": "Retirer de l’accueil",
   "room_menu.added_home": "Ajouté à l’accueil",
-  "room_menu.removed_home": "Retiré de l’accueil"
+  "room_menu.removed_home": "Retiré de l’accueil",
+  "activity.title": "Activité",
+  "activity.empty": "Rien de nouveau",
+  "activity.empty_hint": "Les mentions, les réponses dans vos fils, les réactions, les appels manqués et les invitations s'affichent ici.",
+  "activity.mention": "{{name}} vous a mentionné",
+  "activity.mention_in": "{{name}} vous a mentionné dans {{room}}",
+  "activity.thread": "{{name}} a répondu dans un fil",
+  "activity.thread_in": "{{name}} a répondu dans un fil de {{room}}",
+  "activity.reaction": "{{name}} a réagi à votre message",
+  "activity.reaction_in": "{{name}} a réagi à votre message dans {{room}}",
+  "activity.missed_call": "Appel manqué de {{name}}",
+  "activity.missed_call_in": "Appel manqué de {{name}} dans {{room}}",
+  "activity.see_all": "Tout marquer comme vu",
+  "activity.show_all": "Tout afficher",
+  "activity.show_fewer": "Afficher moins",
+  "activity.unseen": "Nouveau"
 }

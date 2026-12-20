@@ -1,13 +1,16 @@
 //! What the main pane shows when no room is open: the current scope at a glance.
 
-use matrix_core::{Message, RoomKind, RoomSummary};
+use matrix_core::{Activity, ActivityKind, Message, RoomKind, RoomSummary};
 use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{account_avatar, badge, clock_time, local_ms, media_avatar};
+use super::components::{ButtonKind, account_avatar, badge, button, clock_time, icon_button, local_ms, media_avatar};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf, tp};
 use crate::state::{AccountData, Scope, State};
+
+/// How many entries the Activity card lists before Show all.
+const ACTIVITY_SHOWN: usize = 5;
 
 pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: bool, p: &Palette) -> El {
     let scope = s.active_scope();
@@ -82,7 +85,7 @@ pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: boo
         })
     };
     let unread_count = u64::try_from(data.unread.len()).unwrap_or_default();
-    let unread = section(&icons::UNREAD, t!("overview.unread"), unread_count, unread, p);
+    let unread = section(&icons::UNREAD, t!("overview.unread"), unread_count, None, unread, p);
 
     let recent = if data.recent.is_empty() {
         empty_row(&icons::HISTORY, t!("overview.no_recent"), t!("overview.no_recent_hint"), p)
@@ -99,8 +102,8 @@ pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: boo
             ))
         })
     };
-    let recent = section(&icons::CLOCK, t!("overview.recent"), 0, recent, p);
-    let activity = if width >= 760.0 {
+    let recent = section(&icons::CLOCK, t!("overview.recent"), 0, None, recent, p);
+    let conversations = if width >= 760.0 {
         row().w_full().gap(18.0).items_start().child(unread.grow(1.0).min_w(0.0)).child(recent.grow(1.0).min_w(0.0))
     } else {
         col().w_full().gap(16.0).child(unread).child(recent)
@@ -108,9 +111,9 @@ pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: boo
 
     let mut body = col().w_full().max_w(1180.0).padding(gutter).gap(22.0).child(hero);
     if home {
-        body = body.children(super::room_discovery::home_invitations(s, account, p));
+        body = body.child(activity_card(s, account, p));
     }
-    body = body.child(activity);
+    body = body.child(conversations);
     if let Scope::Space(space) = &scope {
         body = body.child(super::room_discovery::suggestions(s, account, space, p));
     }
@@ -146,7 +149,8 @@ fn shortcut(key: &str, glyph: &'static Icon, title: &str, p: &Palette) -> El {
         .child(text(title.to_owned()).font(font::BODY_STRONG).color(p.text))
 }
 
-fn section(glyph: &'static Icon, title: &str, count: u64, content: El, p: &Palette) -> El {
+/// A card with a heading: how many it counts, and what `action` does with them.
+fn section(glyph: &'static Icon, title: &str, count: u64, action: Option<El>, content: El, p: &Palette) -> El {
     col()
         .w_full()
         .padding(8.0)
@@ -171,7 +175,8 @@ fn section(glyph: &'static Icon, title: &str, count: u64, content: El, p: &Palet
                         .py(3.0)
                         .radius(8.0)
                         .fill(p.accent.alpha(0.16))
-                })),
+                }))
+                .children(action),
         )
         .child(content)
 }
@@ -247,8 +252,20 @@ fn room_card(
     let time = activity.map(|at| text(clock_time(local_ms(at))).font(font::META).color(p.text_muted));
     let counts = unread.then(|| badge(room.mentions, p)).flatten();
     let room_id = room.room_id.clone();
+    pressable_row(format!("overview-{}{}", if unread { "unread-" } else { "recent-" }, room.room_id), p)
+        .label(name)
+        .child(mark)
+        .child(titles)
+        .children(time)
+        .children(counts)
+        .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(p.text_muted))
+        .on_press(crate::state::navigate(move |s| s.select_room(&room_id)))
+}
+
+/// A card's row: something to press, across the card.
+fn pressable_row(key: String, p: &Palette) -> El {
     row()
-        .key(format!("overview-{}{}", if unread { "unread-" } else { "recent-" }, room.room_id))
+        .key(key)
         .w_full()
         .px(8.0)
         .py(8.0)
@@ -258,14 +275,111 @@ fn room_card(
         .hover(p.hover.alpha(p.hover.a * 2.0))
         .role("button")
         .cursor(rune::Cursor::Pointer)
-        .label(name)
         .focusable(true)
-        .child(mark)
-        .child(titles)
-        .children(time)
-        .children(counts)
-        .child(icon(&icons::CHEVRON_RIGHT, 14.0).color(p.text_muted))
-        .on_press(crate::state::navigate(move |s| s.select_room(&room_id)))
+}
+
+/// A card's row with a picture and a title above its detail.
+pub(super) fn card_row(key: String, title: String, picture: El, detail: El, p: &Palette) -> El {
+    pressable_row(key, p).label(title.clone()).child(picture).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(3.0)
+            .child(text(title).font(font::BODY_STRONG).color(p.text).truncate())
+            .child(detail),
+    )
+}
+
+/// What concerns the user across the account's rooms, in one card: the invitations, then the
+/// newest activity, a dot at each entry they haven't seen.
+fn activity_card(s: &State, account: &AccountData, p: &Palette) -> El {
+    let invitations = super::room_discovery::invitation_rows(s, account, p);
+    let unseen = account.activity.iter().filter(|entry| entry.unseen).count();
+    let count = u64::try_from(invitations.len() + unseen).unwrap_or_default();
+    let see = (unseen > 0).then(|| {
+        icon_button(&icons::CHECK, t!("activity.see_all"), false, p.text_muted, p)
+            .key("activity-see-all")
+            .help(t!("activity.see_all"))
+            .on_press(State::see_all_activity)
+    });
+    let entries = &account.activity;
+    let shown = if s.all_activity { entries.len() } else { entries.len().min(ACTIVITY_SHOWN) };
+    let list = if invitations.is_empty() && entries.is_empty() {
+        empty_row(&icons::BELL, t!("activity.empty"), t!("activity.empty_hint"), p)
+    } else {
+        col()
+            .w_full()
+            .children(invitations)
+            .children(entries.iter().take(shown).map(|entry| activity_row(s, account, entry, p)))
+            .children((entries.len() > ACTIVITY_SHOWN).then(|| {
+                let label = if s.all_activity { t!("activity.show_fewer") } else { t!("activity.show_all") };
+                row().px(8.0).child(
+                    button(label, ButtonKind::Link, true, p)
+                        .key("activity-show-all")
+                        .expanded(s.all_activity)
+                        .on_press(State::toggle_all_activity),
+                )
+            }))
+    };
+    section(&icons::BELL, t!("activity.title"), count, see, list, p).key("overview-activity")
+}
+
+/// One entry: who did what and where, then the message's words; pressing it opens the message.
+fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette) -> El {
+    let name = s.settings.person_name(&entry.person.name);
+    let room = account.room(&entry.room_id);
+    // A chat with that person alone goes by their name already.
+    let place = room.filter(|room| room.kind != RoomKind::Direct).map(|room| s.settings.room_name(room));
+    let title = match (&entry.kind, place) {
+        (ActivityKind::Mention, Some(room)) => tf!("activity.mention_in", name = name, room = room),
+        (ActivityKind::Mention, None) => tf!("activity.mention", name = name),
+        (ActivityKind::Thread, Some(room)) => tf!("activity.thread_in", name = name, room = room),
+        (ActivityKind::Thread, None) => tf!("activity.thread", name = name),
+        (ActivityKind::Reaction { .. }, Some(room)) => tf!("activity.reaction_in", name = name, room = room),
+        (ActivityKind::Reaction { .. }, None) => tf!("activity.reaction", name = name),
+        (ActivityKind::MissedCall { .. }, Some(room)) => tf!("activity.missed_call_in", name = name, room = room),
+        (ActivityKind::MissedCall { .. }, None) => tf!("activity.missed_call", name = name),
+    };
+    let said = |words: String| text(words).font(font::META).color(p.text_muted).truncate();
+    let detail = match &entry.kind {
+        ActivityKind::MissedCall { video } => {
+            said(if *video { t!("call.card.video") } else { t!("call.card.voice") }.to_owned())
+        }
+        kind => {
+            // A reaction is to the user's own message, the others are that person's.
+            let author = if matches!(kind, ActivityKind::Reaction { .. }) { t!("overview.you").into() } else { name };
+            let words = said(crate::state::message_text(entry.message, true, &author, &entry.body)).shrink();
+            match kind {
+                ActivityKind::Reaction { key } if key.starts_with("mxc://") => row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(super::readers::reaction_picture(account, &entry.room_id, key, false, &s.media, p))
+                    .child(words),
+                ActivityKind::Reaction { key } => row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(text(key.clone()).font(font::BODY).max_w(120.0).truncate())
+                    .child(words),
+                _ => words,
+            }
+        }
+    };
+    let picture = media_avatar(
+        &entry.person.id,
+        &s.settings.person_name(&entry.person.name),
+        entry.person.avatar.as_ref(),
+        &s.media,
+        34.0,
+    );
+    let opened = entry.clone();
+    let mut entry_row = card_row(format!("activity-{}", entry.event_id), title.clone(), picture, detail, p)
+        .child(text(super::components::when(entry.timestamp_ms)).font(font::META).color(p.text_muted));
+    if entry.unseen {
+        entry_row = entry_row
+            .label(format!("{title}, {}", t!("activity.unseen")))
+            .child(el().size(8.0, 8.0).radius(4.0).fill(p.accent));
+    }
+    entry_row.on_press(crate::state::navigate(move |s| s.open_activity(&opened)))
 }
 
 pub(super) fn room_mark(content: El, p: &Palette) -> El {

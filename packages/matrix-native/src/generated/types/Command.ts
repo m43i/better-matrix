@@ -1009,7 +1009,15 @@ space: string,
 /**
  * Its rooms (and subspaces) to leave too.
  */
-rooms: Array<string>, } } | { "type": "SetSidebarLayout", "data": { 
+rooms: Array<string>, } } | { "type": "SeeActivity", "data": { 
+/**
+ * Whose.
+ */
+account: AccountId, 
+/**
+ * The newest entry's time, in milliseconds since the Unix epoch.
+ */
+up_to_ms: number, } } | { "type": "SetSidebarLayout", "data": { 
 /**
  * Whose.
  */

@@ -7,6 +7,7 @@
 
 import { Engine, type EngineEvent } from '@better-matrix/matrix-native/client';
 import type {
+  Activity,
   AccountId,
   Answer,
   Command,
@@ -838,6 +839,8 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
   const drafts = new Map<string, KeptDraft & { account: AccountId }>();
   /** What the server holds to send later, by account (a scene's own list included). */
   const scheduled = new Map<string, ScheduledMessage[]>();
+  /** Each account's activity feed, with what was seen of it. */
+  const activity = new Map<string, Activity[]>();
   /** Each account's safety choices, as its account data holds them. */
   const safeties = new Map<string, Safety>();
   /** Rooms' settings and member lists as changes left them, by account and room. */
@@ -851,6 +854,8 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
     if (event.type === 'RoomsUpdated') lists.set(event.data.account, event.data.list);
 
     if (event.type === 'ScheduledMessages') scheduled.set(event.data.account, event.data.messages);
+
+    if (event.type === 'Activity') activity.set(event.data.account, event.data.entries);
 
     if (event.type === 'Safety') safeties.set(event.data.account, event.data.safety);
   });
@@ -1188,6 +1193,18 @@ export function demoEngine(resolveMedia: MediaResolver): Engine {
           addresses: [],
           published: room.join_rule === 'Public' && room.published,
         });
+
+        return true;
+      }
+
+      case 'SeeActivity': {
+        const { account, up_to_ms: upTo } = command.data;
+
+        const entries = (activity.get(account) ?? []).map((entry) =>
+          entry.timestamp_ms <= upTo ? { ...entry, unseen: false } : entry,
+        );
+
+        engine.emit({ type: 'Activity', data: { account, entries } });
 
         return true;
       }

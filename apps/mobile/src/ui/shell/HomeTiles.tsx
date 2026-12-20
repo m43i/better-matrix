@@ -1,5 +1,6 @@
-// The tiles at the top of Home: the account's own places that are no conversation, its drafts (and
-// how many) and the messages it saved. They belong to the account, so every scope shows them.
+// The tiles at the top of Home: the account's own places that are no conversation, the threads
+// it takes part in (and how many new replies), its drafts (and how many) and the messages it saved.
+// They belong to the account, so every scope shows them.
 
 import type { AccountId } from '@better-matrix/matrix-native/types';
 import { type Href, router } from 'expo-router';
@@ -9,6 +10,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { t } from '../../i18n';
 import { routes } from '../../routes';
 import { listDrafts } from '../../state/actions/drafts';
+import { unseenThreads } from '../../state/activity';
 import { listedDrafts } from '../../state/drafts';
 import { useAppStore, useStore } from '../../state/react';
 import { account as accountOf } from '../../state/selectors';
@@ -26,10 +28,23 @@ export function HomeTiles({ account }: { account: AccountId }) {
     return data ? listedDrafts(data).length : 0;
   });
 
+  const threads = useStore((s) => {
+    const data = accountOf(s, account);
+
+    return data ? unseenThreads(data) : 0;
+  });
+
   useEffect(() => listDrafts(store, account), [store, account]);
 
   return (
     <View style={styles.tiles}>
+      <Tile
+        id="threads"
+        icon="thread"
+        title={t('info.threads')}
+        count={threads}
+        href={routes.activity('threads')}
+      />
       <Tile
         id="drafts"
         icon="pencil"

@@ -4,6 +4,7 @@
 import type { AccountId, JoinRule, ReportTarget } from '@better-matrix/matrix-native/types';
 import type { Href } from 'expo-router';
 
+import type { ActivityFilter } from './state/activity';
 import type { Reach } from './state/seek';
 import type { WidgetTarget } from './state/widgets';
 
@@ -11,7 +12,11 @@ export const routes = {
   /** The Home tab, under every other screen. */
   home: (): Href => '/',
   dms: (): Href => '/dms',
-  rooms: (): Href => '/rooms',
+  /** The Activity tab, with one kind of it (`ActivityFilter`) when given. */
+  activity: (show: ActivityFilter = 'all'): Href => ({
+    pathname: '/activity',
+    params: { show },
+  }),
   search: (): Href => '/search',
   signIn: (resume?: AccountId): Href => ({
     pathname: '/sign-in',

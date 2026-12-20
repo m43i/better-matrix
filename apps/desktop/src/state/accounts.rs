@@ -952,6 +952,8 @@ pub struct AccountData {
     pub pins: HashMap<String, Vec<matrix_core::MessagePreview>>,
     /// Pin-list failures shown inline, alongside cached previews and a retry.
     pub pin_errors: HashMap<String, String>,
+    /// What concerns the user across the rooms, newest first.
+    pub activity: Vec<matrix_core::Activity>,
     /// The messages the user saved, most recently saved first, once listed.
     pub saved: Option<Vec<matrix_core::SavedMessage>>,
     /// Why the saved messages couldn't be listed, shown with the list and a retry.
@@ -1034,6 +1036,7 @@ impl AccountData {
             room_settings: HashMap::new(),
             pins: HashMap::new(),
             pin_errors: HashMap::new(),
+            activity: Vec::new(),
             saved: None,
             saved_error: None,
             drafts: super::drafts::DraftList::default(),
@@ -2059,6 +2062,14 @@ impl Accounts {
         if let Some(account) = self.get_mut(id) {
             account.pin_errors.remove(&room_id);
             account.pins.insert(room_id, messages);
+        }
+    }
+
+    pub fn set_activity(&mut self, id: &AccountId, entries: Vec<matrix_core::Activity>) {
+        if let Some(account) = self.get_mut(id) {
+            account.activity = entries;
+            // The people in it are among the pictures the lists show.
+            self.revision += 1;
         }
     }
 

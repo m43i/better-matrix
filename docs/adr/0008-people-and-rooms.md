@@ -313,12 +313,13 @@ Date: 2026-11-22
 - **Inviting:** a dialog searches people, a typed user ID among them (`Command::Invite`).
 - **Received invitations:** `RoomList::invitations` carries invited rooms and spaces, their
   stripped name/topic/picture, inviter and receiving account. The fixed Invitations section
-  and Home cards open a preview with Accept and Decline. Accept uses `Command::JoinRoom`;
+  and the rows of Home's Activity card open a preview with Accept and Decline. Accept uses `Command::JoinRoom`;
   Decline leaves without forgetting the room. Buttons wait for completion and failures keep
   the invite available to retry. Joining refreshes the room feed before navigation, and late
   completion does not move another account or room.
-  Phones show the same fixed Invitations section first in Home's room list and open a sheet
-  with the same content and buttons (`app/invitation.tsx`, `state/actions/invitations.ts`).
+  Phones list them first in the Activity tab with Accept and Decline in the row
+  (`ui/activity/InvitationRow`); the rest of the row opens a sheet with the same content and
+  buttons (`app/invitation.tsx`, `state/actions/invitations.ts`).
   Accepting brings the invited account on screen and opens the room, or shows a space as its
   scope on Home (`openJoined`, as links do); an answer that ends after the sheet was left
   navigates nowhere (`afterAnswer`).

@@ -2,6 +2,8 @@
 export type { AccountId } from "./AccountId";
 export type { AccountPage } from "./AccountPage";
 export type { AccountSummary } from "./AccountSummary";
+export type { Activity } from "./Activity";
+export type { ActivityKind } from "./ActivityKind";
 export type { Answer } from "./Answer";
 export type { Attachment } from "./Attachment";
 export type { AttachmentKind } from "./AttachmentKind";

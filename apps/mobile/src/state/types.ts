@@ -4,6 +4,7 @@
 
 import type {
   AccountId,
+  Activity,
   SearchUsage,
   AccountSummary,
   CallDevices,
@@ -122,6 +123,8 @@ export interface AccountData {
   widgets: Record<string, Widgets>;
   widgetErrors: Record<string, boolean>;
   pins: Record<string, MessagePreview[]>;
+  /** What concerns the user across the rooms, newest first. */
+  activity: Activity[];
   /** The messages the user saved, most recently saved first, once listed. */
   saved: SavedMessage[] | null;
   /** Custom emoji and sticker packs, by the room they were listed for (`''`: none). */
