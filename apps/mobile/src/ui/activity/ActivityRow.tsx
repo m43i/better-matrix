@@ -76,7 +76,7 @@ export const ActivityRow = memo(function ActivityRow({
           {reaction === null ? null : reaction.startsWith('mxc://') ? (
             <ReactionImage account={account} roomId={roomId} url={reaction} mine={false} />
           ) : (
-            <Text style={[font.body, styles.reaction]} numberOfLines={1}>
+            <Text style={[font.body, styles.reaction, { color: palette.text }]} numberOfLines={1}>
               {reaction}
             </Text>
           )}

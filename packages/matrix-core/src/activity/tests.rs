@@ -369,6 +369,7 @@ async fn a_message_asked_of_the_server_should_say_what_its_edit_does_until_that_
     assert_eq!(feed.bodies().await, ["shiped", "shiped"]);
 }
 
+#[cfg(feature = "native-media")]
 #[tokio::test]
 async fn a_call_joined_on_a_device_only_the_servers_snapshot_tells_of_should_not_be_missed() {
     let home = Home::new().await;
@@ -386,6 +387,20 @@ async fn a_call_joined_on_a_device_only_the_servers_snapshot_tells_of_should_not
     let mut feed = home.follow();
     home.happens(vec![ring("$ring", 60_000, 30_000)]).await;
     assert_eq!(feed.events().await, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn a_deleted_edit_a_loaded_message_still_tells_of_should_not_be_shown() {
+    let home = Home::new().await;
+    let mine = text("$mine", "a", 9_000, "shiped");
+    let mut edited = mine.clone();
+    edited["unsigned"] = json!({ "m.relations": { "m.replace": edit("$edit", "a", 8_000, "$mine", "secret") } });
+    let mut feed = home.follow();
+    home.happens(vec![edited, reaction("$1", "b", 2_000, "$mine")]).await;
+    assert_eq!(feed.bodies().await, ["secret"]);
+    home.older.lock().unwrap().push(mine);
+    home.happens(vec![deletion("$gone", "a", "$edit"), reaction("$2", "c", 1_000, "$mine")]).await;
+    assert_eq!(feed.bodies().await, ["shiped", "shiped"]);
 }
 
 #[tokio::test]

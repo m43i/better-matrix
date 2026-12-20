@@ -360,7 +360,7 @@ fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette)
             let picture = if custom {
                 super::readers::reaction_picture(account, &entry.room_id, key, false, &s.media, p)
             } else {
-                text(key.clone()).font(font::BODY).max_w(120.0).truncate()
+                text(key.clone()).font(font::BODY).color(p.text).max_w(120.0).truncate()
             };
             row().gap(6.0).center_y().child(picture).child(said.shrink())
         }

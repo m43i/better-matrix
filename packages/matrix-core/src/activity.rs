@@ -144,6 +144,9 @@ pub(crate) struct Notes {
     /// Whether the user takes part in a thread, by root, as found out this run: from what this
     /// device holds, or asked of the server.
     joined: Mutex<HashMap<String, bool>>,
+    /// The threads this device holds nothing the user wrote in, by root, until something comes
+    /// ([`Notes::wrote`]).
+    foreign: Mutex<HashSet<String>>,
     /// The threads a page of older replies was loaded of, with their room.
     paged: Mutex<HashSet<(String, String)>>,
 }
@@ -155,6 +158,7 @@ impl Notes {
     }
 
     /// The user answered or declined a call ringing in a room, on this device.
+    #[cfg(any(test, feature = "native-media"))]
     pub(crate) fn call_handled(&self, room_id: &str) {
         self.handled_at(room_id, now_ms(), None);
         // Kept at once: a phone may end the app right after.
@@ -162,11 +166,20 @@ impl Notes {
     }
 
     /// The user joins a call still under way in a room, and no ring of it is left.
+    #[cfg(any(test, feature = "native-media"))]
     pub(crate) fn joined_late(&self, room_id: &str) {
         if let Ok(mut late) = self.late.lock() {
             late.push((room_id.to_owned(), now_ms()));
         }
         self.refresh();
+    }
+
+    /// The user wrote `event`: they take part in its thread, or one it starts.
+    fn wrote(&self, event: &Value) {
+        if let Ok(mut joined) = self.joined.lock() {
+            let roots = event["event_id"].as_str().into_iter().chain(related(event, "m.thread"));
+            joined.extend(roots.map(|root| (root.to_owned(), true)));
+        }
     }
 
     /// A page of older replies in a thread was loaded: what a room's cache tells of doesn't say
@@ -434,14 +447,12 @@ struct Place<'a> {
     push: Option<PushContext>,
     /// What the user wrote there, when all of it is at hand; looked up otherwise.
     own: Option<&'a Own>,
-    /// Whether the user takes part in the threads looked up there, by root.
-    threads: Mutex<HashMap<String, bool>>,
 }
 
 impl<'a> Place<'a> {
     async fn new(notes: &Arc<Notes>, room: &'a Room, own: Option<&'a Own>) -> Self {
         let notes = Arc::clone(notes);
-        Self { notes, room, push: room.push_context().await.ok().flatten(), own, threads: Mutex::default() }
+        Self { notes, room, push: room.push_context().await.ok().flatten(), own }
     }
 
     /// Whether the user's push rules highlight an event, as for a mention.
@@ -458,14 +469,13 @@ impl<'a> Place<'a> {
         if joined == Some(true) {
             return true;
         }
-        let known = self.threads.lock().ok().and_then(|threads| threads.get(root).copied());
-        let here = match (self.own, known) {
-            (Some(own), _) => own.takes_part_in(root),
-            (None, Some(known)) => known,
-            (None, None) => {
+        let here = match self.own {
+            Some(own) => own.takes_part_in(root),
+            None if self.notes.foreign.lock().is_ok_and(|foreign| foreign.contains(root)) => false,
+            None => {
                 let wrote = self.wrote_in(root).await;
-                if let Ok(mut threads) = self.threads.lock() {
-                    threads.insert(root.to_owned(), wrote);
+                if !wrote && let Ok(mut foreign) = self.notes.foreign.lock() {
+                    foreign.insert(root.to_owned());
                 }
                 wrote
             }
@@ -517,6 +527,8 @@ struct Follower {
     ringing: Vec<Ringing>,
     /// Whom the user ignores, as last read.
     ignored: Vec<String>,
+    /// The events met as deleted this run: a message may still tell of its edit that was.
+    gone: HashSet<String>,
     reported: Option<Vec<Activity>>,
 }
 
@@ -640,6 +652,7 @@ impl Follower {
             looked_at: HashMap::new(),
             ringing: Vec::new(),
             ignored: Vec::new(),
+            gone: HashSet::new(),
             reported: None,
         };
         if !follower.feed.scanned {
@@ -796,6 +809,9 @@ impl Follower {
         let mut all: Vec<_> = events.into_iter().filter_map(parsed).collect();
         let mut waited = Vec::new();
         for (event, value) in &all {
+            if value["sender"] == me && value["type"] != "m.reaction" {
+                self.account.activity.wrote(value);
+            }
             if !value["type"].as_str().is_some_and(|kind| MESSAGES.contains(&kind)) {
                 continue;
             }
@@ -899,7 +915,7 @@ impl Follower {
         } else {
             return false;
         };
-        let Some(says) = words(room, event).await else { return false };
+        let Some(says) = words(room, event, &self.gone).await else { return false };
         let told = Told { kind, message_id: id.to_owned(), thread: thread.map(str::to_owned), says };
         self.add(room, value, told).await
     }
@@ -922,7 +938,7 @@ impl Follower {
         if (&value["sender"], &value["type"]) != (&edit["sender"], &edit["type"]) {
             return false;
         }
-        let Some(says) = words(room, &message).await else { return false };
+        let Some(says) = words(room, &message, &self.gone).await else { return false };
         let thread = related(&value, "m.thread").map(str::to_owned);
         let told = Told { kind: ActivityKind::Mention, message_id: edited.to_owned(), thread, says };
         // The message may have mentioned them before, and is only met now.
@@ -946,8 +962,11 @@ impl Follower {
             return false;
         }
         // One still encrypted has the reaction looked at again once readable ([`Self::read_at_last`]).
-        let Some(says) = words(room, &message).await else { return false };
+        let Some(says) = words(room, &message, &self.gone).await else { return false };
         let reacted_to = message.raw().deserialize_as_unchecked::<Value>().ok();
+        if let Some(message) = &reacted_to {
+            place.notes.wrote(message);
+        }
         let told = Told {
             kind: ActivityKind::Reaction { key: key.to_owned() },
             message_id: message_id.to_owned(),
@@ -961,10 +980,12 @@ impl Follower {
     /// what it said before. Whether it changed the feed.
     async fn deleted(&mut self, room: &Room, event_id: &str) -> bool {
         self.ringing.retain(|ring| ring.event["event_id"] != event_id);
+        self.gone.insert(event_id.to_owned());
         let mut changed = self.feed.forget(room.room_id().as_str(), event_id);
         let edited = self.feed.entries.iter().find(|kept| kept.edit.as_deref() == Some(event_id));
         if let Some(message_id) = edited.map(|kept| kept.entry.message_id.clone()) {
-            // The server's copy of the message may be all that told of the edit.
+            // The server's copy of the message may be all that told of the edit: the next run
+            // needs one without it.
             let message = stored(room, &message_id).await;
             let value = message.and_then(|message| message.raw().deserialize_as_unchecked::<Value>().ok());
             if value.is_some_and(|value| value["unsigned"]["m.relations"]["m.replace"]["event_id"] == event_id) {
@@ -982,7 +1003,7 @@ impl Follower {
             return false;
         }
         let Some(message) = find(room, message_id, because).await else { return false };
-        let Some(says) = words(room, &message).await else { return false };
+        let Some(says) = words(room, &message, &self.gone).await else { return false };
         self.feed.reword(room.room_id().as_str(), message_id, &says)
     }
 
@@ -1082,10 +1103,16 @@ impl Follower {
         }
         // In the call the ring was for, if that was just now.
         if now_ms().saturating_sub(*rang.start()) < FRESH_MS {
-            let members = self.account.sticky.members(room.room_id().as_str(), now_ms());
-            if room.active_room_call_participants().iter().any(|user| user == me)
-                || members.iter().any(|member| member.user_id == me.as_str())
-            {
+            let there = room.active_room_call_participants().iter().any(|user| user == me);
+            #[cfg(feature = "native-media")]
+            let there = there
+                || self
+                    .account
+                    .sticky
+                    .members(room.room_id().as_str(), now_ms())
+                    .iter()
+                    .any(|member| member.user_id == me.as_str());
+            if there {
                 return true;
             }
         }
@@ -1182,9 +1209,9 @@ struct Words {
     edit: Option<String>,
 }
 
-/// What a message says now: as it was last edited, by who wrote it. `None` for one that can't be
-/// read, or is none.
-async fn words(room: &Room, message: &TimelineEvent) -> Option<Words> {
+/// What a message says now: as it was last edited, by who wrote it, by an edit that isn't `gone`.
+/// `None` for one that can't be read, or is none.
+async fn words(room: &Room, message: &TimelineEvent, gone: &HashSet<String>) -> Option<Words> {
     let says = |event: &Raw<AnySyncTimelineEvent>| crate::push::preview_of(&event.deserialize().ok()?);
     let (kind, body, _) = says(message.raw())?;
     let (id, mut value) = (message.event_id()?, message.raw().deserialize_as_unchecked::<Value>().ok()?);
@@ -1200,7 +1227,8 @@ async fn words(room: &Room, message: &TimelineEvent) -> Option<Words> {
     let newest = edits.chain([told]).filter_map(|mut edit| {
         let valid = related(&edit, "m.replace") == Some(id.as_str())
             && (&edit["sender"], &edit["type"]) == (&value["sender"], &value["type"])
-            && edit["unsigned"]["redacted_because"].is_null();
+            && edit["unsigned"]["redacted_because"].is_null()
+            && edit["event_id"].as_str().is_some_and(|id| !gone.contains(id));
         let (sent, edit_id) = (edit["origin_server_ts"].as_u64()?, edit["event_id"].as_str()?.to_owned());
         edit["content"] = edit["content"]["m.new_content"].take();
         let (kind, body, _) = valid.then(|| says(&Raw::new(&edit).ok()?.cast_unchecked())).flatten()?;
