@@ -16,11 +16,11 @@ export interface Deck {
   left: readonly string[];
   /** Those decided this visit and still unread: they don't come back. */
   decided: Readonly<Record<string, Choice>>;
-  /** How often marking each read failed: its card comes back as a new one. */
-  failed: Readonly<Record<string, number>>;
+  /** How often each was decided: dealt again, it is a new card. */
+  turns: Readonly<Record<string, number>>;
 }
 
-export const NEW_DECK: Deck = { left: [], decided: {}, failed: {} };
+export const NEW_DECK: Deck = { left: [], decided: {}, turns: {} };
 
 /** The deck once `unread` are the conversations to catch up on; the same one when nothing changed. */
 export function dealt(deck: Deck, unread: readonly string[]): Deck {
@@ -42,6 +42,7 @@ export function decide(deck: Deck, roomId: string, choice: Choice): Deck {
     ...deck,
     left: deck.left.filter((id) => id !== roomId),
     decided: { ...deck.decided, [roomId]: choice },
+    turns: { ...deck.turns, [roomId]: (deck.turns[roomId] ?? 0) + 1 },
   };
 }
 
@@ -53,11 +54,7 @@ export function undecide(deck: Deck, roomId: string): Deck {
   if (deck.decided[roomId] !== 'read') return deck;
   const { [roomId]: _, ...decided } = deck.decided;
 
-  return {
-    ...deck,
-    decided,
-    failed: { ...deck.failed, [roomId]: (deck.failed[roomId] ?? 0) + 1 },
-  };
+  return { ...deck, decided };
 }
 
 /** How many conversations the user chose to keep unread. */
@@ -90,7 +87,8 @@ export function cardContent(
   if (!threads && messages.length === 0) {
     if (timeline.historyError !== null) return { kind: 'failed' };
 
-    if (timeline.loadingOlder) return { kind: 'loading' };
+    // A page of history may hold nothing to show: the card asks for the next one.
+    if (!timeline.reachedStart) return { kind: 'loading' };
   }
 
   return { kind: 'shown', threads, messages };

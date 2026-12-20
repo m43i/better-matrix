@@ -113,7 +113,7 @@ function Cards({ account, rooms }: { account: AccountId; rooms: readonly RoomSum
   const waiting = deck.left
     .slice(0, 2)
     .flatMap((id) => rooms.find((room) => room.room_id === id) ?? [])
-    .map((room): Card => ({ key: `${room.room_id}:${deck.failed[room.room_id] ?? 0}`, room }));
+    .map((room): Card => ({ key: `${room.room_id}:${deck.turns[room.room_id] ?? 0}`, room }));
 
   const cards = leaving ? [leaving, ...waiting] : waiting;
 

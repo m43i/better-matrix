@@ -457,7 +457,7 @@ pub enum Command {
         unread: bool,
     },
     /// Read a room without opening it: a read receipt for its latest message when it has unread
-    /// ones, and its unread mark taken away. Fails when it has unread messages but none to mark
+    /// ones (one that comes after this is asked stays unread), and its unread mark taken away. Fails when it has unread messages but none to mark
     /// read yet. An updated [`Event::RoomsUpdated`] follows.
     MarkRoomRead {
         /// Whose room.
@@ -4531,10 +4531,10 @@ impl State {
                 let feed = self.feed(&id);
                 let turn = self.accounts.get_mut(&id).map(|running| running.next_read(&room_id));
                 let changed = self.account(&id).map(|account| {
-                    let (queue, room_id) = (account.organising.clone(), room_id.clone());
-                    queue.run(async move {
+                    let read = account.mark_room_read(&room_id);
+                    account.organising.run(async move {
                         let _done = wait_turn(turn).await;
-                        account.mark_room_read(&room_id).await
+                        read.await
                     })
                 });
                 Box::pin(async move {
@@ -7901,6 +7901,48 @@ mod tests {
             video: false,
             until: now_ms() + 30_000,
         }
+    }
+
+    #[cfg(feature = "native-media")]
+    #[tokio::test]
+    async fn a_message_that_comes_while_a_read_waits_its_turn_should_stay_unread() {
+        let (requests, received) = std_mpsc::channel();
+        let synced = std::sync::atomic::AtomicBool::new(false);
+        let server = crate::test_server::Server::new(move |request| {
+            if request.contains("/read_markers") {
+                requests.send(request.to_owned()).expect("capture markers");
+            }
+            let mut response = crate::test_server::thread_response(request);
+            if request.contains("/sync?") && synced.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                response["next_batch"] = "later".into();
+                response["rooms"]["join"][ROOM]["timeline"]["events"] = serde_json::json!([{
+                    "type": "m.room.message", "event_id": "$meanwhile", "sender": "@b:example.org",
+                    "origin_server_ts": 2, "content": { "msgtype": "m.text", "body": "Wait" }
+                }]);
+            }
+            response
+        });
+        let (mut state, account, _events, _heard) = calling(&server, false).await;
+        let room = account.joined_room(ROOM).expect("room");
+        account.client().latest_events().await.listen_to_room(room.room_id()).await.expect("listen");
+        let (release, held) = tokio::sync::oneshot::channel::<()>();
+        let _before = account.organising.run(async move {
+            let _ = held.await;
+            Ok(())
+        });
+        let read = Command::MarkRoomRead { account: account.id().clone(), room_id: ROOM.into() };
+        state.dispatch(Envelope { request: RequestId(1), command: read });
+        account.client().sync_once(SyncSettings::default().timeout(Duration::ZERO)).await.expect("sync");
+        let latest = async {
+            while room.latest_event().event_id().is_none_or(|id| id != "$meanwhile") {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), latest).await.expect("the newer message is the latest");
+        release.send(()).expect("the queue waits");
+        state.tasks.join_next().await.expect("a command").expect("the read ran");
+        let markers = received.try_recv().expect("markers");
+        assert_eq!(body(&markers), serde_json::json!({"m.fully_read":"$root", "m.read.private":"$root"}));
     }
 
     #[cfg(feature = "native-media")]

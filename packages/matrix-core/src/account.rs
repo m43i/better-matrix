@@ -1449,26 +1449,34 @@ impl Account {
 
     /// Reads a room without opening it: its read receipt (public or private, as the user chose)
     /// and fully-read marker moved to the latest message the SDK knows, when there are unread
-    /// ones, and the unread mark taken away. Fails when there are unread
-    /// messages but no message to mark read yet.
-    pub async fn mark_room_read(&self, room_id: &str) -> Result<(), Error> {
-        use matrix_sdk::ruma::events::marked_unread::MarkedUnreadEventContent;
-        let room = self.joined_room(room_id)?;
-        if room.num_unread_messages() > 0 || room.num_unread_mentions() > 0 {
-            let matrix_sdk_base::latest_event::LatestEventValue::Remote(event) = room.latest_event() else {
-                return Err(Error::NothingToRead);
-            };
-            let event_id = event.event_id().ok_or(Error::NothingToRead)?.to_owned();
-            let event_id = crate::engine::through_poll_ends(
-                &room,
-                event_id,
-                &matrix_sdk::ruma::events::receipt::ReceiptThread::Unthreaded,
-            )
-            .await;
-            room.send_multiple_receipts(read_receipts(event_id, self.read_receipt_type().await)).await?;
+    /// ones, and the unread mark taken away. The message is the latest as this is called, not
+    /// when the future runs (reads queue): one that comes meanwhile stays unread. Fails when there
+    /// are unread messages but no message to mark read yet.
+    pub fn mark_room_read(&self, room_id: &str) -> impl Future<Output = Result<(), Error>> + Send + use<> {
+        use matrix_sdk::ruma::events::{marked_unread::MarkedUnreadEventContent, receipt::ReceiptThread};
+        let unread = |room: &Room| room.num_unread_messages() > 0 || room.num_unread_mentions() > 0;
+        let asked = self.joined_room(room_id).map(|room| {
+            let latest = unread(&room).then(|| match room.latest_event() {
+                matrix_sdk_base::latest_event::LatestEventValue::Remote(event) => {
+                    event.event_id().map(ToOwned::to_owned)
+                }
+                _ => None,
+            });
+            (room, latest)
+        });
+        let account = self.clone();
+        async move {
+            let (room, latest) = asked?;
+            if let Some(latest) = latest
+                && unread(&room)
+            {
+                let latest = latest.ok_or(Error::NothingToRead)?;
+                let latest = crate::engine::through_poll_ends(&room, latest, &ReceiptThread::Unthreaded).await;
+                room.send_multiple_receipts(read_receipts(latest, account.read_receipt_type().await)).await?;
+            }
+            room.set_account_data(MarkedUnreadEventContent::new(false)).await?;
+            Ok(())
         }
-        room.set_account_data(MarkedUnreadEventContent::new(false)).await?;
-        Ok(())
     }
 
     /// Leaves a room. With `forget`, also asks the server to forget it, so it disappears from

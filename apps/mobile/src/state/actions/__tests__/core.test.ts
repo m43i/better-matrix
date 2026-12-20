@@ -15,6 +15,7 @@ import {
   visitRoom,
   WARM_TIMELINES,
 } from '../core';
+import { cardContent } from '../../catchUp';
 import { timeline } from '../../selectors';
 import { Store } from '../../store';
 import { roomKey, threadKey } from '../../timeline';
@@ -202,6 +203,30 @@ describe('loadOlder', () => {
     loadOlder(store, ADA, room);
     expect(sent.filter((s) => s.command.type === 'LoadOlder')).toHaveLength(2);
   });
+});
+
+it('a Catch up card should load until a page of its conversation has something to show', async () => {
+  const { store, engine, sent } = setup();
+  const card = () => cardContent(timeline(store.getState(), ADA, room), 1, []);
+  const loaded = { account: ADA, key: room, reached_start: false };
+  openTimeline(store, ADA, room);
+  engine.emit({ type: 'Finished', data: { request: sent[0]!.request, result: { Ok: null } } });
+  await Promise.resolve();
+  expect(card().kind).toBe('loading');
+
+  // The first page held nothing to show.
+  loadOlder(store, ADA, room);
+  engine.emit({ type: 'HistoryLoaded', data: loaded });
+  expect(card().kind).toBe('loading');
+
+  loadOlder(store, ADA, room);
+  expect(sent.filter((s) => s.command.type === 'LoadOlder')).toHaveLength(2);
+  engine.emit({
+    type: 'TimelineChanged',
+    data: { account: ADA, key: room, diffs: [{ type: 'PushFront', data: messageEntry('$1') }] },
+  });
+  engine.emit({ type: 'HistoryLoaded', data: loaded });
+  expect(card()).toMatchObject({ kind: 'shown', messages: [{ event_id: '$1' }] });
 });
 
 it('showing a room should record a visit independently of its timeline subscription', () => {

@@ -3,11 +3,12 @@
 
 import type { AccountId, Message, RoomSummary } from '@better-matrix/matrix-native/types';
 import { router } from 'expo-router';
-import { useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { t, tp } from '../../i18n';
 import { routes } from '../../routes';
+import { loadOlder } from '../../state/actions/core';
 import { releaseTimeline, retainTimeline, retryHistory } from '../../state/actions/timeline';
 import { cardContent } from '../../state/catchUp';
 import { listTime, messageText } from '../../state/lists';
@@ -57,6 +58,13 @@ export function RoomCard({
 
     return () => releaseTimeline(store, account, key);
   }, [store, account, key]);
+
+  // Until there is something to show, as a conversation pages until its screen is full.
+  const { opening, loadingOlder } = timeline;
+  const looking = content.kind === 'loading' && !opening && !loadingOlder;
+  useEffect(() => {
+    if (looking) loadOlder(store, account, key);
+  }, [looking, store, account, key]);
 
   const open = () => router.push(routes.room(account, roomId));
 

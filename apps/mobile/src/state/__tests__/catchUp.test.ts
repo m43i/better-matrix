@@ -31,14 +31,17 @@ describe('the deck', () => {
 
   it('should deal a conversation again when something new came after it was read', () => {
     const read = dealt(decide(deck, '!a', 'read'), ['!b', '!c']);
-    expect(dealt(read, ['!a', '!b', '!c']).left).toEqual(['!b', '!c', '!a']);
+    const again = dealt(read, ['!a', '!b', '!c']);
+    expect(again.left).toEqual(['!b', '!c', '!a']);
+    // As a new card: the old one may still be on its way off the screen.
+    expect(again.turns).toEqual({ '!a': 1 });
   });
 
   it('should deal one again that could not be marked read', () => {
     const failed = dealt(undecide(decide(deck, '!a', 'read'), '!a'), ['!a', '!b', '!c']);
     expect(failed.left).toEqual(['!b', '!c', '!a']);
     // As a new card, the old one being off the screen.
-    expect(failed.failed).toEqual({ '!a': 1 });
+    expect(failed.turns).toEqual({ '!a': 1 });
   });
 
   it('should leave a newer choice alone when an earlier one fails', () => {
@@ -110,7 +113,8 @@ describe('a card', () => {
   });
 
   it('should say that its history could not be loaded when it has nothing to show', () => {
-    expect(shown([], 3, { loadingOlder: true })).toBe('loading');
+    expect(shown([], 3)).toBe('loading');
+    expect(shown([], 3, { reachedStart: true })).toEqual([]);
     expect(shown([], 3, { historyError: 'offline' })).toBe('failed');
     expect(shown([said('$1')], 1, { historyError: 'offline' })).toEqual(['$1']);
   });

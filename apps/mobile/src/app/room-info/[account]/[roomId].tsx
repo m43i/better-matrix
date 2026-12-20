@@ -4,7 +4,7 @@
 // and log, and at the end reporting and leaving it.
 
 import type { NotificationMode } from '@better-matrix/matrix-native/types';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -54,10 +54,11 @@ export default function RoomInfoScreen() {
 
   const [modes, setModes] = useState(false);
   // Whether the user may invite comes with the people, which sync drops as they change.
-  const membersGone = members === undefined;
+  // Under another screen it waits: the one with the people asks for them itself.
+  const wanted = useIsFocused() && members === undefined;
   useEffect(() => {
-    if (membersGone) listAllMembers(store, account, roomId);
-  }, [store, account, roomId, membersGone]);
+    if (wanted) listAllMembers(store, account, roomId);
+  }, [store, account, roomId, wanted]);
 
   if (!room) return null;
   const direct = room.kind === 'Direct';
