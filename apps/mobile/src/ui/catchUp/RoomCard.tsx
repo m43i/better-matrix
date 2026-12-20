@@ -3,7 +3,7 @@
 
 import type { AccountId, Message, RoomSummary } from '@better-matrix/matrix-native/types';
 import { router } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { t, tp } from '../../i18n';
@@ -51,7 +51,8 @@ export function RoomCard({
     [timeline, unread, ignored, latest],
   );
 
-  useEffect(() => {
+  // Before it is drawn: what the timeline kept from before isn't new.
+  useLayoutEffect(() => {
     retainTimeline(store, account, key);
 
     return () => releaseTimeline(store, account, key);

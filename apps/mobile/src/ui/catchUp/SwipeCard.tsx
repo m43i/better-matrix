@@ -34,15 +34,18 @@ export interface SwipeCardHandle {
 
 export function SwipeCard({
   ref,
-  top,
+  place,
   onDecide,
+  onGone,
   children,
 }: {
   ref?: Ref<SwipeCardHandle>;
-  /** The card on top: the one to swipe. */
-  top: boolean;
-  /** The card left the screen. */
+  /** On top, the one to swipe; waiting under another; or decided, on its way off the screen. */
+  place: 'top' | 'under' | 'leaving';
+  /** The user let go of it for good: it starts leaving the screen. */
   onDecide: (choice: Choice) => void;
+  /** It left the screen. */
+  onGone: () => void;
   children: ReactNode;
 }) {
   const palette = usePalette();
@@ -50,19 +53,24 @@ export function SwipeCard({
   const still = useReducedMotion();
   const x = useSharedValue(0);
   const sent = useSharedValue(false);
+  const top = place === 'top';
+
+  const decide = (choice: Choice) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onDecide(choice);
+  };
 
   const send = (choice: Choice, velocity: number) => {
     'worklet';
 
     if (sent.get()) return;
     sent.set(true);
-    scheduleOnRN(tap);
+    scheduleOnRN(decide, choice);
     x.set(
       withSpring(
         (choice === 'read' ? 1 : -1) * width * 1.2,
         { duration: 250, dampingRatio: 1, overshootClamping: true, velocity },
-        // Also when the screen closes first: what the user chose counts.
-        () => scheduleOnRN(onDecide, choice),
+        () => scheduleOnRN(onGone),
       ),
     );
   };
@@ -107,7 +115,7 @@ export function SwipeCard({
       style={[
         StyleSheet.absoluteFill,
         {
-          transform: [{ scale: top ? 1 : 0.95 }],
+          transform: [{ scale: place === 'under' ? 0.95 : 1 }],
           transitionProperty: 'transform',
           transitionDuration: still ? 0 : 200,
           transitionTimingFunction: EASE_OUT,
@@ -129,10 +137,6 @@ export function SwipeCard({
       </GestureDetector>
     </Animated.View>
   );
-}
-
-function tap() {
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 }
 
 /** What letting go would do, appearing as the card is dragged that way. */

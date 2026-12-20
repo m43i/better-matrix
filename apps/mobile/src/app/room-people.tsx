@@ -2,7 +2,7 @@
 // banned below for those who may act on them, and a search by name. A tap opens the person.
 
 import type { Moderation, RoomMember } from '@better-matrix/matrix-native/types';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Platform, StyleSheet, Text } from 'react-native';
 
@@ -15,6 +15,7 @@ import { account as accountOf } from '../state/selectors';
 import { font } from '../theme/palette';
 import { RequestRow } from '../ui/admin/RequestRow';
 import { Divider, EmptyState } from '../ui/components';
+import { inRoom, type InRoomProps } from '../ui/inRoom';
 import { MemberRow } from '../ui/people/rows';
 import { ShellSearch } from '../ui/shell/ShellSearch';
 import { useToolbarIcon } from '../ui/shell/toolbarIcon';
@@ -24,8 +25,9 @@ type Row =
   | { kind: 'heading'; key: string; title: string }
   | { kind: 'member' | 'knock' | 'banned'; key: string; member: RoomMember };
 
-export default function RoomPeopleScreen() {
-  const { account, roomId } = useLocalSearchParams<{ account: string; roomId: string }>();
+export default inRoom(RoomPeople);
+
+function RoomPeople({ account, roomId }: InRoomProps) {
   const store = useAppStore();
   const router = useRouter();
   const palette = usePalette();

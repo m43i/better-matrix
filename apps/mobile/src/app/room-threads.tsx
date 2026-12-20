@@ -1,6 +1,6 @@
 // A room's threads, from its details, the one answered last first.
 
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { FlatList } from 'react-native';
 
@@ -10,10 +10,12 @@ import { listThreads } from '../state/actions/people';
 import { useAppStore, useStore } from '../state/react';
 import { shownThreads } from '../state/selectors';
 import { Divider, EmptyState } from '../ui/components';
+import { inRoom, type InRoomProps } from '../ui/inRoom';
 import { ThreadRow } from '../ui/people/details';
 
-export default function RoomThreadsScreen() {
-  const { account, roomId } = useLocalSearchParams<{ account: string; roomId: string }>();
+export default inRoom(RoomThreads);
+
+function RoomThreads({ account, roomId }: InRoomProps) {
   const store = useAppStore();
   const router = useRouter();
   // Threads people the user ignores started stay out of the list (ADR 0011).

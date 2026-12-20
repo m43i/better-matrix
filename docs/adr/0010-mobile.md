@@ -71,13 +71,14 @@ Date: 2026-11-16
   - _Catch up_ (`state/catchUp.ts`, `ui/catchUp`)_:_ the account's unread conversations, whatever
     scope they are in, as a deck of cards in Home's Unread order. A card shows what is new in its
     room, from its timeline (`cardContent`), under its unread threads (`unreadThreads`); the one under it loads meanwhile. Swiped right a
-    conversation is read whole (`MarkRoomRead`), left it stays unread; two buttons do the same. The
+    conversation is read whole (`MarkRoomRead`) as it is let go, left it stays unread; two buttons do the same. The
     deck keeps its order while it is open (`dealt`), so the card under a finger never changes:
     what comes in goes to its end, what is read elsewhere leaves it, and a conversation that
     couldn't be marked read is dealt again. Only showing a card reads nothing. iOS's swipe back is
     off there, as it would mark a card read.
   - _Room info_ (`app/room-info`) starts with tiles for its Threads, Pinned, Files and People, each
-    a screen of its own (`room-threads`, `pinned-messages`, `room-files`, `room-people`), then
+    a screen of its own (`room-threads`, `pinned-messages`, `room-files`, `room-people`; `inRoom`
+    empties them once the user left the room), then
     what is done often (call, search in the room, notifications, invite, share its link), then
     the rest as a list, with Leave and Report last. Tiles are shared with Home (`ui/Tiles`), the
     search in a room with the Search tab's messages (`useMessageSearch`, `MessageHitRow`).

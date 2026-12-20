@@ -2,7 +2,7 @@
 // preview, anything else the system's share sheet.
 
 import type { SharedFile } from '@better-matrix/matrix-native/types';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useEffect, useState } from 'react';
 import { FlatList } from 'react-native';
@@ -14,10 +14,12 @@ import { fileOpens } from '../state/people';
 import { useAppStore, useStore } from '../state/react';
 import { shownFiles } from '../state/selectors';
 import { Divider, EmptyState } from '../ui/components';
+import { inRoom, type InRoomProps } from '../ui/inRoom';
 import { FileRow } from '../ui/people/details';
 
-export default function RoomFilesScreen() {
-  const { account, roomId } = useLocalSearchParams<{ account: string; roomId: string }>();
+export default inRoom(RoomFiles);
+
+function RoomFiles({ account, roomId }: InRoomProps) {
   const store = useAppStore();
   const router = useRouter();
   // What people the user ignores shared stays out of the list (ADR 0011).
