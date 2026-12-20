@@ -111,7 +111,7 @@ export function cardContent(
 
 /**
  * The messages to show, oldest first: those after where the user read to, or the newest `unread`
- * while that isn't loaded. With something unread `inThreads` the count doesn't say how many: the
+ * while that isn't known. With something unread `inThreads` the count doesn't say how many: the
  * replies are in it. A conversation the user only marked unread shows its last message.
  */
 function newMessages(
@@ -127,11 +127,16 @@ function newMessages(
 
   if (since.length > 0 || inThreads) return since;
 
-  if (unread === 0 && mentions === 0) return messages(entries).slice(-1);
+  const all = messages(entries);
+
+  if (unread === 0 && mentions === 0) return all.slice(-1);
 
   // The marker isn't there when nothing follows what was read: what is new is in a thread not
   // loaded, or an edit of an older message that mentions the user.
   if (marker >= 0 || readBoundary.kind === 'loaded' || unread === 0) return [];
 
-  return messages(entries).slice(-unread);
+  // Read to before all of these, or to a reply in a thread: then only the newest is sure to be new.
+  if (readBoundary.kind === 'unresolved' && unread < all.length) return all.slice(-1);
+
+  return all.slice(-unread);
 }

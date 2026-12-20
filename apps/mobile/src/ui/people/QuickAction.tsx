@@ -12,14 +12,14 @@ export function QuickAction({
   label,
   onPress,
   danger = false,
-  active = false,
+  active,
   testID,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   danger?: boolean;
-  /** Whether what it opens is open. */
+  /** Whether what it opens is open, for one that opens something below it. */
   active?: boolean;
   testID: string;
 }) {

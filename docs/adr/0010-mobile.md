@@ -80,7 +80,7 @@ Date: 2026-11-16
     off there, as it would mark a card read.
   - _Room info_ (`app/room-info`) starts with tiles for its Threads, Pinned, Files and People, each
     a screen of its own (`room-threads`, `pinned-messages`, `room-files`, `room-people`; `inRoom`
-    empties them once the user left the room), then
+    empties all but the pinned ones once the user left the room), then
     what is done often (call, search in the room, notifications, invite, share its link), then
     the rest as a list, with Leave and Report last. Tiles are shared with Home (`ui/Tiles`), the
     search in a room with the Search tab's messages (`useMessageSearch`, `MessageHitRow`).

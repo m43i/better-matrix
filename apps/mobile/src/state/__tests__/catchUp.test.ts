@@ -142,6 +142,19 @@ describe('a card', () => {
     expect(content(after, 1)).toMatchObject({ more: false });
   });
 
+  it('should show only the newest message for sure when the room was read to a reply in a thread', () => {
+    const boundary = { readBoundary: { kind: 'unresolved', eventId: '$reply' } as const };
+    const entries = [said('$1'), said('$2'), said('$3')];
+    // Another reply in a thread not loaded, then one message.
+    expect(content(entries, 2, boundary)).toMatchObject({
+      messages: [{ event_id: '$3' }],
+      more: true,
+    });
+    expect(content(entries, 1, boundary)).toMatchObject({ more: false });
+    // Read to before everything loaded.
+    expect(shown(entries, 3, boundary)).toEqual(['$1', '$2', '$3']);
+  });
+
   it('should say when a mention is not among the messages it shows', () => {
     // An edit of an older message mentions the user; another message came after.
     const entries = [said('$1'), marker, said('$2')];
