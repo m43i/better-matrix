@@ -53,6 +53,13 @@ describe('openSearchLink', () => {
     expect(navigation.push.mock.calls).toEqual([[routes.link(permalinkUri(link), ADA, true)]]);
   });
 
+  it('a link picked in search should open nothing once its account went', () => {
+    const { store, link, close } = setUp();
+    openSearchLink(store, link, '@gone:x', () => true, close, navigation);
+
+    expect([navigation.push.mock.calls, navigation.navigate.mock.calls]).toEqual([[], []]);
+  });
+
   it('a message link picked in search should open once the engine answers, though the search closed', async () => {
     const { store, link, results, answer, close } = setUp();
     openSearchLink(store, link, ADA, () => true, close, navigation);

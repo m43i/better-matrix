@@ -348,7 +348,7 @@ export const routes = {
   /**
    * A permalink (matrix.to or `matrix:`) to a room that isn't joined or to a person: the preview
    * with Join, or the person with Start chat, acting for `account` when given (with `only`, for no
-   * other unless the user picks one).
+   * other).
    */
   link: (uri: string, account?: AccountId, only = false): Href => ({
     pathname: '/link',
