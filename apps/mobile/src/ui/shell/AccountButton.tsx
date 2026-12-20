@@ -1,5 +1,5 @@
 // An account's avatar, and a dot over a tile's corner when there is something new (the header's
-// profile button, the switcher); the user's status as a dot, as the desktop's rail shows it.
+// profile button, the account menu); the user's status as a dot, as the desktop's rail shows it.
 
 import type { AccountSummary, Status } from '@better-matrix/matrix-native/types';
 import { usePersonName } from '../displayNames';

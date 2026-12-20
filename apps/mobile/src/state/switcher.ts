@@ -1,13 +1,14 @@
-// The switcher: every signed-in account with its own Home and spaces, and how many conversations
-// want attention in each, to pick what the tabs show. It is the only place that names another
-// account. iOS draws it as the title's menu, Android as a side drawer (`ui/shell/Switcher`).
+// What the header's two menus choose between. The switcher, behind Home's title: the account on
+// screen's Home and spaces. And the account menu's list: the signed-in accounts, the only place
+// that names another one. Each says how many conversations want attention.
 
 import type { AccountSummary, MediaRef } from '@better-matrix/matrix-native/types';
 
 import { accountUnread, orderedSpaces, sameScope, unreadCount } from './sections';
+import { activeAccount } from './selectors';
 import type { Scope, State } from './types';
 
-/** One scope of an account: Home or a space. (Types, not interfaces, so views compare them with `sameJson`.) */
+/** Home or a space of the account on screen. (Types, not interfaces, so views compare them with `sameJson`.) */
 export type SwitcherScope = {
   /** The space's room ID; `null` for Home. */
   space: string | null;
@@ -20,13 +21,12 @@ export type SwitcherScope = {
   unread: number;
 };
 
-export type SwitcherAccount = {
+export type AccountChoice = {
   summary: AccountSummary;
   /** It is the account on screen. */
   active: boolean;
   /** How many of its conversations want attention, each once. */
   unread: number;
-  scopes: SwitcherScope[];
 };
 
 /** The name an account goes by beside its Matrix ID; `null` without one (the engine gives the ID). */
@@ -39,45 +39,46 @@ export function scopeOf(space: string | null): Scope {
   return space === null ? 'home' : { space };
 }
 
-/** Every account with its scopes, in the order the accounts were added. */
-export function switcherAccounts(state: State): SwitcherAccount[] {
-  return state.accounts.map((account) => {
-    const active = account.summary.id === state.active;
+/** Home and the spaces of the account on screen, in the sidebar's order. */
+export function switcherScopes(state: State): SwitcherScope[] {
+  const account = activeAccount(state);
 
-    const entry = (
-      space: string | null,
-      name: string | null,
-      avatar: MediaRef | null,
-    ): SwitcherScope => {
-      const scope = scopeOf(space);
+  if (!account) return [];
 
-      return {
-        space,
-        name,
-        avatar,
-        selected: active && sameScope(account.scope, scope),
-        unread: unreadCount(account, scope),
-      };
-    };
+  const entry = (
+    space: string | null,
+    name: string | null,
+    avatar: MediaRef | null,
+  ): SwitcherScope => {
+    const scope = scopeOf(space);
 
     return {
-      summary: account.summary,
-      active,
-      unread: accountUnread(account),
-      scopes: [
-        entry(null, null, null),
-        ...orderedSpaces(account.spaces, account.sidebar).map((space) =>
-          entry(space.room_id, space.name, space.avatar),
-        ),
-      ],
+      space,
+      name,
+      avatar,
+      selected: sameScope(account.scope, scope),
+      unread: unreadCount(account, scope),
     };
-  });
+  };
+
+  return [
+    entry(null, null, null),
+    ...orderedSpaces(account.spaces, account.sidebar).map((space) =>
+      entry(space.room_id, space.name, space.avatar),
+    ),
+  ];
 }
 
-/** The most entries iOS's menu lists before the accounts not on screen fold into submenus. */
-export const FOLD_AFTER = 8;
+/** Every signed-in account, in the order they were added. */
+export function accountChoices(state: State): AccountChoice[] {
+  return state.accounts.map((account) => ({
+    summary: account.summary,
+    active: account.summary.id === state.active,
+    unread: accountUnread(account),
+  }));
+}
 
-/** Whether the menu folds the accounts not on screen, to stay short enough to read at once. */
-export function foldsOthers(accounts: readonly SwitcherAccount[]): boolean {
-  return accounts.length > 1 && accounts.reduce((all, a) => all + a.scopes.length, 0) > FOLD_AFTER;
+/** Whether an account not on screen has something new. */
+export function othersUnread(state: State): boolean {
+  return accountChoices(state).some((choice) => !choice.active && choice.unread > 0);
 }

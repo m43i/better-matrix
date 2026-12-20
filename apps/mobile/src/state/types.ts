@@ -208,14 +208,9 @@ export interface CallState {
   aspects: Aspects;
 }
 
-/**
- * The switcher (Android's side drawer): closed, or open over a tab. Where spaces apply (Home) it
- * lists each account's; elsewhere the accounts alone. iOS's is a menu the system opens.
- */
-export type SwitcherState = 'closed' | 'accounts' | 'spaces';
-
 export interface State {
-  switcher: SwitcherState;
+  /** The switcher is open: Android's side drawer (iOS's is a menu the system opens). */
+  switcher: boolean;
   /** Foreground live shares by account and room, including their pending start. */
   liveShares: Record<string, { request: number; eventId: string | null }>;
   /** Signed-in accounts, in the order they were added. */

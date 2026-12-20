@@ -136,7 +136,7 @@ export default function HomeScreen() {
 
   return (
     <>
-      <TabHeader title={title} switcher="spaces" unread={elsewhere} create="menu" />
+      <TabHeader title={title} switcher={{ unread: elsewhere }} create="menu" />
       {!account.roomsLoaded ? (
         <View style={[styles.fill, { paddingTop: headerInset }]}>
           {header}

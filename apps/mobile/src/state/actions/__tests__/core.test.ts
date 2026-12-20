@@ -10,8 +10,8 @@ import {
   markRead,
   openTimeline,
   setNameFormat,
-  setSwitcher,
-  switchTo,
+  setActive,
+  setScope,
   visitRoom,
   WARM_TIMELINES,
 } from '../core';
@@ -405,37 +405,16 @@ describe('name formats', () => {
   });
 });
 
-describe('switchTo', () => {
+describe('setActive', () => {
   const HOBBY = '@ada:hobby.example';
 
-  function setupTwo() {
-    const app = setup();
-    app.engine.emit({ type: 'AccountAdded', data: summary(HOBBY) });
+  it('should leave each account’s scope as it was', () => {
+    const { store, engine } = setup();
+    engine.emit({ type: 'AccountAdded', data: summary(HOBBY) });
+    setScope(store, HOBBY, { space: '!work' });
+    setActive(store, ADA);
+    setActive(store, HOBBY);
 
-    return app.store;
-  }
-
-  const scopes = (store: Store) => store.getState().accounts.map((a) => a.scope);
-
-  it('should put a space of another account on screen and close the switcher', () => {
-    const store = setupTwo();
-    setSwitcher(store, 'spaces');
-    switchTo(store, HOBBY, { space: '!work' });
-    const { active, switcher } = store.getState();
-
-    expect([active, scopes(store), switcher]).toEqual([
-      HOBBY,
-      ['home', { space: '!work' }],
-      'closed',
-    ]);
-  });
-
-  it('should leave an account’s scope as it was when only the account is picked', () => {
-    const store = setupTwo();
-    switchTo(store, HOBBY, { space: '!work' });
-    switchTo(store, ADA);
-    switchTo(store, HOBBY);
-
-    expect(scopes(store)).toEqual(['home', { space: '!work' }]);
+    expect(store.getState().accounts.map((a) => a.scope)).toEqual(['home', { space: '!work' }]);
   });
 });

@@ -59,7 +59,7 @@ function Feed({ account }: { account: AccountData }) {
 
   return (
     <>
-      <TabHeader title={t('activity.title')} switcher="accounts" filter={filter} />
+      <TabHeader title={t('activity.title')} filter={filter} />
       <FlatList
         testID="activity"
         style={styles.fill}

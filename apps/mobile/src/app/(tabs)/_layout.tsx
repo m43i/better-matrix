@@ -1,8 +1,7 @@
 // The tab bar, the platform's own (UITabBar on iOS, Material's bottom navigation on Android):
 // Home, Direct messages, Activity (with how much of it is new) and Search, which iOS sets apart
-// beside the others (`role="search"`). The account is the avatar at the right of each tab's
-// header, and its title opens the switcher (`ui/shell/TabHeader`): on Android a drawer over the
-// tabs.
+// beside the others (`role="search"`). The account is the avatar at the left of each tab's header
+// (`ui/shell/TabHeader`); Home's title opens the switcher, on Android a drawer over the tabs.
 
 import { NativeTabs } from 'expo-router/native-tabs';
 import { t } from '../../i18n';

@@ -47,7 +47,7 @@ export default function DirectMessagesScreen() {
 
   return (
     <>
-      <TabHeader title={t('mobile.tabs.dms')} switcher="accounts" filter={filter} create="chat" />
+      <TabHeader title={t('mobile.tabs.dms')} filter={filter} create="chat" />
       {!account.roomsLoaded ? (
         <EmptyState loading title={t('sidebar.syncing')} />
       ) : (

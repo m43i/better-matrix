@@ -29,7 +29,7 @@ export default function SearchScreen() {
 
   return (
     <>
-      <TabHeader title={t('mobile.tabs.search')} switcher="accounts" />
+      <TabHeader title={t('mobile.tabs.search')} />
       {search.bar}
       {search.results ?? (
         <FlatList

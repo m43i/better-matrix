@@ -2,7 +2,7 @@ import type { RoomSummary, SpaceSummary } from '@better-matrix/matrix-native/typ
 
 import { ADA, roomSummary, spaceSummary, summary } from '../../test/fixtures';
 import { apply, initialState } from '../reducer';
-import { accountName, foldsOthers, switcherAccounts } from '../switcher';
+import { accountChoices, accountName, othersUnread, switcherScopes } from '../switcher';
 import type { State } from '../types';
 
 const HOBBY = '@ada:hobby.example';
@@ -33,69 +33,45 @@ describe('accountName', () => {
   });
 });
 
-describe('switcherAccounts', () => {
-  const state = signedIn({
-    [ADA]: {
-      rooms: [{ ...roomSummary('!a'), unread: 5 }],
-      spaces: [spaceSummary('!work', ['!a'])],
-    },
-    [HOBBY]: { rooms: [{ ...roomSummary('!b'), unread: 1 }], spaces: [] },
-  });
+const state = signedIn({
+  [ADA]: {
+    rooms: [{ ...roomSummary('!a'), unread: 5 }],
+    spaces: [spaceSummary('!work', ['!a'])],
+  },
+  [HOBBY]: { rooms: [{ ...roomSummary('!b'), unread: 1 }], spaces: [] },
+});
 
-  it('should list each account with its Home and spaces, and how many are unread', () => {
-    expect(
-      switcherAccounts(state).map((a) => [
-        a.summary.id,
-        a.unread,
-        a.scopes.map((s) => [s.space, s.unread]),
-      ]),
-    ).toEqual([
-      [
-        ADA,
-        1,
-        [
-          [null, 0],
-          ['!work', 1],
-        ],
-      ],
-      [HOBBY, 1, [[null, 1]]],
+describe('switcherScopes', () => {
+  it('should list Home and the spaces of the account on screen alone, and how many are unread', () => {
+    expect(switcherScopes(state).map((s) => [s.space, s.unread])).toEqual([
+      [null, 0],
+      ['!work', 1],
     ]);
   });
 
-  it('should select only the scope on screen', () => {
-    const selected = switcherAccounts(state).flatMap((a) =>
-      a.scopes.filter((s) => s.selected).map((s) => [a.summary.id, s.space]),
-    );
+  it('should select the scope on screen', () => {
+    const selected = switcherScopes(state).filter((s) => s.selected);
 
-    expect(selected).toEqual([[ADA, null]]);
+    expect(selected.map((s) => s.space)).toEqual([null]);
   });
 });
 
-describe('foldsOthers', () => {
-  const spaces = (count: number) =>
-    Array.from({ length: count }, (_, i) => spaceSummary(`!s${i}`, []));
+describe('accountChoices', () => {
+  it('should list every account, the one on screen marked, and how many are unread', () => {
+    expect(accountChoices(state).map((a) => [a.summary.id, a.active, a.unread])).toEqual([
+      [ADA, true, 1],
+      [HOBBY, false, 1],
+    ]);
+  });
+});
 
-  it('a short list should show every account open', () => {
-    const state = signedIn({
-      [ADA]: { rooms: [], spaces: spaces(3) },
-      [HOBBY]: { rooms: [], spaces: spaces(2) },
+describe('othersUnread', () => {
+  it('should say only whether an account not on screen has something new', () => {
+    const read = signedIn({
+      [ADA]: { rooms: [{ ...roomSummary('!a'), unread: 5 }], spaces: [] },
+      [HOBBY]: { rooms: [], spaces: [] },
     });
 
-    expect(foldsOthers(switcherAccounts(state))).toBe(false);
-  });
-
-  it('a long list should fold the other accounts', () => {
-    const state = signedIn({
-      [ADA]: { rooms: [], spaces: spaces(6) },
-      [HOBBY]: { rooms: [], spaces: spaces(3) },
-    });
-
-    expect(foldsOthers(switcherAccounts(state))).toBe(true);
-  });
-
-  it('a lone account should never fold', () => {
-    expect(
-      foldsOthers(switcherAccounts(signedIn({ [ADA]: { rooms: [], spaces: spaces(20) } }))),
-    ).toBe(false);
+    expect([othersUnread(state), othersUnread(read)]).toEqual([true, false]);
   });
 });

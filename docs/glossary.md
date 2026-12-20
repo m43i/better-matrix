@@ -12,8 +12,8 @@ each has its own client, store and sync loop. `AccountId` in code.
 **Account menu**
 : The popover opened from the signed-in user's avatar at the bottom of the rail: the user's
 status, switch or add an account, profile, settings, and sign out (set apart, in red). Saved
-messages open from the top bar instead. On phones, the sheet the avatar at the header's right opens,
-with the user's own things only: the **switcher** changes and adds accounts.
+messages open from the top bar instead. On phones, the sheet the avatar at the header's left opens:
+tapping its first row, the account, lists every account to switch to, and adds one.
 
 **Status**
 : What others see of the user on one account, as the user sets it in the account menu: Online,
@@ -151,9 +151,9 @@ the space’s list reads “Rooms you can join”. Its Overview suggests the unj
 resize cursor marks where to change the width, within limits that keep the panes readable.
 
 **Switcher**
-: On phones, what the header's title opens, the desktop's rail: every account with its Home and
-spaces, and how many conversations want attention in each. The system's menu on iOS, a side drawer
-on Android. The only place that shows more than the account on screen.
+: On phones, what Home's title opens: Home and the spaces of the account on screen, and how many
+conversations want attention in each. The system's menu on iOS, a side drawer on Android. Accounts
+are switched in the **account menu**.
 
 **Home tiles**
 : On phones, the cards at the top of Home that open the account's own pages: Catch up, Threads

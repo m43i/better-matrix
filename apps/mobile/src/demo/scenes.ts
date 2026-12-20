@@ -414,16 +414,11 @@ export const scenes = {
   },
   search: { about: 'The search tab before anything is typed', routes: [routes.search()] },
   switcher: {
-    about: 'The switcher from Home’s title: accounts and their spaces (Android’s drawer)',
+    about: 'The switcher from Home’s title: the account’s spaces (Android’s drawer)',
     setup: (store) => {
       general(store);
-      setSwitcher(store, 'spaces');
+      setSwitcher(store, true);
     },
-  },
-  'switcher-accounts': {
-    about: 'The switcher from another tab: the accounts alone (Android’s drawer)',
-    setup: (store) => setSwitcher(store, 'accounts'),
-    routes: [routes.dms()],
   },
   drafts: {
     about: 'The account’s unsent drafts: in a direct chat, and in a thread',

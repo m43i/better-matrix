@@ -27,7 +27,7 @@ Date: 2026-11-16
   with its own native stack (`ui/shell/TabStack`) for its header; everything opened from a tab
   (rooms, sheets, modals) is declared on the root stack and covers the tabs.
   - _One account at a time:_ every tab, list, filter and search shows the account on screen and
-    nothing of another. Only the switcher names other accounts, with how many of their
+    nothing of another. Only the account menu names other accounts, with how many of their
     conversations are unread, and a dot on the header's picture says one has something new. What
     is typed in Search is dropped on a switch and its links and chats open in that account
     alone; a call in another account shows in the call bar without its room's name. The one
@@ -35,20 +35,26 @@ Date: 2026-11-16
     know which one to sign in again.
   - _Adding an account:_ sign-in opens a full-screen page with an X at the top left to cancel
     and return; it shares the first-account sign-in form (ADR 0003).
-  - _Header_ (`ui/shell/TabHeader`)_:_ the tab's title over the account's ID, opening the
-    **switcher**; at the right the tab's filter, if it has one, and the account on screen as its
-    picture, opening the **account menu** sheet: only the user's own (name, status message,
-    status, settings, sign out). On iOS the picture is a `Stack.Toolbar.View` without the shared
-    glass background; on Android the title, filter and picture are one row, since the native stack
-    lays a custom title across the whole bar and a right item lands at its start.
-  - _Switcher_ (`state/switcher.ts`)_:_ every account with its Home and spaces (the desktop's
-    rail), how many conversations want attention in each, New space and Add account. Each platform
-    uses its own form. iOS: a menu of the system's from the title (`TabTitle`, SwiftUI's `Menu`);
-    past eight entries the accounts not on screen fold into submenus, and a space's sheet is a row
-    of it, as menu rows take no long press. Android: a side drawer over the tabs
-    (`SwitcherDrawer`, `react-native-drawer-layout`: `@expo/ui` has no drawer and React Native's
-    is deprecated), also opened by swiping right anywhere on Home, since the screen's edge is
-    Android's Back. Where spaces don't apply (every tab but Home) it lists the accounts alone.
+  - _Header_ (`ui/shell/TabHeader`)_:_ at the left the account on screen as its picture
+    (`ProfileButton`), in the middle the tab's title, at the right what the tab does: its filter,
+    if it has one, and on iOS making something new (Android's floating button does that). The
+    picture alone says whose tabs these are; the title doesn't repeat the account's ID. On iOS
+    the picture is a `Stack.Toolbar.View` without the shared glass background; on Android all
+    three are one row (`TabHeader.android`), since the native stack lays a custom title across
+    the whole bar and a right item lands at its start.
+  - _Account menu_ (`app/account-menu`)_:_ the sheet the picture opens, with the user's status
+    message, status, settings and signing out. Its first row is the account, and tapping it opens
+    the system's menu with every account, how many conversations are unread in each, and Add
+    account (`ui/accounts/AccountPicker`: SwiftUI's `Menu`, Material's from
+    `@expo/ui/community/menu`, hung from the row's chevron since Compose can't size a whole row
+    to its sheet). Picking one closes the sheet over the same tab.
+  - _Switcher_ (`state/switcher.ts`)_:_ behind Home's title, the one tab where spaces apply: Home
+    and the spaces of the account on screen, how many conversations want attention in each, and
+    New space; never another account's. iOS: a menu of the system's (`TabTitle`, SwiftUI's
+    `Menu`), where a space's sheet is a row of it, as menu rows take no long press. Android: a
+    side drawer over the tabs (`SwitcherDrawer`, `react-native-drawer-layout`: `@expo/ui` has no
+    drawer and React Native's is deprecated), also opened by swiping right anywhere on Home,
+    since the screen's edge is Android's Back.
   - _Filter:_ one button in the header with the system's menu, never a row of chips over the list
     (`ui/shell/filter.ts`): a toolbar menu on iOS, Material's menu on Android
     (`@expo/ui/community/menu`). While it filters, the button is tinted and one line above the
