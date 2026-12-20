@@ -147,6 +147,7 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
   const nameFormat = useStore((s) => s.settings.nameFormat);
   const { summary } = account;
   const name = personName(summary.display_name || summary.id, nameFormat);
+  const label = summary.display_name ? `${name}, ${summary.id}` : name;
 
   const content = (
     <>
@@ -155,9 +156,11 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
         <Text style={[font.bodyStrong, { color: palette.text }]} numberOfLines={1}>
           {name}
         </Text>
-        <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
-          {summary.id}
-        </Text>
+        {summary.display_name ? (
+          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+            {summary.id}
+          </Text>
+        ) : null}
       </View>
       <Badge count={account.unread} />
     </>
@@ -168,7 +171,7 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
       <View
         accessible
         accessibilityRole="header"
-        accessibilityLabel={spoken(`${name}, ${summary.id}`, account.unread)}
+        accessibilityLabel={spoken(label, account.unread)}
         style={styles.heading}
       >
         {content}
@@ -180,7 +183,7 @@ function AccountRow({ account, onPress }: { account: SwitcherAccount; onPress?: 
       testID={`switch-${summary.id}`}
       accessibilityRole="button"
       accessibilityState={{ selected: account.active }}
-      accessibilityLabel={spoken(`${name}, ${summary.id}`, account.unread)}
+      accessibilityLabel={spoken(label, account.unread)}
       onPress={onPress}
       style={{
         ...styles.heading,

@@ -37,6 +37,7 @@ import { CallBar } from '../../../ui/call/CallBar';
 import { EmptyState, Touchable } from '../../../ui/components';
 import { Icon } from '../../../ui/icons';
 import { CreateFab } from '../../../ui/shell/CreateFab';
+import { useHeaderInset } from '../../../ui/shell/header';
 import { HomeTiles } from '../../../ui/shell/HomeTiles';
 import { InvitationRow } from '../../../ui/shell/InvitationRow';
 import { RoomRow } from '../../../ui/shell/RoomRow';
@@ -134,6 +135,7 @@ export default function HomeScreen() {
 
   const elsewhere = useStore(unreadElsewhere);
 
+  const headerInset = useHeaderInset();
   useNotificationOpener();
   const now = useNow();
   const list = useMemo(() => (account ? listSections(account, now) : []), [account, now]);
@@ -166,7 +168,7 @@ export default function HomeScreen() {
     <>
       <TabHeader title={title} switcher="spaces" unread={elsewhere} create="menu" />
       {!account.roomsLoaded ? (
-        <View style={styles.fill}>
+        <View style={[styles.fill, { paddingTop: headerInset }]}>
           {header}
           <EmptyState loading title={t('sidebar.syncing')} />
         </View>

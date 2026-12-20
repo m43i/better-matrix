@@ -17,6 +17,7 @@ import {
 import {
   accessibilityHint,
   accessibilityIdentifier,
+  accessibilityLabel,
   font as textFont,
   foregroundStyle,
   frame,
@@ -40,6 +41,7 @@ import {
 } from '../../state/switcher';
 import { icons, type IconName } from '../icons';
 import { usePalette } from '../theme';
+import { spokenTitle } from './spokenTitle';
 
 export interface TabTitleProps {
   title: string;
@@ -75,8 +77,11 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
   const space = active?.scopes.find((scope) => scope.selected)?.space ?? null;
   const fold = switcher === 'spaces' && foldsOthers(accounts);
 
-  const nameOf = (account: SwitcherAccount) =>
-    personName(account.summary.display_name || account.summary.id, nameFormat);
+  const headingOf = ({ summary, unread: count }: SwitcherAccount) => {
+    const name = summary.display_name ? personName(summary.display_name, nameFormat) : null;
+
+    return withUnread(name === null ? summary.id : `${name} · ${summary.id}`, count);
+  };
 
   const scopeRow = (account: SwitcherAccount, scope: SwitcherScope) => (
     <Toggle
@@ -110,6 +115,7 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
       <Menu
         modifiers={[
           accessibilityIdentifier('tab-title'),
+          accessibilityLabel(spokenTitle(title, active?.summary.id ?? '', unread)),
           accessibilityHint(t('mobile.shell.switcher_hint')),
         ]}
         label={
@@ -147,10 +153,7 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
                   {scopes(account)}
                 </Menu>
               ) : (
-                <Section
-                  key={account.summary.id}
-                  title={withUnread(`${nameOf(account)} · ${account.summary.id}`, account.unread)}
-                >
+                <Section key={account.summary.id} title={headingOf(account)}>
                   {scopes(account)}
                 </Section>
               ),

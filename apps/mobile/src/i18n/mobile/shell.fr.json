@@ -19,6 +19,7 @@
   "mobile.shell.search_empty_hint": "Cherchez des salons, des personnes et des messages, ou collez un lien.",
   "mobile.shell.switcher_hint": "Changer de compte ou d’espace",
   "mobile.shell.space_options": "Options de l’espace",
+  "mobile.shell.elsewhere_unread": "un autre espace a du nouveau",
   "mobile.shell.others_unread": "Il y a du nouveau dans un autre compte",
   "mobile.shell.saved": "Enregistrés",
   "mobile.shell.show_all": "Tout afficher",

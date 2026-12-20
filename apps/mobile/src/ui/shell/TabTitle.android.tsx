@@ -9,6 +9,7 @@ import { useAppStore, useStore } from '../../state/react';
 import { font } from '../../theme/palette';
 import { Icon } from '../icons';
 import { usePalette } from '../theme';
+import { spokenTitle } from './spokenTitle';
 import type { TabTitleProps } from './TabTitle';
 
 /** The header keeps its height: text grown further than this would leave it. */
@@ -23,7 +24,7 @@ export function TabTitle({ title, switcher, unread = false }: TabTitleProps) {
     <Pressable
       testID="tab-title"
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${account}`}
+      accessibilityLabel={spokenTitle(title, account, unread)}
       accessibilityHint={t('mobile.shell.switcher_hint')}
       hitSlop={8}
       onPress={() => setSwitcher(store, switcher)}

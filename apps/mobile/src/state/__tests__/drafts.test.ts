@@ -1,5 +1,12 @@
 import { type ComposerState, EMPTY_COMPOSER } from '../composer';
-import { storedDraft, withKeptDraft } from '../drafts';
+import {
+  draftsListed,
+  draftWritten,
+  listedDrafts,
+  readingDrafts,
+  storedDraft,
+  withKeptDraft,
+} from '../drafts';
 import type { OutgoingText } from '../format';
 import { planSend } from '../outgoing';
 import {
@@ -13,7 +20,7 @@ import {
   userPill,
 } from '../pills';
 import { roomKey } from '../timeline';
-import { ADA, message } from '../../test/fixtures';
+import { ADA, message, roomSummary } from '../../test/fixtures';
 
 const KEY = roomKey('!r:x');
 
@@ -196,5 +203,41 @@ describe('kept drafts with pills', () => {
     const kept = { body: 'hi Ada', html: '<p>hi <span data-pill="user:@ada:x.org">Ada</span></p>' };
 
     expect(withKeptDraft(undefined, kept).draft).toBe('hi Ada');
+  });
+});
+
+describe('an account’s drafts', () => {
+  const kept = (room: string, body: string, updated_ms: number) => ({
+    key: roomKey(room),
+    draft: { body, html: null },
+    updated_ms,
+  });
+
+  const bodies = (list: ReturnType<typeof draftsListed>) => list.kept.map((k) => k.draft.body);
+
+  it('should list the one written last first, each timeline once', () => {
+    const listed = draftsListed(null, [kept('!a:x', 'a', 1), kept('!b:x', 'b', 2)]);
+    const written = draftWritten(listed, roomKey('!a:x'), { body: 'a again', html: null }, 3);
+
+    expect([bodies(listed), bodies(written)]).toEqual([
+      ['b', 'a'],
+      ['a again', 'b'],
+    ]);
+  });
+
+  it('should keep a draft forgotten while they were read out of the list', () => {
+    const reading = draftWritten(readingDrafts(null), roomKey('!a:x'), null, 3);
+
+    expect(bodies(draftsListed(reading, [kept('!a:x', 'a', 1), kept('!b:x', 'b', 2)]))).toEqual([
+      'b',
+    ]);
+  });
+
+  it('should leave out those of rooms the account left', () => {
+    const drafts = draftsListed(null, [kept('!left:x', 'a', 1), kept('!b:x', 'b', 2)]);
+
+    expect(
+      listedDrafts({ drafts, rooms: [roomSummary('!b:x')] }).map((k) => k.key.room_id),
+    ).toEqual(['!b:x']);
   });
 });

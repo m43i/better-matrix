@@ -10,6 +10,7 @@ import { shallow, useStore } from '../../../state/react';
 import { lastMessage, recentConversations } from '../../../state/sections';
 import { activeRoomList } from '../../../state/selectors';
 import { font } from '../../../theme/palette';
+import { CallBar } from '../../../ui/call/CallBar';
 import { EmptyState } from '../../../ui/components';
 import { RoomRow } from '../../../ui/shell/RoomRow';
 import { TabHeader } from '../../../ui/shell/TabHeader';
@@ -40,11 +41,14 @@ export default function SearchScreen() {
           data={recent}
           keyExtractor={(room) => room.room_id}
           ListHeaderComponent={
-            recent.length > 0 ? (
-              <Text style={[font.section, styles.title, { color: palette.textMuted }]}>
-                {t('overview.recent')}
-              </Text>
-            ) : undefined
+            <>
+              <CallBar />
+              {recent.length > 0 ? (
+                <Text style={[font.section, styles.title, { color: palette.textMuted }]}>
+                  {t('overview.recent')}
+                </Text>
+              ) : null}
+            </>
           }
           renderItem={({ item }) => (
             <RoomRow

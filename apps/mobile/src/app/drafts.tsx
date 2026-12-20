@@ -1,5 +1,5 @@
 // The Drafts page, from Home's tile: every message the user started on this account and hasn't
-// sent, the one written last first, as the desktop's page lists them. A row opens its room (and
+// sent, the one written last first, as the desktop's page lists them. A row opens its room (or
 // thread) with the draft back in the composer; its bin, once confirmed, throws the draft away.
 
 import type { AccountId, KeptDraft, RoomSummary } from '@better-matrix/matrix-native/types';
@@ -44,7 +44,7 @@ export default function DraftsScreen() {
         testID="drafts"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.list}
-        ItemSeparatorComponent={() => <Divider inset={62} />}
+        ItemSeparatorComponent={Separator}
         data={drafts}
         keyExtractor={(draft) => timelineId(draft.key)}
         renderItem={({ item }) => <DraftRow account={account} draft={item} now={now} />}
@@ -67,6 +67,10 @@ export default function DraftsScreen() {
       />
     </>
   );
+}
+
+function Separator() {
+  return <Divider inset={62} />;
 }
 
 function DraftRow({ account, draft, now }: { account: AccountId; draft: KeptDraft; now: number }) {
@@ -96,11 +100,10 @@ function RoomDraft({
   const id = timelineId(draft.key);
   const plain = room.note_to_self || room.kind === 'Group';
 
-  const open = () => {
-    router.push(routes.room(account, roomId));
-
-    if (thread !== null) router.push(routes.thread(account, roomId, thread));
-  };
+  const open = () =>
+    router.push(
+      thread !== null ? routes.thread(account, roomId, thread) : routes.room(account, roomId),
+    );
 
   const confirmDiscard = () =>
     Alert.alert(t('confirm.discard_draft_title'), t('confirm.discard_draft_body'), [

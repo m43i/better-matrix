@@ -91,7 +91,12 @@ function Panel({
   color: string;
 }) {
   return (
-    <View style={[styles.panel, { backgroundColor: background }]}>
+    // Behind the row until it is swiped: the long-press sheet says the same to a screen reader.
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[styles.panel, { backgroundColor: background }]}
+    >
       <Icon name={icon} size={22} color={color} />
       <Text style={[font.badge, { color }]} numberOfLines={1}>
         {label}

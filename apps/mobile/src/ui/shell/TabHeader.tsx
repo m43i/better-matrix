@@ -20,7 +20,7 @@ import { icons } from '../icons';
 import { usePalette } from '../theme';
 import { AccountAvatar, WithDot } from './AccountButton';
 import { CREATE_ITEMS, createHref } from './create';
-import type { HeaderFilterProps } from './filter';
+import { filterLabel, type HeaderFilterProps } from './filter';
 import { HeaderFilter } from './HeaderFilter';
 import { TabTitle, type TabTitleProps } from './TabTitle';
 
@@ -129,7 +129,7 @@ function IosHeader<T extends string>({
         {filter ? (
           <Stack.Toolbar.Menu
             icon={icons.filter.ios}
-            accessibilityLabel={t('sidebar.filter')}
+            accessibilityLabel={`${t('sidebar.filter')}, ${filterLabel(filter)}`}
             tintColor={filtered ? palette.accent : undefined}
             variant={filtered ? 'prominent' : 'plain'}
           >
