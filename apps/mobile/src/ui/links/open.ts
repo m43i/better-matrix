@@ -52,6 +52,8 @@ export function openPermalink(
       store.update((s) => addNotice(s, t('link.invalid')));
 
       return;
+    case 'gone':
+      return;
     case 'room':
     case 'space':
       openJoined(store, route, navigation, shown);

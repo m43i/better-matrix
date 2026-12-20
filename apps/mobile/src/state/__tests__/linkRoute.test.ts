@@ -68,6 +68,15 @@ describe('routeLink', () => {
     ]);
   });
 
+  it('a link for one account alone should go nowhere once that account went', () => {
+    const left = { ...signedIn(), accounts: signedIn().accounts.slice(1), active: HOBBY };
+    const links = [`https://matrix.to/#/${CLUB}`, 'matrix:r/lab:example.org', 'matrix:u/eve:x.org'];
+
+    expect(links.map((link) => routeLink(left, parsePermalink(link), ADA, true))).toEqual(
+      links.map(() => ({ type: 'gone' })),
+    );
+  });
+
   it('should call a link that names nothing in Matrix invalid', () => {
     expect(routeLink(signedIn(), parsePermalink('https://example.org'))).toEqual({
       type: 'invalid',

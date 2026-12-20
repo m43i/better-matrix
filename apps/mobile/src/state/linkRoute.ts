@@ -23,7 +23,9 @@ export type LinkRoute =
   /** The link screen, acting for `account` (`null` while no account is signed in). */
   | { type: 'screen'; account: AccountId | null }
   /** Not a link to anything in Matrix. */
-  | { type: 'invalid' };
+  | { type: 'invalid' }
+  /** Nowhere: the one account the link is for went. */
+  | { type: 'gone' };
 
 /**
  * The accounts that have joined the room or space `roomId`, `preferred` first, then in the order
@@ -83,7 +85,9 @@ export function routeLink(
   only = false,
 ): LinkRoute {
   if (link === null) return { type: 'invalid' };
-  const account = linkAccount(state, preferred);
+  const account = linkAccount(state, preferred, only);
+
+  if (only && account === null) return { type: 'gone' };
 
   // An alias can't be checked here: the link screen learns its room ID from the preview.
   if (link.kind === 'room' && link.id.startsWith('!')) {

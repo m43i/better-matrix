@@ -213,11 +213,11 @@ describe('an account’s drafts', () => {
     updated_ms,
   });
 
-  const bodies = (list: ReturnType<typeof draftsListed>) => list.kept.map((k) => k.draft.body);
+  const bodies = (list: ReturnType<typeof draftsListed>) => list?.kept.map((k) => k.draft.body);
 
   it('should list the one written last first, each timeline once', () => {
-    const listed = draftsListed(null, [kept('!a:x', 'a', 1), kept('!b:x', 'b', 2)]);
-    const written = draftWritten(listed, roomKey('!a:x'), { body: 'a again', html: null }, 3);
+    const listed = draftsListed(readingDrafts(null), [kept('!a:x', 'a', 1), kept('!b:x', 'b', 2)]);
+    const written = draftWritten(listed!, roomKey('!a:x'), { body: 'a again', html: null }, 3);
 
     expect([bodies(listed), bodies(written)]).toEqual([
       ['b', 'a'],
@@ -234,7 +234,10 @@ describe('an account’s drafts', () => {
   });
 
   it('should leave out those of rooms the account left', () => {
-    const drafts = draftsListed(null, [kept('!left:x', 'a', 1), kept('!b:x', 'b', 2)]);
+    const drafts = draftsListed(readingDrafts(null), [
+      kept('!left:x', 'a', 1),
+      kept('!b:x', 'b', 2),
+    ]);
 
     expect(
       listedDrafts({ drafts, rooms: [roomSummary('!b:x')] }).map((k) => k.key.room_id),

@@ -102,6 +102,7 @@ function RoomDraft({
   const name = room.note_to_self ? t('note_to_self.name') : shown;
   const { room_id: roomId, thread } = draft.key;
   const id = timelineId(draft.key);
+  const words = [...(thread !== null ? [t('drafts.in_thread')] : []), draft.draft.body.trim()];
   const plain = room.note_to_self || room.kind === 'Group';
 
   const open = () =>
@@ -124,11 +125,7 @@ function RoomDraft({
       <Touchable
         testID={`draft-${id}`}
         accessibilityRole="button"
-        accessibilityLabel={[
-          t('drafts.open', { room: name }),
-          ...(thread !== null ? [t('drafts.in_thread')] : []),
-          draft.draft.body.trim(),
-        ].join(', ')}
+        accessibilityLabel={[t('drafts.open', { room: name }), ...words].join(', ')}
         onPress={open}
         style={styles.open}
       >
@@ -160,7 +157,7 @@ function RoomDraft({
       <IconButton
         testID={`draft-discard-${id}`}
         icon="trash"
-        label={t('drafts.discard_in', { room: name })}
+        label={[t('drafts.discard_in', { room: name }), ...words].join(', ')}
         color={palette.textMuted}
         onPress={confirmDiscard}
       />

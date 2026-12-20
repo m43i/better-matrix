@@ -4,10 +4,11 @@
 // emptied one (sent or cleared) at once, so a sent message never comes back as a draft. Each
 // account's drafts are listed for the Drafts page too: read once, then changed by every write.
 
-import type { AccountId, Draft, TimelineKey } from '@better-matrix/matrix-native/types';
+import type { AccountId, Draft, KeptDraft, TimelineKey } from '@better-matrix/matrix-native/types';
 
 import { type ComposerState, composerId, updateComposer, withoutDraft } from '../composer';
 import {
+  draftBack,
   draftWritten,
   KEEP_EVERY_MS,
   readingDrafts,
@@ -15,9 +16,10 @@ import {
   storedDraft,
   withKeptDraft,
 } from '../drafts';
-import { updateAccount } from '../reducer';
+import { addNotice, updateAccount } from '../reducer';
+import type { CommandFailed } from '../requests';
 import { account as accountOf } from '../selectors';
-import type { SendOptions, Store } from '../store';
+import type { Store } from '../store';
 import { timelineId } from '../timeline';
 
 interface Owner {
@@ -25,6 +27,13 @@ interface Owner {
   key: TimelineKey;
   /** This follow's own: a read answered after the account left (and came back) is ignored. */
   token: object;
+}
+
+/** The draft of `key` in its account's list, if that holds it. */
+function listedDraft(store: Store, account: AccountId, key: TimelineKey): KeptDraft | undefined {
+  return accountOf(store.getState(), account)?.drafts?.kept.find(
+    (kept) => timelineId(kept.key) === timelineId(key),
+  );
 }
 
 class DraftKeeper {
@@ -36,10 +45,11 @@ class DraftKeeper {
   private readonly seen = new Map<string, ComposerState | undefined>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   /**
-   * Composers whose draft was written this run: the engine reads and writes in order, so a read
-   * answered after a write is older than what the store holds.
+   * Composers whose draft was written this run, each with its latest write: the engine reads and
+   * writes in order, so a read answered after a write is older than what the store holds.
    */
-  private readonly written = new Set<string>();
+  private readonly written = new Map<string, number>();
+  private writes = 0;
 
   constructor(private readonly store: Store) {
     store.subscribe(() => this.check());
@@ -61,9 +71,7 @@ class DraftKeeper {
     this.owners.set(id, { account, key, token });
     this.seen.set(id, this.store.getState().composers[id]);
 
-    const listed = accountOf(this.store.getState(), account)?.drafts?.kept.find(
-      (kept) => timelineId(kept.key) === timelineId(key),
-    );
+    const listed = listedDraft(this.store, account, key);
 
     if (listed) {
       this.loaded(id, listed.draft);
@@ -130,7 +138,7 @@ class DraftKeeper {
   /** An account went: its composers are no longer followed, and nothing of it is written. */
   private forget(account: AccountId): void {
     // A draft thrown away from the Drafts page was written without its composer being followed.
-    const known = new Set([...this.owners.keys(), ...this.written, ...this.kept.keys()]);
+    const known = new Set([...this.owners.keys(), ...this.written.keys(), ...this.kept.keys()]);
 
     for (const id of [...known].filter((id) => id.startsWith(`${account}|`))) {
       this.cancel(id);
@@ -179,37 +187,68 @@ class DraftKeeper {
 
     if (sameDraft(draft, this.kept.get(id) ?? null)) return;
 
-    this.save(owner.account, owner.key, draft, { quiet: true });
+    this.note(owner.account, owner.key, draft);
+    this.store.send(
+      { type: 'SaveDraft', data: { account: owner.account, key: owner.key, draft } },
+      { quiet: true },
+    );
   }
 
-  /** Writes `draft` (none forgets it) to the store, and notes it in the account's list. */
-  private save(
-    account: AccountId,
-    key: TimelineKey,
-    draft: Draft | null,
-    options?: SendOptions,
-  ): void {
+  /** Notes that `draft` (none forgets it) is being written, here and in the account's list. */
+  private note(account: AccountId, key: TimelineKey, draft: Draft | null): number {
+    const write = ++this.writes;
     const id = composerId(account, key);
 
     if (draft) this.kept.set(id, draft);
     else this.kept.delete(id);
-    this.written.add(id);
-    this.store.send({ type: 'SaveDraft', data: { account, key, draft } }, options);
+    this.written.set(id, write);
     this.store.update((s) =>
       updateAccount(s, account, (a) =>
         a.drafts ? { ...a, drafts: draftWritten(a.drafts, key, draft, Date.now()) } : a,
       ),
     );
+
+    return write;
   }
 
-  /** Throws the draft of `key` away: its text in the store, and what its composer holds. */
+  /**
+   * Throws the draft of `key` away: its text in the store, and what its composer holds. If the
+   * store can't, the draft it still holds comes back, unless a newer one was written since.
+   */
   discard(account: AccountId, key: TimelineKey): void {
     const id = composerId(account, key);
+    const before = this.store.getState().composers[id];
+    const listed = listedDraft(this.store, account, key);
+    const draft = this.kept.get(id) ?? listed?.draft;
     this.cancel(id);
-    this.save(account, key, null);
+    const write = this.note(account, key, null);
 
     // Emptied as by the user, so a message that waits for room in the composer comes back.
-    if (this.store.getState().composers[id]) updateComposer(this.store, account, key, withoutDraft);
+    if (before) updateComposer(this.store, account, key, withoutDraft);
+    const emptied = this.store.getState().composers[id];
+
+    this.store
+      .run({ type: 'SaveDraft', data: { account, key, draft: null } })
+      .catch((error: CommandFailed) => {
+        if (this.written.get(id) !== write) return;
+        this.written.delete(id);
+
+        if (draft) this.kept.set(id, draft);
+        this.store.update((s) => {
+          const now = s.composers[id];
+          const back = now === emptied ? before : draft && now && withKeptDraft(now, draft);
+
+          const next = addNotice(
+            back ? { ...s, composers: { ...s.composers, [id]: back } } : s,
+            error.message,
+            account,
+          );
+
+          return updateAccount(next, account, (a) =>
+            a.drafts ? { ...a, drafts: draftBack(a.drafts, key, listed) } : a,
+          );
+        });
+      });
   }
 }
 

@@ -136,10 +136,33 @@ export function draftWritten(
   };
 }
 
-/** An account's drafts once the store listed `drafts`: what the app wrote meanwhile is newer. */
-export function draftsListed(list: DraftList | null, drafts: readonly KeptDraft[]): DraftList {
-  const written = new Set(list?.written);
-  const meanwhile = list?.kept.filter((kept) => written.has(timelineId(kept.key))) ?? [];
+/** An account's drafts with the one of `key` as it was: the store failed to forget it. */
+export function draftBack(
+  list: DraftList,
+  key: TimelineKey,
+  before: KeptDraft | undefined,
+): DraftList {
+  const id = timelineId(key);
+  const others = list.kept.filter((kept) => timelineId(kept.key) !== id);
+
+  return {
+    ...list,
+    kept: before ? [...others, before].sort((a, b) => b.updated_ms - a.updated_ms) : others,
+    written: list.written.filter((written) => written !== id),
+  };
+}
+
+/**
+ * An account's drafts once the store listed `drafts`: what the app wrote meanwhile is newer. A
+ * listing nobody waits for (one an earlier sign-in asked) changes nothing.
+ */
+export function draftsListed(
+  list: DraftList | null,
+  drafts: readonly KeptDraft[],
+): DraftList | null {
+  if (list?.status !== 'reading') return list;
+  const written = new Set(list.written);
+  const meanwhile = list.kept.filter((kept) => written.has(timelineId(kept.key)));
   const stored = drafts.filter((kept) => !written.has(timelineId(kept.key)));
 
   return {
