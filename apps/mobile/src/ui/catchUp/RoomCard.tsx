@@ -9,12 +9,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { t, tp } from '../../i18n';
 import { routes } from '../../routes';
 import { releaseTimeline, retainTimeline, retryHistory } from '../../state/actions/timeline';
-import { cardMessages } from '../../state/catchUp';
+import { cardContent } from '../../state/catchUp';
 import { listTime, messageText } from '../../state/lists';
 import { shallow, useAppStore, useStore } from '../../state/react';
 import { account as accountOf, avatarId, shownIgnored, shownTimeline } from '../../state/selectors';
 import { roomKey } from '../../state/timeline';
-import { unreadThreads } from '../../state/unreadThreads';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { Badge, Button, EmptyState, Touchable } from '../components';
@@ -47,14 +46,9 @@ export function RoomCard({
     unread > 0 || mentions > 0 ? accountOf(s, account)?.latest[roomId] : undefined,
   );
 
-  const threads = useMemo(
-    () => unreadThreads(timeline.entries, ignored, latest),
-    [timeline.entries, ignored, latest],
-  );
-
-  const messages = useMemo(
-    () => cardMessages(timeline.entries, unread, threads?.count),
-    [timeline.entries, unread, threads?.count],
+  const content = useMemo(
+    () => cardContent(timeline, unread, ignored, latest),
+    [timeline, unread, ignored, latest],
   );
 
   useEffect(() => {
@@ -94,30 +88,32 @@ export function RoomCard({
         <Badge count={mentions} mention />
         <Icon name="chevronRight" size={18} color={palette.textMuted} />
       </Touchable>
-      {threads ? (
-        <UnreadThread account={account} roomId={roomId} unread={threads} inset={0} />
-      ) : null}
-      {messages.length > 0 ? (
-        <ScrollView contentContainerStyle={styles.messages}>
-          {messages.map((message) => (
-            <Pressable
-              key={message.event_id}
-              onPress={open}
-              accessibilityRole="button"
-              accessibilityHint={t('search.open_link', { target: name })}
-            >
-              <Line account={account} message={message} now={now} />
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : timeline.openFailed ? (
+      {content.kind === 'failed' ? (
         <View style={styles.failed}>
           <EmptyState icon="alert" title={t('timeline.history_failed')} />
           <Button title={t('common.try_again')} onPress={() => retryHistory(store, account, key)} />
         </View>
-      ) : timeline.opening ? (
+      ) : content.kind === 'loading' ? (
         <EmptyState loading title={t('timeline.loading')} />
-      ) : null}
+      ) : (
+        <>
+          {content.threads ? (
+            <UnreadThread account={account} roomId={roomId} unread={content.threads} inset={0} />
+          ) : null}
+          <ScrollView contentContainerStyle={styles.messages}>
+            {content.messages.map((message) => (
+              <Pressable
+                key={message.event_id}
+                onPress={open}
+                accessibilityRole="button"
+                accessibilityHint={t('search.open_link', { target: name })}
+              >
+                <Line account={account} message={message} now={now} />
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
+      )}
     </>
   );
 }

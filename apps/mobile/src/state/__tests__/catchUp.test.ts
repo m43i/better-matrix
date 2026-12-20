@@ -1,7 +1,9 @@
-import type { TimelineEntry } from '@better-matrix/matrix-native/types';
+import type { ThreadSummary, TimelineEntry } from '@better-matrix/matrix-native/types';
 
 import { message } from '../../test/fixtures';
-import { cardMessages, dealt, decide, keptUnread, NEW_DECK, undecide } from '../catchUp';
+import { cardContent, dealt, decide, keptUnread, NEW_DECK, undecide } from '../catchUp';
+import { EMPTY_TIMELINE } from '../reducer';
+import type { Timeline } from '../types';
 
 describe('the deck', () => {
   const deck = dealt(NEW_DECK, ['!a', '!b', '!c']);
@@ -39,21 +41,42 @@ describe('the deck', () => {
     expect(failed.failed).toEqual({ '!a': 1 });
   });
 
+  it('should leave a newer choice alone when an earlier one fails', () => {
+    const back = dealt(dealt(decide(deck, '!a', 'read'), ['!b', '!c']), ['!a', '!b', '!c']);
+    expect(undecide(back, '!a')).toBe(back);
+    const kept = decide(back, '!a', 'keep');
+    expect(undecide(kept, '!a')).toBe(kept);
+  });
+
   it('should count what the user kept unread', () => {
     expect(keptUnread(decide(decide(deck, '!a', 'keep'), '!b', 'read'))).toBe(1);
   });
 });
 
-describe('cardMessages', () => {
-  const said = (id: string): TimelineEntry => ({
+describe('a card', () => {
+  const said = (id: string, thread?: Partial<ThreadSummary>): TimelineEntry => ({
     id,
-    kind: { type: 'Message', data: message(id) },
+    kind: {
+      type: 'Message',
+      data: {
+        ...message(id),
+        thread: thread ? { replies: 2, latest: null, latest_at: 1, unread: true, ...thread } : null,
+      },
+    },
   });
 
   const marker: TimelineEntry = { id: 'marker', kind: { type: 'ReadMarker' } };
 
-  const shown = (entries: TimelineEntry[], unread: number, threads?: number) =>
-    cardMessages(entries, unread, threads).map((m) => m.event_id);
+  const content = (entries: TimelineEntry[], unread: number, timeline?: Partial<Timeline>) =>
+    cardContent({ ...EMPTY_TIMELINE, entries, ...timeline }, unread, []);
+
+  const shown = (entries: TimelineEntry[], unread: number, timeline?: Partial<Timeline>) => {
+    const card = content(entries, unread, timeline);
+
+    return card.kind === 'shown' ? card.messages.map((m) => m.event_id) : card.kind;
+  };
+
+  const readTo = (eventId: string) => ({ readBoundary: { kind: 'loaded', eventId } as const });
 
   it('should show what came after the New marker', () => {
     expect(shown([said('$1'), marker, said('$2'), said('$3')], 1)).toEqual(['$2', '$3']);
@@ -65,15 +88,30 @@ describe('cardMessages', () => {
 
   it('should show the last message of a conversation only marked unread', () => {
     expect(shown([said('$1'), said('$2')], 0)).toEqual(['$2']);
+    expect(shown([said('$1'), said('$2')], 0, readTo('$2'))).toEqual(['$2']);
   });
 
-  it('should not show a read message for one unread in a thread', () => {
-    expect(shown([said('$1'), said('$2')], 1, 1)).toEqual([]);
-    expect(shown([said('$1'), said('$2')], 0, 1)).toEqual([]);
-    expect(shown([said('$1'), said('$2')], 2, 1)).toEqual(['$2']);
+  it('should show an unread thread instead of messages already read', () => {
+    const entries = [said('$1', {}), said('$2')];
+    expect(content(entries, 1)).toMatchObject({ threads: { root: '$1', count: 1 }, messages: [] });
+    // Both of its replies unread, and nothing else.
+    expect(shown(entries, 2, readTo('$2'))).toEqual([]);
   });
 
-  it('should have nothing to show before anything is loaded', () => {
-    expect(shown([], 3)).toEqual([]);
+  it('should show new messages beside an unread thread', () => {
+    const entries = [said('$1', {}), said('$2'), said('$3')];
+    expect(shown(entries, 2)).toEqual(['$3']);
+    expect(shown(entries, 4, readTo('$1'))).toEqual(['$2', '$3']);
+  });
+
+  it('should not show what it kept from before as new while it opens again, or could not', () => {
+    expect(shown([said('$1')], 1, { opening: true })).toBe('loading');
+    expect(shown([said('$1')], 1, { openFailed: true, historyError: 'offline' })).toBe('failed');
+  });
+
+  it('should say that its history could not be loaded when it has nothing to show', () => {
+    expect(shown([], 3, { loadingOlder: true })).toBe('loading');
+    expect(shown([], 3, { historyError: 'offline' })).toBe('failed');
+    expect(shown([said('$1')], 1, { historyError: 'offline' })).toEqual(['$1']);
   });
 });

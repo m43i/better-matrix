@@ -5,6 +5,9 @@
 
 import type { Message, TimelineEntry } from '@better-matrix/matrix-native/types';
 
+import type { Timeline } from './types';
+import { type UnreadThreads, unreadThreads } from './unreadThreads';
+
 /** What the user decides about a card: swiped right it is read, left it stays unread. */
 export type Choice = 'read' | 'keep';
 
@@ -42,8 +45,12 @@ export function decide(deck: Deck, roomId: string, choice: Choice): Deck {
   };
 }
 
-/** A conversation that couldn't be marked read is undecided again: it is dealt once more. */
+/**
+ * A conversation that couldn't be marked read is undecided again: it is dealt once more. Not if it
+ * came back meanwhile and the user decided to keep it unread.
+ */
 export function undecide(deck: Deck, roomId: string): Deck {
+  if (deck.decided[roomId] !== 'read') return deck;
   const { [roomId]: _, ...decided } = deck.decided;
 
   return {
@@ -58,23 +65,63 @@ export function keptUnread(deck: Deck): number {
   return Object.values(deck.decided).filter((choice) => choice === 'keep').length;
 }
 
+/** What a card holds under its conversation's name. */
+export type CardContent =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'shown'; threads: UnreadThreads | null; messages: Message[] };
+
 /**
- * The messages a card shows, oldest first: those after the "New" marker, or the newest `unread`
- * while the marker isn't loaded, at least the newest one (a conversation the user marked unread)
- * unless the unread ones are in `threads`, which the card shows apart.
+ * What is new in a conversation. Not from a timeline still opening, or that couldn't be: it keeps
+ * what it had when it was last open, which the user may have read.
  */
-export function cardMessages(
-  entries: readonly TimelineEntry[],
+export function cardContent(
+  timeline: Timeline,
   unread: number,
-  threads = 0,
+  ignored: readonly string[],
+  latest?: Message,
+): CardContent {
+  if (timeline.openFailed) return { kind: 'failed' };
+
+  if (timeline.opening) return { kind: 'loading' };
+  const threads = unreadThreads(timeline.entries, ignored, latest);
+  const messages = newMessages(timeline, unread, threads?.count ?? 0);
+
+  if (!threads && messages.length === 0) {
+    if (timeline.historyError !== null) return { kind: 'failed' };
+
+    if (timeline.loadingOlder) return { kind: 'loading' };
+  }
+
+  return { kind: 'shown', threads, messages };
+}
+
+/**
+ * The messages to show, oldest first: those after where the user read to, or the newest `unread`
+ * while that isn't loaded, at least the newest one (a conversation the user marked unread)
+ * unless what is unread is in `threads`.
+ */
+function newMessages(
+  { entries, readBoundary }: Timeline,
+  unread: number,
+  threads: number,
 ): Message[] {
   const messages = (from: readonly TimelineEntry[]) =>
     from.flatMap((entry) => (entry.kind.type === 'Message' ? [entry.kind.data] : []));
 
+  // The marker isn't there when nothing follows what was read.
   const marker = entries.findIndex((entry) => entry.kind.type === 'ReadMarker');
-  const since = marker < 0 ? [] : messages(entries.slice(marker + 1));
 
-  if (since.length > 0) return since;
+  const read =
+    marker >= 0 || readBoundary.kind !== 'loaded'
+      ? marker
+      : entries.findIndex(
+          ({ kind }) => kind.type === 'Message' && kind.data.event_id === readBoundary.eventId,
+        );
+
+  const since = read < 0 ? [] : messages(entries.slice(read + 1));
+
+  if (since.length > 0 || (read >= 0 && threads > 0)) return since;
   // At least one message is unread in each of the threads.
   const newest = Math.max(unread - threads, threads > 0 ? 0 : 1);
 
