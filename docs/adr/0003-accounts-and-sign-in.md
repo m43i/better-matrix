@@ -36,9 +36,10 @@ end a session at any time, hard or softly.
   - The desktop and CLI use `SystemKeychain` (macOS Keychain, Windows Credential Manager,
     Secret Service) and test a write, read and deletion before restoration. The desktop keeps
     its existing service name. The CLI uses separate entries per data directory (ADR 0013).
-  - When the keychain is unavailable, the desktop waits for Retry or explicit consent to
-    `FileSecrets` for this launch and shows a persistent warning during plaintext use.
-    The CLI requires `--unsafe-secret-store` each time. A saved session with no file copy
+  - When the keychain is unavailable, both apps require `--unsafe-secret-store` on each
+    launch to allow `FileSecrets`. The desktop only reads the flag from the original launch,
+    offers only Retry in the UI and keeps a warning visible during plaintext use.
+    A saved session with no file copy
     requires the keychain. A later keychain error never switches storage.
   - With the keychain available, startup migrates `<data>/secrets` before restoration,
     matching both filename formats to the account list, including suspended accounts and

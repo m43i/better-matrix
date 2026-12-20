@@ -51,13 +51,26 @@ one for the current session. Files without a matching account move to `secrets-u
 beside the original folder. They may still contain plaintext secrets. Check the files before
 removing that folder. The warning remains until you remove it.
 
-Without a working keychain, the desktop asks before using plaintext files and keeps a warning
-visible. The CLI requires `--unsafe-secret-store` on each invocation and warns on stderr.
-**Anyone who can read those files can use your session.** The files remain until you sign out
-or restart with a working keychain. Sessions already in the keychain require it to be unlocked.
+Without a working keychain, unlock it or start Secret Service, then choose **Try again** on
+the desktop or rerun the CLI command. Sessions already in the keychain require it to be unlocked.
 If you permanently lose the keychain, keep the old data directory intact. Use a new CLI
 `--data-dir` or move the desktop data directory aside while the app is closed, then sign in
 again. Recover encrypted history with another verified device or your recovery key.
+
+#### Running without a keychain
+
+**Anyone who can read your unencrypted files can use your Matrix session.** If you accept
+that risk, quit the desktop app completely and start it from a terminal with the flag below.
+For the CLI, put the flag before the command.
+
+```sh
+better-matrix --unsafe-secret-store
+bm --unsafe-secret-store auth list
+```
+
+The flag is required on every launch or invocation. It permits plaintext files only when
+the keychain is unavailable and no saved session depends on it. The desktop keeps a warning
+visible and the CLI warns on stderr. Restart with a working keychain to migrate the files.
 
 ### Linux
 

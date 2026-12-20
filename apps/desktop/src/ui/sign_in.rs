@@ -396,9 +396,8 @@ fn link(label: &str, color: rune::Color) -> El {
     text(label.to_owned()).font(font::BODY).color(color).role("button").cursor(rune::Cursor::Pointer).focusable(true)
 }
 
-/// Sign-in and restoration stay behind this decision, including for a returning user.
+/// Sign-in and restoration wait until the keychain is available.
 pub(super) fn storage_problem(problem: &matrix_core::secrets::StoreProblem, p: &Palette) -> El {
-    use crate::state::SecretChoice;
     use matrix_core::secrets::StoreProblem;
 
     let message = match problem {
@@ -407,7 +406,7 @@ pub(super) fn storage_problem(problem: &matrix_core::secrets::StoreProblem, p: &
         StoreProblem::Conflict(id, path) => tf!("secrets.conflict", account = id, path = path.display()),
         StoreProblem::Migration => t!("secrets.migration").to_owned(),
     };
-    let mut card = col()
+    let card = col()
         .key("secret-storage")
         .w_full()
         .max_w(480.0)
@@ -430,15 +429,7 @@ pub(super) fn storage_problem(problem: &matrix_core::secrets::StoreProblem, p: &
             button(t!("common.try_again"), ButtonKind::Primary, true, p)
                 .key("keychain-retry")
                 .w_full()
-                .on_press(|s: &mut State| s.choose_secret_storage(SecretChoice::Retry)),
+                .on_press(State::retry_secret_storage),
         );
-    if *problem == StoreProblem::Unavailable {
-        card = card.child(
-            button(t!("secrets.accept"), ButtonKind::Danger, true, p)
-                .key("accept-plaintext")
-                .w_full()
-                .on_press(|s: &mut State| s.choose_secret_storage(SecretChoice::AcceptPlaintext)),
-        );
-    }
     col().w_full().h_full().padding(24.0).center().child(card)
 }

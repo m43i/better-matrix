@@ -1261,6 +1261,8 @@ fn run_app() {
     }
     // This is the app's process: the permalinks it was launched with are its own to open.
     let links = platform::launch::links(std::env::args_os().skip(1));
+    // Only the original process can opt in. Never take this from a forwarded launch or permalink.
+    let allow_plaintext = std::env::args_os().nth(1).is_some_and(|arg| arg == "--unsafe-secret-store");
     let handle = app.handle();
     let Ok(uri) = CLIENT_URI.parse() else {
         eprintln!("better-matrix: invalid client URI {CLIENT_URI}");
@@ -1269,7 +1271,7 @@ fn run_app() {
     let data_dir = dirs.data().to_path_buf();
     let storage_handle = handle.clone();
     let configure = move || {
-        let secrets = platform::system_secrets(&data_dir, storage_handle)?;
+        let secrets = platform::system_secrets(&data_dir, storage_handle, allow_plaintext)?;
         Some(EngineConfig {
             data_dir,
             secrets,

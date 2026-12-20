@@ -1101,8 +1101,8 @@ account signed in or out).
 
 **Secret store**
 : Where tokens, database passphrases and offline device keys are kept (`SecretStore`).
-The desktop and CLI use the OS keychain by default. Plaintext storage requires explicit
-consent each run (ADR 0003).
+The desktop and CLI use the OS keychain by default. Plaintext storage requires
+`--unsafe-secret-store` each run (ADR 0003).
 
 **Client identity**
 : How the app introduces itself to OAuth servers: name and public URI (`ClientIdentity`).

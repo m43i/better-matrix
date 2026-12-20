@@ -1,11 +1,10 @@
 {
   "secrets.leftovers": "ATTENTION ! Des fichiers non attribués dans {{path}} peuvent contenir des secrets en clair.",
   "secrets.title": "Vérifiez le stockage sécurisé",
-  "secrets.unavailable": "Déverrouillez votre trousseau système ou lancez Secret Service sous Linux, puis réessayez. Si vous continuez sans trousseau, les jetons Matrix et les clés de base de données seront stockés dans des fichiers non chiffrés. Quiconque peut les lire peut utiliser votre session.",
+  "secrets.unavailable": "Déverrouillez votre trousseau système ou lancez Secret Service sous Linux, puis réessayez.",
   "secrets.required": "Vos sessions enregistrées nécessitent le trousseau système. Déverrouillez-le et réessayez.",
   "secrets.migration": "Des fichiers non chiffrés peuvent subsister. Vérifiez que le trousseau est déverrouillé et que le dossier « secrets » est accessible en écriture, puis réessayez.",
   "secrets.conflict": "Secrets différents pour {{account}}. Vérifiez le trousseau et {{path}} avant de réessayer.",
-  "secrets.accept": "Autoriser le stockage en clair cette fois",
   "secrets.banner": "Les secrets Matrix sont stockés en clair. Déverrouillez le trousseau et redémarrez l’application pour les y transférer.",
   "account.banner": "Cette session n'est pas vérifiée : elle ne peut pas lire vos anciens messages chiffrés.",
   "account.banner_action": "Vérifier",

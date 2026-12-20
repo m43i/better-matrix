@@ -20,8 +20,8 @@ Date: 2026-11-14
     `EventSink` they implement. No SDK type crosses; apps see `model` values only.
   - `EngineHandle::detached()` gives a handle with no engine, for headless UIs and tests.
   - `Engine::start_deferred` resolves configuration on the engine thread before restoring
-    accounts or processing queued commands. The desktop can wait for a secret store decision
-    (ADR 0003) while the UI stays responsive. Closing the app cancels the pending decision.
+    accounts or processing queued commands. The desktop can wait for a keychain retry
+    (ADR 0003) while the UI stays responsive. Closing the app cancels the wait.
 - **Every command is a task:**
   - It gets a `RequestId`, ends with exactly one `Event::Finished`, and `Command::Cancel`
     stops it.

@@ -170,19 +170,13 @@ pub fn hashtag_link(tag: &str) -> String {
     format!("{HASHTAG_LINK}{}", tag.trim_start_matches('#'))
 }
 
-/// Startup waits for an explicit choice before restoring or signing in.
+/// Startup checks storage before restoring or signing in.
 #[derive(Debug)]
 pub enum SecretStorage {
     Checking,
-    Blocked(matrix_core::secrets::StoreProblem, std::sync::mpsc::Sender<SecretChoice>),
+    Blocked(matrix_core::secrets::StoreProblem, std::sync::mpsc::Sender<()>),
     Secure(Option<std::path::PathBuf>),
     Plaintext,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum SecretChoice {
-    Retry,
-    AcceptPlaintext,
 }
 
 /// Which screen the window shows.
@@ -1560,12 +1554,9 @@ impl State {
 
     // ----- reading -------------------------------------------------------------------------
 
-    pub fn choose_secret_storage(&mut self, choice: SecretChoice) {
-        let SecretStorage::Blocked(problem, answer) = &self.secret_storage else { return };
-        if choice == SecretChoice::AcceptPlaintext && *problem != matrix_core::secrets::StoreProblem::Unavailable {
-            return;
-        }
-        if answer.send(choice).is_ok() {
+    pub fn retry_secret_storage(&mut self) {
+        let SecretStorage::Blocked(_, retry) = &self.secret_storage else { return };
+        if retry.send(()).is_ok() {
             self.secret_storage = SecretStorage::Checking;
         }
     }
