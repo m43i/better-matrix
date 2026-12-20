@@ -55,13 +55,16 @@ mod widgets;
 #[cfg(test)]
 mod tests;
 
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use rune::{Color, Cx, El, col, el, row, text};
 
-use crate::state::{EmojiFor, Modal, Pane, Popover, Screen, Shortcut, SidePanel, State, SystemLook, WidgetPrompt};
+use crate::state::{
+    EmojiFor, Modal, Pane, Popover, Screen, SecretStorage, Shortcut, SidePanel, State, SystemLook, WidgetPrompt,
+};
 pub(crate) use people::TOP_BAR_HEIGHT;
 use theme::{Palette, font};
 
+const PLAINTEXT_BAR: &str = "plaintext-bar";
 const UNVERIFIED_BAR: &str = "unverified-bar";
 
 /// What the system asks of the app's look, as the window reports it.
@@ -89,9 +92,27 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // What the state's own animations (the backdrop) read when they step.
     s.reduced_motion.set(cx.is_reduced_motion());
     let p = Palette::new(&s.theme_colors(cx.system_dark(), &look));
+    let room_window = s.in_room_window();
+    let mut base = col().w_full().h_full().fill(p.bg);
+    #[cfg(target_os = "macos")]
+    if !room_window {
+        // Rune positions the native buttons in window points. Keep the drag region behind
+        // the search and saved messages, even when sign-in replaces the top bar.
+        cx.titlebar_height(TOP_BAR_HEIGHT * zoom);
+        base = base.child(el().key("titlebar-drag").absolute(0.0, 0.0).w_full().h(TOP_BAR_HEIGHT).window_drag());
+    }
+
+    let warning = match &s.secret_storage {
+        SecretStorage::Checking => return base.child(backdrop::behind(s, restoring(&p), p.dark, &p)),
+        SecretStorage::Blocked(problem, _) => {
+            return base.child(backdrop::behind(s, sign_in::storage_problem(problem, &p), p.dark, &p));
+        }
+        SecretStorage::Secure(None) => None,
+        SecretStorage::Secure(Some(dir)) => Some(tf!("secrets.leftovers", path = dir.display())),
+        SecretStorage::Plaintext => Some(t!("secrets.banner").to_owned()),
+    };
     let account = s.active_account();
     // A room window (ADR 0005) shows its room alone: no rail, top bar or sidebar.
-    let room_window = s.in_room_window();
     let (modal, preview) = (s.modal_here(), s.preview_here());
     let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
     let right = account.and_then(|account| {
@@ -128,15 +149,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if !s.accounts.is_empty() && !room_window {
         body = body.child(rail::rail(s, account, &p, cx));
     }
-    let mut base = col().w_full().h_full().fill(p.bg);
-    #[cfg(target_os = "macos")]
-    if !room_window {
-        // Rune positions the native buttons in window points. Keep the drag region behind
-        // the search and saved messages, even when sign-in replaces the top bar.
-        cx.titlebar_height(TOP_BAR_HEIGHT * zoom);
-        base = base.child(el().key("titlebar-drag").absolute(0.0, 0.0).w_full().h(TOP_BAR_HEIGHT).window_drag());
-    }
-
     let unverified = s.screen() == Screen::Chat
         && !room_window
         && account.and_then(|a| a.security).is_some_and(|security| !security.session_verified);
@@ -146,7 +158,27 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if unverified {
         base = base.child(unverified_bar(&p));
     }
-    let banner_height = if unverified { cx.layout_size(UNVERIFIED_BAR).map_or(0.0, |size| size[1]) } else { 0.0 };
+    let plaintext = warning.is_some();
+    if let Some(message) = warning {
+        base = base.child(
+            row()
+                .key(PLAINTEXT_BAR)
+                .role("alert")
+                .w_full()
+                .pl(16.0 + if s.screen() == Screen::Chat && !room_window { 0.0 } else { cx.chrome_insets().leading })
+                .pr(16.0)
+                .py(8.0)
+                .gap(12.0)
+                .center_y()
+                .fill(p.danger.alpha(0.18))
+                .child(rune::icon(&icons::ALERT, 16.0).color(p.danger))
+                .child(text(message).font(font::BODY_STRONG).color(p.text).grow(1.0).wrap()),
+        );
+    }
+    let mut banner_height = if unverified { cx.layout_size(UNVERIFIED_BAR).map_or(0.0, |size| size[1]) } else { 0.0 };
+    if plaintext {
+        banner_height += cx.layout_size(PLAINTEXT_BAR).map_or(0.0, |size| size[1]);
+    }
     let mut root = el().key("root").w_full().h_full().child(base.child(body.child(content)));
     // The keymap's shortcuts, wherever focus is: bubbled up from it to here.
     for shortcut in Shortcut::ALL {
@@ -163,7 +195,13 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
         (Some(Popover::Search), Some(account)) => {
             let [width, height] = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
-            let anchor = if unverified { UNVERIFIED_BAR } else { people::SEARCH_ANCHOR };
+            let anchor = if plaintext {
+                PLAINTEXT_BAR
+            } else if unverified {
+                UNVERIFIED_BAR
+            } else {
+                people::SEARCH_ANCHOR
+            };
             vec![search::search_results(s, account, &p, [width, height - banner_height], anchor)]
         }
         (Some(Popover::SectionMenu(id)), Some(account)) => vec![sidebar::section_menu(s, account, id, &p)],

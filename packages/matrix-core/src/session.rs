@@ -101,10 +101,10 @@ impl std::fmt::Debug for Sessions {
     }
 }
 
-const SECRET_PREFIX: &str = "session:";
+pub(crate) const SECRET_PREFIX: &str = "session:";
 
 /// Where an account's offline device key is kept (`crate::offline_device`), beside its session.
-const OFFLINE_KEY_PREFIX: &str = "offline-device:";
+pub(crate) const OFFLINE_KEY_PREFIX: &str = "offline-device:";
 
 impl Sessions {
     pub fn new(root: &Path, secrets: std::sync::Arc<dyn SecretStore>) -> Self {

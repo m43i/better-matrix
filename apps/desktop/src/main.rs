@@ -396,6 +396,16 @@ fn spec() -> AppSpec<State> {
                     s.apply(matrix_core::Event::SessionEnded { account, kept: true }, &mut rune::Tx::default());
                 }
             }),
+            ("keychain-unavailable", |s| {
+                s.secret_storage = state::SecretStorage::Blocked(
+                    matrix_core::secrets::StoreProblem::Unavailable,
+                    std::sync::mpsc::channel().0,
+                );
+            }),
+            ("plaintext", |s| {
+                demo::seed(s);
+                s.secret_storage = state::SecretStorage::Plaintext;
+            }),
             ("restoring", |s| {
                 s.restoring = vec![matrix_core::AccountId::new(demo::ADA)];
             }),
@@ -1252,21 +1262,24 @@ fn run_app() {
     // This is the app's process: the permalinks it was launched with are its own to open.
     let links = platform::launch::links(std::env::args_os().skip(1));
     let handle = app.handle();
-    let config = match CLIENT_URI.parse() {
-        Ok(uri) => EngineConfig {
-            data_dir: dirs.data().to_path_buf(),
-            secrets: platform::system_secrets(dirs.data()),
+    let Ok(uri) = CLIENT_URI.parse() else {
+        eprintln!("better-matrix: invalid client URI {CLIENT_URI}");
+        return app.run();
+    };
+    let data_dir = dirs.data().to_path_buf();
+    let storage_handle = handle.clone();
+    let configure = move || {
+        let secrets = platform::system_secrets(&data_dir, storage_handle)?;
+        Some(EngineConfig {
+            data_dir,
+            secrets,
             identity: ClientIdentity { name: "Better Matrix Desktop".into(), uri },
             oauth_redirect: matrix_core::OAuthRedirect::Loopback,
             // One instance at a time, and no push opens a store without it.
             stores: matrix_core::StoreSharing::Alone,
             // No camera to scan with: the desktop shows its code, or compares emoji.
             scans_qr: false,
-        },
-        Err(error) => {
-            eprintln!("better-matrix: invalid client URI {CLIENT_URI}: {error}");
-            return app.run();
-        }
+        })
     };
     // Drops into other apps wait for the engine's saves off the UI thread: their answers are
     // taken before the rest reach the state.
@@ -1279,7 +1292,7 @@ fn run_app() {
             }
         }
     };
-    match Engine::start(config, sink) {
+    match Engine::start_deferred(configure, sink) {
         Ok(engine) => {
             let prefs = rune::prefs::Prefs::open(APP_ID);
             let settings = platform::load_settings(&prefs);
@@ -1304,6 +1317,7 @@ fn run_app() {
                         // The GIPHY key lives in the keychain only, never in files.
                         .with_secrets(platform::system_keychain());
                     let mut state = State::new(engine, shell, settings);
+                    state.secret_storage = state::SecretStorage::Checking;
                     state.omarchy = omarchy;
                     state.media_drops = drops;
                     // They wait for the first account's rooms.

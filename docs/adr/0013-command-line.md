@@ -24,8 +24,12 @@ desktop and phones. A terminal process may run one operation and exit, or watch 
 - The store defaults to `$XDG_DATA_HOME/better-matrix-cli` (with `~/.local/share` as the default
   base). `--data-dir` selects another store. A process holds an exclusive lock while the store is
   open. A foreground watcher can use its own store and session alongside other CLI invocations.
-  `FileSecrets` keeps session tokens and database passphrases in private files. Passwords and
-  recovery keys enter through a hidden terminal prompt or explicit stdin options.
+  Before starting the engine, the CLI opens the system keychain and migrates older files
+  (ADR 0003). Its service name includes the SHA-256 digest of the canonical data directory
+  path so two stores for the same account stay separate. Moving a store changes that name.
+  Without a keychain, only `--unsafe-secret-store` permits plaintext files, with a warning
+  on stderr every run. Neither `--yes` nor `--no-input` grants consent. Passwords and recovery
+  keys enter through a hidden terminal prompt or explicit stdin options.
 - CLI catalog keys use their English source messages for Clap help and prompts. Options, JSON
   fields, and exit codes are stable across locales.
 - One-shot actions produce a single result and a documented exit code. In JSON mode, watches emit

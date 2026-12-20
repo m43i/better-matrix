@@ -2,6 +2,11 @@
 //! local database is encrypted with. The app chooses the backend (an OS keychain on desktop);
 //! the engine only sees this trait.
 
+#[cfg(feature = "system-keychain")]
+mod keychain;
+#[cfg(feature = "system-keychain")]
+pub use keychain::{StoreProblem, SystemKeychain};
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -48,9 +53,8 @@ impl MemorySecrets {
     }
 }
 
-/// Secrets as files in one directory, readable only by the user on Unix. The fallback when no OS
-/// keychain is available; weaker than a keychain, since anything running as the user can read
-/// them.
+/// Secrets as files in one directory, readable only by the user on Unix. Only for explicit
+/// consent to plaintext storage and for migrating earlier versions.
 #[derive(Debug)]
 pub struct FileSecrets {
     dir: PathBuf,
@@ -112,22 +116,27 @@ impl SecretStore for FileSecrets {
         let path = self.path(key);
         // Written whole to a private file first, then moved over the old one: a crash leaves
         // the old secret, never half of the new one, and no moment readable by others.
-        let temp =
-            path.with_file_name(format!("{}.tmp", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()));
+        let temp = path.with_extension("tmp");
+        Self::remove(&temp)?;
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        {
+        let mut file = options.open(&temp).map_err(io)?;
+        let result = (|| {
             use std::io::Write;
-            let mut file = options.open(&temp).map_err(io)?;
-            file.write_all(value.as_bytes()).map_err(io)?;
-            file.sync_all().map_err(io)?;
+            file.write_all(value.as_bytes())?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temp, &path)
+        })();
+        if result.is_err() {
+            let _ = Self::remove(&temp);
         }
-        std::fs::rename(&temp, &path).map_err(io)
+        result.map_err(io)
     }
 
     fn delete(&self, key: &str) -> Result<(), SecretError> {
@@ -175,6 +184,27 @@ mod tests {
         let value = FileSecrets::new(&dir).get("session:@a:example.org").unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(value.as_deref(), Some("token"));
+    }
+
+    #[test]
+    fn a_stale_temporary_file_should_not_prevent_saving_refreshed_tokens() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileSecrets::new(dir.path());
+        let temp = store.path("session:a").with_extension("tmp");
+        std::fs::write(&temp, "partial").unwrap();
+        store.set("session:a", "fresh").unwrap();
+        assert_eq!(store.get("session:a").unwrap().as_deref(), Some("fresh"));
+        assert!(!temp.exists());
+    }
+
+    #[test]
+    fn a_failed_rename_should_clean_up_the_plaintext_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileSecrets::new(dir.path());
+        let path = store.path("session:a");
+        std::fs::create_dir(&path).unwrap();
+        assert!(store.set("session:a", "new").is_err());
+        assert!(!path.with_extension("tmp").exists());
     }
 
     #[test]

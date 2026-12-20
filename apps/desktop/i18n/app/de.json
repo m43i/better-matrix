@@ -1,4 +1,12 @@
 {
+  "secrets.leftovers": "WARNUNG! Nicht zugeordnete Dateien in {{path}} können unverschlüsselte Geheimnisse enthalten.",
+  "secrets.title": "Sicherer Speicher erfordert Aufmerksamkeit",
+  "secrets.unavailable": "Entsperre deinen Schlüsselbund oder starte unter Linux den Secret Service und versuche es erneut. Wenn du ohne Schlüsselbund fortfährst, werden Matrix-Tokens und Datenbankschlüssel in unverschlüsselten Dateien gespeichert. Wer sie lesen kann, kann deine Sitzung nutzen.",
+  "secrets.required": "Deine gespeicherten Sitzungen benötigen den Schlüsselbund. Entsperre ihn und versuche es erneut.",
+  "secrets.migration": "Es können noch unverschlüsselte Dateien vorhanden sein. Prüfe, ob der Schlüsselbund entsperrt und der Ordner „secrets“ beschreibbar ist, und versuche es erneut.",
+  "secrets.conflict": "Unterschiedliche Schlüssel für {{account}}. Prüfe den Schlüsselbund und {{path}}, bevor du es erneut versuchst.",
+  "secrets.accept": "Diesmal Klartext zulassen",
+  "secrets.banner": "Matrix-Geheimnisse liegen in unverschlüsselten Dateien. Entsperre den Schlüsselbund und starte die App neu, um sie zu verschieben.",
   "account.banner": "Diese Sitzung ist nicht verifiziert und kann deine früheren verschlüsselten Nachrichten nicht lesen.",
   "account.banner_action": "Verifizieren",
   "account.session": "Diese Sitzung",

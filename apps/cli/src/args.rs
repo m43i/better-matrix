@@ -11,6 +11,9 @@ pub(crate) struct Cli {
     #[arg(help = crate::text::t("Use this directory for CLI accounts and settings."))]
     #[arg(long, global = true)]
     pub data_dir: Option<PathBuf>,
+    #[arg(help = crate::text::t("Allow unencrypted secret files for this run if the system keychain is unavailable."))]
+    #[arg(long, global = true)]
+    pub unsafe_secret_store: bool,
     #[arg(help = crate::text::t("Write JSON results, or one JSON object per line when watching."))]
     #[arg(long, global = true)]
     pub json: bool,

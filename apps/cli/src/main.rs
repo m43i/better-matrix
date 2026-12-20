@@ -106,11 +106,18 @@ fn run(cli: Cli) -> Result<()> {
     let path = terminal::data_directory(cli.data_dir.clone())?;
     let _lock = terminal::lock(&path)?;
     let default = terminal::read_default(&path)?;
+    let secrets = terminal::secrets(&path, cli.unsafe_secret_store)?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    runtime.block_on(run_matrix(cli, path, default, output))
+    runtime.block_on(run_matrix(cli, path, default, output, secrets))
 }
 
-async fn run_matrix(cli: Cli, path: PathBuf, default: Option<String>, output: Terminal) -> Result<()> {
+async fn run_matrix(
+    cli: Cli,
+    path: PathBuf,
+    default: Option<String>,
+    output: Terminal,
+    secrets: std::sync::Arc<dyn matrix_core::SecretStore>,
+) -> Result<()> {
     let timeout = cli.timeout.unwrap_or(match cli.command {
         Top::Auth(args::Auth::Login { .. } | args::Auth::Verify { .. }) => 600,
         _ => 45,
@@ -120,7 +127,7 @@ async fn run_matrix(cli: Cli, path: PathBuf, default: Option<String>, output: Te
         Top::Messages(args::Messages::Watch(_))
             | Top::Mentions(args::Mentions { action: Some(args::MentionAction::Watch(_)), .. })
     );
-    let mut client = Client::start(path, default, output, Duration::from_secs(timeout), watch)?;
+    let mut client = Client::start(path, secrets, default, output, Duration::from_secs(timeout), watch)?;
     let result = async {
         client.restore().await?;
         if let Some(value) = execute(&mut client, cli.account.as_deref(), cli.command).await? {

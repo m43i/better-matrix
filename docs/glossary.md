@@ -1100,7 +1100,9 @@ account signed in or out).
 : An opaque handle to a piece of Matrix media (`MediaRef`), used to fetch and to key caches.
 
 **Secret store**
-: Where tokens and database passphrases are kept (`SecretStore`): the OS keychain on desktop.
+: Where tokens, database passphrases and offline device keys are kept (`SecretStore`).
+The desktop and CLI use the OS keychain by default. Plaintext storage requires explicit
+consent each run (ADR 0003).
 
 **Client identity**
 : How the app introduces itself to OAuth servers: name and public URI (`ClientIdentity`).

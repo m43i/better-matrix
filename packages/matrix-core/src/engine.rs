@@ -2116,17 +2116,26 @@ impl Engine {
     /// Starts an engine on its own thread with its own Tokio runtime. Saved accounts are
     /// restored right away and reported with [`Event::AccountAdded`].
     pub fn start(config: EngineConfig, sink: impl EventSink) -> Result<EngineHandle, Error> {
-        Self::start_with_sync(config, sink, true, false)
+        Self::start_deferred(move || Some(config), sink)
+    }
+
+    /// Resolve the configuration on the engine thread before restoring or processing commands.
+    /// The app can ask for a decision about storage here. Returning None cancels startup.
+    pub fn start_deferred(
+        configure: impl FnOnce() -> Option<EngineConfig> + Send + 'static,
+        sink: impl EventSink,
+    ) -> Result<EngineHandle, Error> {
+        Self::start_with_sync(configure, sink, true, false)
     }
 
     /// Starts the engine with ordinary sync, which can report a complete first room list.
     #[cfg(feature = "command-line")]
     pub fn start_terminal(config: EngineConfig, sink: impl EventSink, watch: bool) -> Result<EngineHandle, Error> {
-        Self::start_with_sync(config, sink, false, watch)
+        Self::start_with_sync(move || Some(config), sink, false, watch)
     }
 
     fn start_with_sync(
-        config: EngineConfig,
+        configure: impl FnOnce() -> Option<EngineConfig> + Send + 'static,
         sink: impl EventSink,
         sliding_sync: bool,
         pause_for_watch: bool,
@@ -2139,8 +2148,9 @@ impl Engine {
             .build()?;
         let (commands, receiver) = mpsc::unbounded_channel();
         let (signals, signal_receiver) = mpsc::unbounded_channel();
-        let state = State::new(config, Arc::new(sink), sliding_sync, pause_for_watch, signals);
         let thread = std::thread::Builder::new().name("matrix-engine".into()).spawn(move || {
+            let Some(config) = configure() else { return };
+            let state = State::new(config, Arc::new(sink), sliding_sync, pause_for_watch, signals);
             runtime.block_on(state.run(receiver, signal_receiver));
             // Blocking work still running (a secret store, a file) needn't hold the app up.
             runtime.shutdown_background();
@@ -7818,6 +7828,22 @@ mod tests {
         let read = matrix_sdk::ruma::event_id!("$reply2");
         read_room_once_all_read(&room, &thread_read("$root", read), ready(ReceiptType::Read)).await.expect("read room");
         assert!(received.recv_timeout(Duration::from_millis(300)).is_err(), "nothing sent");
+    }
+
+    #[test]
+    fn restoration_should_wait_for_the_apps_storage_decision() {
+        let (decision, ready) = std_mpsc::channel();
+        let (events, received) = std_mpsc::channel();
+        let _handle = Engine::start_deferred(
+            move || ready.recv().ok(),
+            move |event| {
+                let _ = events.send(event);
+            },
+        )
+        .unwrap();
+        assert!(received.try_recv().is_err());
+        decision.send(test_config("deferred", false)).unwrap();
+        assert_eq!(received.recv_timeout(Duration::from_secs(5)).unwrap(), Event::Restoring(Vec::new()));
     }
 
     fn start() -> (EngineHandle, std_mpsc::Receiver<Event>) {

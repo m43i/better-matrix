@@ -190,3 +190,49 @@ fn human_row(value: &Value) -> Result<String> {
     }
     Ok(serde_json::to_string(value)?)
 }
+
+/// Called under the store lock, before starting the runtime or reading login credentials.
+pub(crate) fn secrets(path: &Path, allow_plaintext: bool) -> Result<std::sync::Arc<dyn matrix_core::SecretStore>> {
+    use matrix_core::secrets::{StoreProblem, SystemKeychain};
+    use std::sync::Arc;
+
+    let keychain = SystemKeychain::for_directory("chat.bettermatrix.cli", path)?;
+    let message = match keychain.open(path) {
+        Ok(leftovers) => {
+            if let Some(dir) = leftovers {
+                eprintln!(
+                    "bm: {}",
+                    safe(&tf!(
+                        "WARNING! Unclaimed files in {path} may contain unencrypted secrets.",
+                        path = dir.display()
+                    ))
+                );
+            }
+            return Ok(Arc::new(keychain));
+        }
+        Err(StoreProblem::Unavailable) if allow_plaintext => {
+            eprintln!(
+                "bm: {}",
+                t(
+                    "WARNING! Matrix tokens and database keys are stored in unencrypted files. Anyone with access to these files can use your session."
+                )
+            );
+            return Ok(Arc::new(matrix_core::FileSecrets::new(path.join("secrets"))));
+        }
+        Err(StoreProblem::Unavailable) => t(
+            "Unlock the system keychain or start Secret Service on Linux. Only --unsafe-secret-store allows unencrypted files.",
+        ),
+        Err(StoreProblem::Required) => t("Saved sessions require the system keychain. Unlock it and try again."),
+        Err(StoreProblem::Conflict(id, path)) => {
+            return Err(CliError::Command(tf!(
+                "Conflicting secrets for {account}. Check the keychain and {path} before retrying.",
+                account = id,
+                path = path.display()
+            )));
+        }
+        Err(StoreProblem::Migration) => t(
+            "Could not migrate all Matrix secrets. Unencrypted files may remain. Check the keychain and the secrets directory, then retry.",
+        ),
+    };
+    Err(CliError::Command(message.into()))
+}

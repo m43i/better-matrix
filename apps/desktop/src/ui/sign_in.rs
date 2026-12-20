@@ -395,3 +395,50 @@ fn alternative(label: &str, key: &str, action: fn(&mut State), p: &Palette) -> E
 fn link(label: &str, color: rune::Color) -> El {
     text(label.to_owned()).font(font::BODY).color(color).role("button").cursor(rune::Cursor::Pointer).focusable(true)
 }
+
+/// Sign-in and restoration stay behind this decision, including for a returning user.
+pub(super) fn storage_problem(problem: &matrix_core::secrets::StoreProblem, p: &Palette) -> El {
+    use crate::state::SecretChoice;
+    use matrix_core::secrets::StoreProblem;
+
+    let message = match problem {
+        StoreProblem::Unavailable => t!("secrets.unavailable").to_owned(),
+        StoreProblem::Required => t!("secrets.required").to_owned(),
+        StoreProblem::Conflict(id, path) => tf!("secrets.conflict", account = id, path = path.display()),
+        StoreProblem::Migration => t!("secrets.migration").to_owned(),
+    };
+    let mut card = col()
+        .key("secret-storage")
+        .w_full()
+        .max_w(480.0)
+        .padding(28.0)
+        .gap(16.0)
+        .radius(14.0)
+        .fill(p.surface)
+        .border(1.0, p.divider)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .child(brand(p))
+        .child(
+            row()
+                .center_y()
+                .gap(10.0)
+                .child(icon(&icons::ALERT, 20.0).color(p.danger))
+                .child(text(t!("secrets.title")).font(font::HEADER).color(p.text).wrap().grow(1.0)),
+        )
+        .child(text(message).font(font::BODY).color(p.text).wrap())
+        .child(
+            button(t!("common.try_again"), ButtonKind::Primary, true, p)
+                .key("keychain-retry")
+                .w_full()
+                .on_press(|s: &mut State| s.choose_secret_storage(SecretChoice::Retry)),
+        );
+    if *problem == StoreProblem::Unavailable {
+        card = card.child(
+            button(t!("secrets.accept"), ButtonKind::Danger, true, p)
+                .key("accept-plaintext")
+                .w_full()
+                .on_press(|s: &mut State| s.choose_secret_storage(SecretChoice::AcceptPlaintext)),
+        );
+    }
+    col().w_full().h_full().padding(24.0).center().child(card)
+}

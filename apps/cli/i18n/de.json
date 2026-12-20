@@ -1,4 +1,11 @@
 {
+  "WARNING! Unclaimed files in {path} may contain unencrypted secrets.": "WARNUNG! Nicht zugeordnete Dateien in {path} können unverschlüsselte Geheimnisse enthalten.",
+  "Allow unencrypted secret files for this run if the system keychain is unavailable.": "Für diesen Aufruf unverschlüsselte Dateien zulassen, wenn der Schlüsselbund nicht verfügbar ist.",
+  "WARNING! Matrix tokens and database keys are stored in unencrypted files. Anyone with access to these files can use your session.": "WARNUNG! Matrix-Tokens und Datenbankschlüssel liegen in unverschlüsselten Dateien. Wer sie lesen kann, kann deine Sitzung nutzen.",
+  "Unlock the system keychain or start Secret Service on Linux. Only --unsafe-secret-store allows unencrypted files.": "Entsperre den Schlüsselbund oder starte unter Linux den Secret Service. Nur --unsafe-secret-store erlaubt unverschlüsselte Dateien.",
+  "Saved sessions require the system keychain. Unlock it and try again.": "Deine gespeicherten Sitzungen benötigen den Schlüsselbund. Entsperre ihn und versuche es erneut.",
+  "Conflicting secrets for {account}. Check the keychain and {path} before retrying.": "Unterschiedliche Schlüssel für {account}. Prüfe den Schlüsselbund und {path}, bevor du es erneut versuchst.",
+  "Could not migrate all Matrix secrets. Unencrypted files may remain. Check the keychain and the secrets directory, then retry.": "Es können noch unverschlüsselte Dateien vorhanden sein. Prüfe, ob der Schlüsselbund entsperrt und der Ordner „secrets“ beschreibbar ist, und versuche es erneut.",
   "Accept an invitation.": "Eine Einladung annehmen.",
   "Accept the verification on the other device.": "Nimm die Verifizierung auf dem anderen Gerät an.",
   "Add a joined room or space.": "Einen beigetretenen Raum oder Space hinzufügen.",

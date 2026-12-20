@@ -1,4 +1,11 @@
 {
+  "WARNING! Unclaimed files in {path} may contain unencrypted secrets.": "ATTENTION ! Des fichiers non attribués dans {path} peuvent contenir des secrets en clair.",
+  "Allow unencrypted secret files for this run if the system keychain is unavailable.": "Autoriser les fichiers de secrets en clair pour cette exécution si le trousseau système est indisponible.",
+  "WARNING! Matrix tokens and database keys are stored in unencrypted files. Anyone with access to these files can use your session.": "ATTENTION ! Les jetons Matrix et les clés de base de données sont stockés en clair. Quiconque peut les lire peut utiliser votre session.",
+  "Unlock the system keychain or start Secret Service on Linux. Only --unsafe-secret-store allows unencrypted files.": "Déverrouillez le trousseau système ou lancez Secret Service sous Linux. Seule l’option --unsafe-secret-store autorise les fichiers en clair.",
+  "Saved sessions require the system keychain. Unlock it and try again.": "Vos sessions enregistrées nécessitent le trousseau système. Déverrouillez-le et réessayez.",
+  "Conflicting secrets for {account}. Check the keychain and {path} before retrying.": "Secrets différents pour {account}. Vérifiez le trousseau et {path} avant de réessayer.",
+  "Could not migrate all Matrix secrets. Unencrypted files may remain. Check the keychain and the secrets directory, then retry.": "Des fichiers non chiffrés peuvent subsister. Vérifiez que le trousseau est déverrouillé et que le dossier « secrets » est accessible en écriture, puis réessayez.",
   "Accept an invitation.": "Accepter une invitation.",
   "Accept the verification on the other device.": "Acceptez la vérification sur l’autre appareil.",
   "Add a joined room or space.": "Ajouter un salon ou un espace que vous avez rejoint.",

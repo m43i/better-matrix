@@ -170,6 +170,21 @@ pub fn hashtag_link(tag: &str) -> String {
     format!("{HASHTAG_LINK}{}", tag.trim_start_matches('#'))
 }
 
+/// Startup waits for an explicit choice before restoring or signing in.
+#[derive(Debug)]
+pub enum SecretStorage {
+    Checking,
+    Blocked(matrix_core::secrets::StoreProblem, std::sync::mpsc::Sender<SecretChoice>),
+    Secure(Option<std::path::PathBuf>),
+    Plaintext,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SecretChoice {
+    Retry,
+    AcceptPlaintext,
+}
+
 /// Which screen the window shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -1393,6 +1408,7 @@ pub struct State {
     /// The room windows beside the main one, and each window's own state while it isn't its
     /// turn.
     windows: windows::Windows,
+    pub secret_storage: SecretStorage,
     engine: EngineHandle,
     /// The engine's saves that drops into other apps wait for; the engine's events pass
     /// through it first.
@@ -1416,6 +1432,7 @@ impl State {
             restoring: Vec::new(),
             waiting_replies: Vec::new(),
             restoring_known: false,
+            secret_storage: SecretStorage::Secure(None),
             preview: None,
             search: PeopleSearch::default(),
             message_jump: None,
@@ -1542,6 +1559,16 @@ impl State {
     }
 
     // ----- reading -------------------------------------------------------------------------
+
+    pub fn choose_secret_storage(&mut self, choice: SecretChoice) {
+        let SecretStorage::Blocked(problem, answer) = &self.secret_storage else { return };
+        if choice == SecretChoice::AcceptPlaintext && *problem != matrix_core::secrets::StoreProblem::Unavailable {
+            return;
+        }
+        if answer.send(choice).is_ok() {
+            self.secret_storage = SecretStorage::Checking;
+        }
+    }
 
     pub fn screen(&self) -> Screen {
         if self.active_account().is_some() {

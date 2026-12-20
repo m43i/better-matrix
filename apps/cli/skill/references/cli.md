@@ -1,5 +1,13 @@
 # CLI utilities
 
+Session secrets use the OS keychain. On Linux, unlock a Secret Service provider on the session bus.
+Each data directory has its own entries. Keep its path stable. The first run with a working keychain
+migrates existing secret files. If the keychain is unavailable, `--unsafe-secret-store` permits
+plaintext storage for one invocation and prints a warning to stderr. Anyone who can read these
+files can use the session. Never add this flag without the user's explicit consent.
+Unlock the keychain before starting unattended jobs. The OS can prompt during startup,
+before the command timeout begins, even with `--no-input`.
+
 Global options include `--account <user-id>`, `--data-dir <path>`, `--json`, `--no-input`, `--yes`, and `--timeout <seconds>`. The selected data directory has one running CLI process at a time. Use a different data directory and session for a long-running watcher. Exit codes are 0 for success, 1 for a general failure, 2 for usage or input, 3 for authentication, 4 for permissions, 5 for rate limits, and 6 for timeout.
 
 ## `bm sync`

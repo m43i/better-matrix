@@ -1,4 +1,12 @@
 {
+  "secrets.leftovers": "WARNING! Unclaimed files in {{path}} may contain unencrypted secrets.",
+  "secrets.title": "Secure storage needs attention",
+  "secrets.unavailable": "Unlock your system keychain or start Secret Service on Linux, then try again. If you continue without it, Matrix tokens and database keys will be stored in unencrypted files. Anyone who can read them can use your session.",
+  "secrets.required": "Your saved sessions need the system keychain. Unlock it and try again.",
+  "secrets.migration": "Some unencrypted files may remain. Check that the keychain is unlocked and the secrets folder is writable, then try again.",
+  "secrets.conflict": "Conflicting secrets for {{account}}. Check the keychain and {{path}} before retrying.",
+  "secrets.accept": "Allow plaintext this time",
+  "secrets.banner": "Matrix secrets are stored in unencrypted files. Unlock the keychain and restart to move them.",
   "account.banner": "This session isn't verified, so it can't read your earlier encrypted messages.",
   "account.banner_action": "Verify",
   "account.session": "This session",

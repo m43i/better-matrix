@@ -6,7 +6,7 @@ Date: 2026-11-14
 ## Context
 
 Several accounts run side by side, and users expect to stay signed in across restarts. Tokens
-and store keys must not sit in plain files when the OS offers a keychain. Matrix is moving to
+and store keys must never go to plain files without informed consent. Matrix is moving to
 OAuth 2.0 (MSC3861), but many homeservers offer only passwords. OAuth servers rotate refresh
 tokens, so a refresh that goes unsaved ends the session at the next launch. A server can also
 end a session at any time, hard or softly.
@@ -33,9 +33,22 @@ end a session at any time, hard or softly.
 - **Secrets:**
   - Tokens and the passphrase go to the app's `SecretStore`, one entry per account
     (`StoredSecrets`). Calls may block, so they run on Tokio's blocking pool.
-  - The desktop uses the OS keychain (macOS Keychain, Windows Credential Manager, Secret Service),
-    probed on first use, and falls back to `FileSecrets` under `<data>/secrets`, saying so in its
-    log.
+  - The desktop and CLI use `SystemKeychain` (macOS Keychain, Windows Credential Manager,
+    Secret Service) and test a write, read and deletion before restoration. The desktop keeps
+    its existing service name. The CLI uses separate entries per data directory (ADR 0013).
+  - When the keychain is unavailable, the desktop waits for Retry or explicit consent to
+    `FileSecrets` for this launch and shows a persistent warning during plaintext use.
+    The CLI requires `--unsafe-secret-store` each time. A saved session with no file copy
+    requires the keychain. A later keychain error never switches storage.
+  - With the keychain available, startup migrates `<data>/secrets` before restoration,
+    matching both filename formats to the account list, including suspended accounts and
+    offline device keys. Each current value goes only after an exact readback. The current
+    filename takes priority over an older token for the same device and database. A different
+    keychain value, ambiguous file or failed copy stops startup. A marker blocks plaintext
+    use during a partial migration. An identical copy is safe to retry. Unclaimed files
+    move to a fresh subdirectory of `secrets-unclaimed` so they can't collide with a later
+    sign-in. The app warns while that directory exists. The empty `secrets` directory goes,
+    so later launches skip migration unless new plaintext files appear.
   - `Sessions` holds one lock across every read-modify-write of the list or a secret, so a
     sign-out and a token refresh can't undo each other. The list is written to a temp file and
     renamed.
@@ -170,7 +183,7 @@ end a session at any time, hard or softly.
   without them (rare) can't register in the app. Email and phone stages there work too.
 - Signing in with a QR code needs both a rendezvous service and the device authorization grant
   on the server (MAS); elsewhere the option doesn't show.
-- The file fallback is weaker than a keychain: anything running as the user can read it.
+- Anything running as the user can read plaintext files. Migrating leaves any prior backups untouched.
 - `CLIENT_URI` is a placeholder; set the real site before release, since servers show it.
 - Each browser sign-in registers a new client, as the loopback port changes.
 - Each platform names itself ("Better Matrix Desktop", "Better Matrix iOS", "Better Matrix

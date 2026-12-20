@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"
-matrix-core = { workspace = true, features = ["client", "command-line"] }
+matrix-core = { workspace = true, features = ["client", "command-line", "system-keychain"] }
 rpassword = "7"
 serde_json.workspace = true
 thiserror.workspace = true

@@ -1,4 +1,11 @@
 {
+  "WARNING! Unclaimed files in {path} may contain unencrypted secrets.": "WARNING! Unclaimed files in {path} may contain unencrypted secrets.",
+  "Allow unencrypted secret files for this run if the system keychain is unavailable.": "Allow unencrypted secret files for this run if the system keychain is unavailable.",
+  "WARNING! Matrix tokens and database keys are stored in unencrypted files. Anyone with access to these files can use your session.": "WARNING! Matrix tokens and database keys are stored in unencrypted files. Anyone with access to these files can use your session.",
+  "Unlock the system keychain or start Secret Service on Linux. Only --unsafe-secret-store allows unencrypted files.": "Unlock the system keychain or start Secret Service on Linux. Only --unsafe-secret-store allows unencrypted files.",
+  "Saved sessions require the system keychain. Unlock it and try again.": "Saved sessions require the system keychain. Unlock it and try again.",
+  "Conflicting secrets for {account}. Check the keychain and {path} before retrying.": "Conflicting secrets for {account}. Check the keychain and {path} before retrying.",
+  "Could not migrate all Matrix secrets. Unencrypted files may remain. Check the keychain and the secrets directory, then retry.": "Could not migrate all Matrix secrets. Unencrypted files may remain. Check the keychain and the secrets directory, then retry.",
   "Accept an invitation.": "Accept an invitation.",
   "Accept the verification on the other device.": "Accept the verification on the other device.",
   "Add a joined room or space.": "Add a joined room or space.",

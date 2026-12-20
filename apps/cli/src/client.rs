@@ -7,8 +7,8 @@ use std::time::Duration;
 use matrix_core::engine::ErrorKind;
 use matrix_core::terminal::Action;
 use matrix_core::{
-    AccountId, AccountSummary, ClientIdentity, Command, Engine, EngineConfig, EngineHandle, Event, FileSecrets,
-    LinkTarget, OAuthRedirect, Permalink, RequestId, RoomList, StoreSharing, TimelineKey,
+    AccountId, AccountSummary, ClientIdentity, Command, Engine, EngineConfig, EngineHandle, Event, LinkTarget,
+    OAuthRedirect, Permalink, RequestId, RoomList, SecretStore, StoreSharing, TimelineKey,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -41,6 +41,7 @@ pub(crate) struct Client {
 impl Client {
     pub fn start(
         data_dir: PathBuf,
+        secrets: Arc<dyn SecretStore>,
         default: Option<String>,
         terminal: Terminal,
         duration: Duration,
@@ -49,7 +50,7 @@ impl Client {
         let (tx, receiver) = mpsc::unbounded_channel();
         let engine = Engine::start_terminal(
             EngineConfig {
-                secrets: Arc::new(FileSecrets::new(data_dir.join("secrets"))),
+                secrets,
                 data_dir: data_dir.clone(),
                 identity: ClientIdentity {
                     name: "Better Matrix CLI".into(),
