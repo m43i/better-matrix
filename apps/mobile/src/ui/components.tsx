@@ -148,13 +148,18 @@ export const singleLine =
 
 export const compactInput = { ...singleLine, flex: 1, paddingVertical: 8, minHeight: 38 };
 
-/** What went wrong, in words where it did. A screen reader says it as it comes. */
+/**
+ * What went wrong, in words where it did, `small` among small text. A screen reader says it as it
+ * comes.
+ */
 export function Problem({
   text,
+  small = false,
   style,
   testID,
 }: {
   text: string | null | undefined;
+  small?: boolean;
   style?: StyleProp<TextStyle>;
   testID?: string;
 }) {
@@ -164,7 +169,10 @@ export function Problem({
   }, [text]);
 
   return text ? (
-    <Text testID={testID} style={[font.body, style, { color: palette.dangerText }]}>
+    <Text
+      testID={testID}
+      style={[small ? font.meta : font.body, { color: palette.dangerText }, style]}
+    >
       {text}
     </Text>
   ) : null;

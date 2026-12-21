@@ -106,7 +106,7 @@ export default function ReportScreen() {
           />
         </ListSection>
       ) : null}
-      <Problem testID="report-error" text={error} style={[font.meta, styles.note]} />
+      <Problem testID="report-error" text={error} small style={styles.note} />
     </RoomForm>
   );
 }

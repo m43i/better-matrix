@@ -3,7 +3,13 @@ import { htmlBlocks } from '../html';
 import { holdsControls, messageHeading, messageSpoken, roomStates, type Speaker } from '../spoken';
 import { clockTime } from '../timelineText';
 
-const speaker: Speaker = { sender: 'Grace', quoted: '', account: ADA, pinned: false };
+const speaker: Speaker = {
+  sender: 'Grace',
+  service: false,
+  quoted: '',
+  account: ADA,
+  pinned: false,
+};
 
 const time = clockTime(1_700_000_000_000);
 
@@ -42,6 +48,11 @@ describe('messageSpoken', () => {
     const marked = { ...message('$1', 'hi'), highlighted: true, edited: true, pending: true };
     const said = messageSpoken(marked, { ...speaker, pinned: true });
     expect(said).toBe(`Grace, ${time}: hi, mentions you, (edited), Sending…, Pinned`);
+  });
+
+  it("a service's message should say it is one's", () => {
+    const said = messageSpoken(message('$1', 'hi'), { ...speaker, service: true });
+    expect(said).toBe(`Grace, ${time}: hi, Service account`);
   });
 
   it("a spoiler's words should stay hidden", () => {

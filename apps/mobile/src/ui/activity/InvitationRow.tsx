@@ -81,7 +81,7 @@ export const InvitationRow = memo(function InvitationRow({
           ) : null}
         </View>
       </Touchable>
-      <Problem text={error} style={[font.meta, styles.error]} />
+      <Problem text={error} small style={styles.error} />
       <View style={styles.answers}>
         <Button
           testID={`invitation-decline-${roomId}`}

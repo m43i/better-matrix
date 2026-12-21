@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use matrix_core::{AccountId, EntryKind, Event, Message, MessageContent, TimelineDiff, TimelineEntry, TimelineKey};
+use matrix_core::{
+    AccountId, EntryKind, Event, Message, MessageContent, TimelineDiff, TimelineEntry, TimelineKey, Widgets,
+};
 use rune::{A11yAuditOptions, A11yAuditRule, A11yIssue, Env, Key, KeyEvent, Mods, Runtime};
 
 use super::said::{Said, everything, name, said};
@@ -121,6 +123,21 @@ fn a_message_should_say_who_said_what_and_when_and_offer_its_actions() {
     let message = said(&rt, GREETING).expect("the message");
     assert_eq!(message.name, "Grace Hopper, 10:12: Morning all! The staging homeserver is back up.");
     assert_eq!(message.actions, ["Show menu", "Add reaction", "Reply", "Reply in thread"]);
+}
+
+#[test]
+fn a_message_from_a_service_should_say_so() {
+    let rt = shown(|s| {
+        room(s);
+        let event = Event::Widgets {
+            account: AccountId::new(demo::ADA),
+            room_id: demo::DEMO_THREAD.0.into(),
+            widgets: Widgets { services: vec!["@grace:example.org".into()], ..Widgets::default() },
+        };
+        s.apply(event, &mut rune::Tx::default());
+    });
+    let message = said(&rt, GREETING).expect("the message");
+    assert!(message.name.ends_with(", Service account"), "{}", message.name);
 }
 
 #[test]

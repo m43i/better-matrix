@@ -77,6 +77,13 @@ export function offersMore(run: () => void) {
 }
 
 /**
+ * Props for a view that is a `control` at some times and not at others. Android keeps a view's
+ * last label and actions once they are gone, so a reused one must be passed by; views in it stay
+ * reachable.
+ */
+export const noControl = { importantForAccessibility: 'no' } as const;
+
+/**
  * Props that make a plain view one control for a screen reader, which `run` activates; views in
  * it are read as its words and can't be reached themselves. VoiceOver activates with a tap event,
  * TalkBack with an action.

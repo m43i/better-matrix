@@ -23,7 +23,7 @@ import { account as accountOf, largeEmoji } from '../../state/selectors';
 import { Icon } from '../icons';
 import { clockTime } from '../../state/timelineText';
 import { font, nameColor } from '../../theme/palette';
-import { control } from '../a11y';
+import { control, noControl } from '../a11y';
 import { Avatar } from '../Avatar';
 import { InBubble, usePalette } from '../theme';
 import { AttachmentView } from './Attachments';
@@ -64,7 +64,15 @@ function useSpokenMessage(
   const store = useAppStore();
   const { account, timelineKey, thread, openActions, scrollTo } = useTimelineContext();
   const quoted = usePersonName(message.reply_to?.sender_name ?? '');
-  const speaker = { sender, quoted, account, pinned: usePinned(message.event_id) };
+
+  const speaker = {
+    sender,
+    service: useService(message.sender_id),
+    quoted,
+    account,
+    pinned: usePinned(message.event_id),
+  };
+
   const answers = answerable(message);
   const answered = message.reply_to?.event_id;
 
@@ -209,7 +217,7 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
         highlighted ? { backgroundColor: `${palette.accent}26` } : null,
       ]}
     >
-      <View style={styles.gutter} {...beside}>
+      <View style={styles.gutter} {...(beside ?? noControl)}>
         {continues ? null : (
           <Avatar
             account={account}
@@ -221,9 +229,9 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
         )}
       </View>
       <View style={styles.content}>
-        <View style={styles.said} {...whole}>
+        <View style={styles.said} {...(whole ?? noControl)}>
           {pinned ? (
-            <View style={[styles.meta, { gap: 4 }]}>
+            <View aria-hidden style={[styles.meta, { gap: 4 }]}>
               <Icon name="pin" size={12} color={palette.accent} />
               <Text style={[font.meta, { color: palette.accentText }]}>{t('message.pinned')}</Text>
             </View>
@@ -482,14 +490,14 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
       <MessageSideContext.Provider value={own ? 'flex-end' : 'flex-start'}>
         <View style={[styles.bubbleColumn, { alignItems: own ? 'flex-end' : 'flex-start' }]}>
           {pinned ? (
-            <View style={[styles.meta, { gap: 4 }]}>
+            <View aria-hidden style={[styles.meta, { gap: 4 }]}>
               <Icon name="pin" size={12} color={palette.accent} />
               <Text style={[font.meta, { color: palette.accentText }]}>{t('message.pinned')}</Text>
             </View>
           ) : null}
           <View
             testID={`bubble-${message.event_id}`}
-            {...whole}
+            {...(whole ?? noControl)}
             style={[
               styles.bubble,
               bubbled
@@ -532,7 +540,7 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
               said
             )}
             {/* A view, not the text, carries the control: iOS doesn't activate a text's. */}
-            <View style={bubbled ? styles.time : null} {...beside}>
+            <View style={bubbled ? styles.time : null} {...(beside ?? noControl)}>
               <StatusLine
                 message={message}
                 color={bubbled ? palette.bubbleMeta : palette.textMuted}
@@ -554,15 +562,19 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
   );
 }
 
-function ServiceLabel({ sender }: { sender: string }) {
+/** Whether `sender` is the account of a service that posts to the timeline's room. */
+function useService(sender: string): boolean {
   const { account, timelineKey } = useTimelineContext();
+
+  return useStore(
+    (s) => accountOf(s, account)?.widgets[timelineKey.room_id]?.services?.includes(sender) ?? false,
+  );
+}
+
+function ServiceLabel({ sender }: { sender: string }) {
   const palette = usePalette();
 
-  const service = useStore((s) =>
-    accountOf(s, account)?.widgets[timelineKey.room_id]?.services?.includes(sender),
-  );
-
-  return service ? (
+  return useService(sender) ? (
     <Text style={[font.meta, { color: palette.textMuted }]}>{t('widgets.service')}</Text>
   ) : null;
 }

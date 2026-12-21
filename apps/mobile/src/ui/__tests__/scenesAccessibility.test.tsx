@@ -90,3 +90,11 @@ it('a bubble that holds its thread should not have its words said twice', async 
   expect(heading.props.accessibilityLabel).toMatch(/^[^,]+, \d\d:\d\d, Pinned$/);
   await screen.unmount();
 });
+
+it('a bubble that is no control should be passed by, as Android keeps its last label', async () => {
+  const screen = await open('room-bubbles');
+  const [footer] = screen.getAllByTestId(/^thread-footer-/);
+  const root = footer?.props.testID.replace('thread-footer-', '');
+  expect(screen.getByTestId(`bubble-${root}`).props.importantForAccessibility).toBe('no');
+  await screen.unmount();
+});

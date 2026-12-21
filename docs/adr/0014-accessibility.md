@@ -72,7 +72,9 @@ Phones:
   beside it, not in it.
 - **Android has its own rules for what is a stop and what it is called.** A view that takes focus
   is one even with `accessible={false}`, so one that isn't also has `focusable={false}`; and a
-  control with a busy state needs a label, or it is called by the state alone.
+  control with a busy state needs a label, or it is called by the state alone. A view keeps its
+  last label and actions once they are gone, so one that stops being a control, as a list's reused
+  row does, takes `noControl`.
 - **`paletteFor`** picks among dark and light, each with more contrast when iOS's Increase
   Contrast or Android's high contrast text is on.
 - **`Picture`** draws every picture but the full-screen preview's, whose animation the user

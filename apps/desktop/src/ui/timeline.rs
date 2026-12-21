@@ -1206,6 +1206,9 @@ fn spoken(cx: &Context<'_>, message: &Message) -> String {
     if let Some(name) = message.reply_to.as_ref().and_then(|quote| quote.sender_name.as_deref()) {
         also(&tf!("a11y.in_reply_to", name = cx.settings.person_name(name)));
     }
+    if from_service(cx, message) {
+        also(t!("widgets.service"));
+    }
     if message.highlighted && message.sender_id != cx.account.as_str() {
         also(t!("a11y.mentions_you"));
     }
@@ -1993,12 +1996,13 @@ fn linked_gif(url: &str, max_width: f32, gifs: &GifCache, p: &Palette) -> El {
     }
 }
 
+/// Whether a service that posts to the room sent `message`, not a person.
+fn from_service(cx: &Context<'_>, message: &Message) -> bool {
+    cx.data.widgets.get(&cx.room.room_id).is_some_and(|listed| listed.services.contains(&message.sender_id))
+}
+
 fn service_badge(cx: &Context<'_>, message: &Message, p: &Palette) -> Option<El> {
-    let listed = cx.data.widgets.get(&cx.room.room_id)?;
-    listed
-        .services
-        .iter()
-        .any(|id| id == &message.sender_id)
+    from_service(cx, message)
         .then(|| text(t!("widgets.service")).font(font::META).color(p.text_muted).shrink().truncate())
 }
 

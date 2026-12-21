@@ -118,7 +118,7 @@ export default function InvitationScreen() {
       <Text style={[font.meta, styles.center, { color: palette.textMuted }]}>
         {t('invitations.account', { account })}
       </Text>
-      <Problem text={error} style={[font.meta, styles.center]} />
+      <Problem text={error} small style={styles.center} />
       <View style={styles.buttons}>
         <View style={styles.button}>
           <Button

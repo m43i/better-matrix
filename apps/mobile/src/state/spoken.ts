@@ -29,14 +29,17 @@ export function roomStates(room: RoomSummary): string[] {
 export interface Speaker {
   /** The sender's name as it shows. */
   sender: string;
+  /** Whether the sender is a service's account, as the label beside their name says. */
+  service: boolean;
   /** Whom the message answers, as their name shows; empty when it answers none. */
   quoted: string;
   account: AccountId;
   pinned: boolean;
 }
 
-function messageStates(message: Message, { account, pinned }: Speaker): string[] {
+function messageStates(message: Message, { service, account, pinned }: Speaker): string[] {
   return [
+    ...(service ? [t('widgets.service')] : []),
     ...(marksMention(message, account) ? [t('a11y.mentions_you')] : []),
     ...(message.edited ? [t('message.edited')] : []),
     ...(message.pending ? [t('message.sending')] : []),
