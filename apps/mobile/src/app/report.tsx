@@ -13,7 +13,7 @@ import { addNotice } from '../state/reducer';
 import type { CommandFailed } from '../state/requests';
 import { useAppStore } from '../state/react';
 import { font } from '../theme/palette';
-import { ListRow, ListSection, TextField } from '../ui/components';
+import { ListRow, ListSection, Problem, TextField } from '../ui/components';
 import { RoomForm } from '../ui/people/RoomForm';
 import { usePalette } from '../ui/theme';
 import { useShown } from '../ui/useShown';
@@ -106,11 +106,7 @@ export default function ReportScreen() {
           />
         </ListSection>
       ) : null}
-      {error ? (
-        <Text testID="report-error" style={[font.meta, styles.note, { color: palette.dangerText }]}>
-          {error}
-        </Text>
-      ) : null}
+      <Problem testID="report-error" text={error} style={[font.meta, styles.note]} />
     </RoomForm>
   );
 }

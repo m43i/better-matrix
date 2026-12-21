@@ -2439,6 +2439,14 @@ impl State {
         })
     }
 
+    /// Whether the stage of a call in `room_id` stands in place of its messages and composer,
+    /// wherever the room is shown.
+    pub(super) fn call_hides_chat(&self, account: &AccountId, room_id: &str) -> bool {
+        self.call
+            .as_ref()
+            .is_some_and(|call| !call.chat && call.info.account == *account && call.info.room_id == room_id)
+    }
+
     /// Starts a call in the room shown, or joins the call under way there.
     pub fn start_call(&mut self, video: bool) {
         let (Some(account), Some(room_id)) = (self.nav.account.clone(), self.active_room_id().map(str::to_owned))

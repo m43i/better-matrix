@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use matrix_core::{
-    AccountId, Command, IncomingCall, Location, MediaRef, Message, MessageContent, Notification, NotificationKind,
-    RequestId, TimelineKey,
+    AccountId, Command, DecryptionFailure, IncomingCall, Location, MediaRef, Message, MessageContent, Notification,
+    NotificationKind, RequestId, TimelineKey,
 };
 use rune::{LiveRegion, Tx};
 
@@ -94,11 +94,19 @@ fn media_text_by(kind: NotificationKind, several: bool, sender: &str) -> String 
 }
 
 /// What a message says where a list previews it: media by its kind, as its notification does,
-/// unless a place has a name; everything else its plain text.
+/// unless a place has a name; one without words of its own why that is; everything else its plain
+/// text.
 pub(crate) fn preview_text(message: &Message) -> Cow<'_, str> {
     match &message.content {
         MessageContent::Call(card) => Cow::Borrowed(super::call_title(card)),
         MessageContent::Location(Location { description: Some(name), .. }) => Cow::Borrowed(name),
+        MessageContent::Redacted => Cow::Borrowed(t!("message.deleted")),
+        MessageContent::Undecryptable(reason) => Cow::Borrowed(match reason {
+            DecryptionFailure::NotMember => t!("message.not_member"),
+            DecryptionFailure::KeyNotShared => t!("message.key_not_shared"),
+            DecryptionFailure::UnverifiedSession => t!("message.verify_session"),
+            DecryptionFailure::Unknown => t!("message.undecryptable"),
+        }),
         content => match NotificationKind::of(content).0 {
             kind if kind.is_media() => Cow::Borrowed(media_text(kind, message.several)),
             _ => content.plain(),
@@ -385,7 +393,8 @@ impl State {
         // Without a time it is taken for new, as it was just heard of.
         let fresh =
             notification.sent_ms == 0 || super::now_ms().saturating_sub(notification.sent_ms) < ANNOUNCED_WITHIN_MS;
-        if fresh && !ignored && self.focused_on(&notification.account, &timeline) {
+        let covered = timeline.thread.is_none() && self.call_hides_chat(&notification.account, &notification.room_id);
+        if fresh && !ignored && !covered && self.focused_on(&notification.account, &timeline) {
             let sender = self.settings.person_name(&notification.sender_name);
             // Never one to one: the conversation may have been left meanwhile, so it says by whom.
             tx.announce(message_line(notification.kind, false, &sender, &notification.body), LiveRegion::Polite);
@@ -703,12 +712,7 @@ impl State {
         if !opened {
             return;
         }
-        // The call's stage, chat hidden, would hide its room's composer.
-        if self
-            .call
-            .as_ref()
-            .is_some_and(|call| !call.chat && call.info.account == *account && call.info.room_id == room_id)
-        {
+        if self.call_hides_chat(account, room_id) {
             self.toggle_call_chat();
         }
         let target = match thread {

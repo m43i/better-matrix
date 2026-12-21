@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use matrix_core::{
-    AccountId, Attachment, AttachmentKind, CallCard, DecryptionFailure, HistoryVisibility, Message, MessageContent,
-    Person, Quote, RoomChange, RoomEvent, RoomSummary, ThreadSummary, TimelineKey,
+    AccountId, Attachment, AttachmentKind, CallCard, HistoryVisibility, Message, MessageContent, Person, Quote,
+    RoomChange, RoomEvent, RoomSummary, ThreadSummary, TimelineKey,
 };
 use rune::{Color, El, ScrollSpec, SurfaceFit, col, el, icon, row, row as row_el, text};
 
@@ -1244,6 +1244,7 @@ fn message_item(row: El, key: &str, cx: &Context<'_>, message: &Message) -> El {
                 true
             }
             rune::Key::Left if key.mods == rune::Mods::default() => {
+                s.stepped_into = None;
                 tx.focus(back.clone(), true);
                 true
             }
@@ -2034,15 +2035,8 @@ fn message_body(item: &TimelineItem, cx: &Context<'_>, latest_call: bool, p: &Pa
                 _ => attachment_card(&item.message.event_id, attachment, cx, held, p),
             }
         }
-        (MessageContent::Redacted, _) => notice_text(t!("message.deleted"), p),
-        (MessageContent::Undecryptable(reason), _) => {
-            let label = match reason {
-                DecryptionFailure::NotMember => t!("message.not_member"),
-                DecryptionFailure::KeyNotShared => t!("message.key_not_shared"),
-                DecryptionFailure::UnverifiedSession => t!("message.verify_session"),
-                DecryptionFailure::Unknown => t!("message.undecryptable"),
-            };
-            notice_text(label, p)
+        (MessageContent::Redacted | MessageContent::Undecryptable(_), _) => {
+            notice_text(&crate::state::preview_text(&item.message), p)
         }
         (MessageContent::Poll(poll), _) => {
             let own = item.message.sender_id == cx.account.as_str();

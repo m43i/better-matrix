@@ -65,6 +65,7 @@ Phones:
   VoiceOver and TalkBack activate, `offers` lists actions, and `offersMore` gives a long press,
   which few find with a screen reader on, as the action "More". `components.tsx` sets roles,
   states and labels: a settings row with a switch is one switch, its title and subtitle the name.
+  Its `Problem` is what went wrong in words, announced as it comes, as `TextField` does an error.
 - **No control inside another.** A message whose words hold a link, a spoiler or code can't be
   one stop without hiding those (`holdsControls`), so its sender's picture (or a bubble's time)
   stands for it and the words are read on their own. A tile's or bar's buttons are laid over or

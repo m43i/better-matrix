@@ -217,6 +217,8 @@ fn right_should_step_into_a_message_and_left_back_out() {
     assert_eq!(focused(&rt), format!("{GREETING}-sender-name"));
     press_key(&mut rt, Key::Left);
     assert_eq!(focused(&rt), GREETING);
+    press_key(&mut rt, Key::Tab);
+    assert!(!inside_a_message(&rt), "{}", focused(&rt));
 }
 
 #[test]
@@ -268,7 +270,7 @@ fn a_sender_without_their_name_beside_them_should_be_reachable_at_their_picture(
 }
 
 #[test]
-fn a_deleted_message_should_offer_no_reaction_or_reply() {
+fn a_deleted_message_should_say_so_and_offer_no_reaction_or_reply() {
     let rt = shown(|s| {
         room(s);
         let deleted = Message {
@@ -286,7 +288,9 @@ fn a_deleted_message_should_offer_no_reaction_or_reply() {
         };
         s.apply(event, &mut rune::Tx::default());
     });
-    assert_eq!(said(&rt, "msg-deleted").expect("the message").actions, ["Show menu", "Reply in thread"]);
+    let message = said(&rt, "msg-deleted").expect("the message");
+    assert!(message.name.ends_with("This message was deleted."), "{}", message.name);
+    assert_eq!(message.actions, ["Show menu", "Reply in thread"]);
 }
 
 #[test]

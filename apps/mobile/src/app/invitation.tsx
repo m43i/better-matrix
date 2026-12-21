@@ -15,7 +15,7 @@ import { ignoreInviter } from '../state/actions/safety';
 import { useAppStore, useStore } from '../state/react';
 import { font } from '../theme/palette';
 import { Avatar } from '../ui/Avatar';
-import { Button, Divider, ListRow, ListSection } from '../ui/components';
+import { Button, Divider, ListRow, ListSection, Problem } from '../ui/components';
 import { openJoined } from '../ui/links/open';
 import { usePalette } from '../ui/theme';
 import { useShown } from '../ui/useShown';
@@ -118,9 +118,7 @@ export default function InvitationScreen() {
       <Text style={[font.meta, styles.center, { color: palette.textMuted }]}>
         {t('invitations.account', { account })}
       </Text>
-      {error ? (
-        <Text style={[font.meta, styles.center, { color: palette.dangerText }]}>{error}</Text>
-      ) : null}
+      <Problem text={error} style={[font.meta, styles.center]} />
       <View style={styles.buttons}>
         <View style={styles.button}>
           <Button

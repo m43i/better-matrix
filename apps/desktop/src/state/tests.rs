@@ -667,6 +667,17 @@ fn a_message_from_someone_whose_ignore_is_being_saved_should_not_be_read_out() {
 }
 
 #[test]
+fn a_message_behind_a_calls_stage_should_be_read_out_only_with_the_chat_beside_it() {
+    let (mut s, _) = recording_state();
+    let account = AccountId::new("@a:example.org");
+    apply(&mut s, Event::CallUpdated(Box::new(call_info(&account, "!one:x", None))));
+    s.call.as_mut().unwrap().chat = false;
+    assert!(announced(&mut s, Event::Notification(notification("!one:x"))).is_empty());
+    s.call.as_mut().unwrap().chat = true;
+    assert_eq!(announced(&mut s, Event::Notification(notification("!one:x"))), ["Grace: hi"]);
+}
+
+#[test]
 fn a_backlog_should_not_be_read_out() {
     let (mut s, _) = recording_state();
     let old = Notification { sent_ms: now_ms() - 10 * 60_000, ..notification("!one:x") };

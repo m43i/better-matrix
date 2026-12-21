@@ -50,12 +50,17 @@ export const GUTTER_MIN = 20;
 /**
  * A message as screen readers meet it. One whose words hold nothing to press is a single control
  * (`whole`, on the view around them) that says all of it, so a swipe goes from message to
- * message. Else (a link, a mention, a file) its parts stay reachable on their own, and a view
+ * message. Else (a link, a mention, a file, its thread in its bubble) its parts stay reachable on their own, and a view
  * that holds no other control stands for the message (`beside`: a classic row's sender column, a
  * bubble's time): the row itself is none (ADR 0011). Either opens the message's actions, and
  * offers the common ones itself.
  */
-function useSpokenMessage(message: Message, sender: string, shown: ReturnType<typeof useShown>) {
+function useSpokenMessage(
+  message: Message,
+  sender: string,
+  shown: ReturnType<typeof useShown>,
+  holdsThread = false,
+) {
   const store = useAppStore();
   const { account, timelineKey, thread, openActions, scrollTo } = useTimelineContext();
   const quoted = usePersonName(message.reply_to?.sender_name ?? '');
@@ -116,7 +121,8 @@ function useSpokenMessage(message: Message, sender: string, shown: ReturnType<ty
     accessibilityHint: t('actions.more'),
   };
 
-  return shown.gif === null &&
+  return !holdsThread &&
+    shown.gif === null &&
     shown.link === null &&
     BUBBLED.has(message.content.type) &&
     !holdsControls(prepare(message, sender).blocks ?? [])
@@ -421,7 +427,6 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
   const pinned = usePinned(message.event_id);
   const sender = usePersonName(message.sender_name);
   const shown = useShown(message);
-  const spoken = useSpokenMessage(message, sender, shown);
   const own = message.sender_id === account;
   const named = !own && !continues && !unnamed.has(message.sender_id);
   // Someone else's message that mentions the user keeps a warm mark, as a classic row does: a
@@ -433,15 +438,12 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
   const bubbled = shown.gif === null && !bare && BUBBLED.has(message.content.type);
   // A bubble holds its thread's link at its foot; media and cards keep it below them.
   const threadInBubble = bubbled && message.thread !== null && inThread === null;
+  const { whole, beside } = useSpokenMessage(message, sender, shown, threadInBubble);
   // What a bubble leaves its words, for what sizes itself to them (a link's card): a share of
   // its column, which the user's own rows widen by the picture's gutter they leave out.
   const contentWidth = useContentWidth();
   const column = contentWidth + (own ? AVATAR + ROW_GAP : 0);
   const bubbleWidth = Math.floor(column * BUBBLE_SHARE) - 2 * BUBBLE_PAD_X;
-
-  // A bubble that holds its thread's link is no single control: its time stands for the message.
-  const whole = threadInBubble ? null : spoken.whole;
-  const beside = threadInBubble ? (spoken.beside ?? spoken.whole) : spoken.beside;
 
   // What the message says: in a bubble, its muted words take the bubble's shade.
   const said = (

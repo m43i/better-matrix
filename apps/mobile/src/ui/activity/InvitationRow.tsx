@@ -13,7 +13,7 @@ import { useAppStore, useStore } from '../../state/react';
 import { account as accountOf } from '../../state/selectors';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
-import { Button, Touchable } from '../components';
+import { Button, Problem, Touchable } from '../components';
 import { openJoined } from '../links/open';
 import { usePalette } from '../theme';
 
@@ -81,9 +81,7 @@ export const InvitationRow = memo(function InvitationRow({
           ) : null}
         </View>
       </Touchable>
-      {error ? (
-        <Text style={[font.meta, styles.error, { color: palette.dangerText }]}>{error}</Text>
-      ) : null}
+      <Problem text={error} style={[font.meta, styles.error]} />
       <View style={styles.answers}>
         <Button
           testID={`invitation-decline-${roomId}`}

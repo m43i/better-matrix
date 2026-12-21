@@ -33,7 +33,7 @@ import { font } from '../theme/palette';
 import { authBrowser, openInBrowser } from '../ui/accounts/browser';
 import { signInExit } from '../ui/accounts/signInExit';
 import { Logo } from '../ui/accounts/Logo';
-import { Button, IconButton, ListRow, ListSection, TextField } from '../ui/components';
+import { Button, IconButton, ListRow, ListSection, Problem, TextField } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { QrLoginPanel } from '../ui/qr/QrLoginPanel';
 import { usePalette } from '../ui/theme';
@@ -288,8 +288,6 @@ const noSubscription = () => () => undefined;
 const noView = () => null;
 
 function StepError({ step }: { step: SignInStep }) {
-  const palette = usePalette();
-
   const error =
     step.type === 'server' ||
     step.type === 'browser' ||
@@ -298,13 +296,7 @@ function StepError({ step }: { step: SignInStep }) {
       ? step.error
       : null;
 
-  if (!error) return null;
-
-  return (
-    <Text testID="sign-in-error" style={[font.body, { color: palette.dangerText }]}>
-      {error}
-    </Text>
-  );
+  return <Problem testID="sign-in-error" text={error} />;
 }
 
 function ServerStep({

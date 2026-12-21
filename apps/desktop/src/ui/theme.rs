@@ -172,7 +172,10 @@ pub(super) fn over(top: Color, ground: Color) -> Color {
 /// `color` where it reads on all of `grounds` ([`TEXT_CONTRAST`]); else the nearest shade of it
 /// that does, keeping its hue: lighter on dark grounds, darker on light ones.
 pub fn legible(color: Color, grounds: &[Color]) -> Color {
-    let worst = |color: Color| grounds.iter().map(|&ground| contrast(color, ground)).fold(f32::INFINITY, f32::min);
+    // A see-through colour shows as what it makes with the ground.
+    let worst = |color: Color| {
+        grounds.iter().map(|&ground| contrast(over(color, ground), ground)).fold(f32::INFINITY, f32::min)
+    };
     if worst(color) >= TEXT_CONTRAST {
         return color;
     }
@@ -230,6 +233,13 @@ mod tests {
     #[test]
     fn identity_color_should_be_stable_per_id() {
         assert_eq!(identity_color("@a:example.org"), identity_color("@a:example.org"));
+    }
+
+    #[test]
+    fn a_see_through_colour_should_be_made_to_read_as_it_shows() {
+        let faint = Color::BLACK.alpha(0.1);
+        let shown = over(legible(faint, &[Color::WHITE]), Color::WHITE);
+        assert!(contrast(shown, Color::WHITE) >= TEXT_CONTRAST, "{shown:?}");
     }
 
     #[test]

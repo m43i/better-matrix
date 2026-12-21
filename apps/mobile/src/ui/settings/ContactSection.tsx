@@ -16,7 +16,7 @@ import {
 } from '../../state/actions/accounts';
 import { useAppStore } from '../../state/react';
 import { font } from '../../theme/palette';
-import { Button, Divider, ListRow, ListSection, TextField } from '../components';
+import { Button, Divider, ListRow, ListSection, Problem, TextField } from '../components';
 import { usePalette } from '../theme';
 import { canRequest, contactForm, EMPTY_CONTACT_FORM } from './contactForm';
 
@@ -191,9 +191,7 @@ export function ContactSection({
                 />
               </>
             )}
-            {form.error ? (
-              <Text style={[font.body, { color: palette.dangerText }]}>{form.error}</Text>
-            ) : null}
+            <Problem text={form.error} />
           </View>
         </>
       ) : null}

@@ -13,7 +13,7 @@ import { useAppStore } from '../../state/react';
 import { font } from '../../theme/palette';
 import { openInBrowser } from '../../ui/accounts/browser';
 import { usePrompt } from '../../ui/accounts/Prompt';
-import { Button } from '../../ui/components';
+import { Button, Problem } from '../../ui/components';
 import { Icon, type IconName } from '../../ui/icons';
 import { NoAccount, SettingsPage, StatusLine, useSettingsAccount } from '../../ui/settings/common';
 import { usePalette } from '../../ui/theme';
@@ -94,9 +94,7 @@ export default function ResetScreen() {
             <Consequence icon="check" color={palette.success} text={t('reset.keeps')} />
             <Consequence icon="alert" color={palette.warning} text={t('reset.loses_history')} />
             <Consequence icon="alert" color={palette.warning} text={t('reset.verify_again')} />
-            {step.error ? (
-              <Text style={[font.body, { color: palette.dangerText }]}>{step.error}</Text>
-            ) : null}
+            <Problem text={step.error} />
             <Button
               testID="reset-confirm"
               title={step.error ? t('common.try_again') : t('reset.confirm')}

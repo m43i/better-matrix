@@ -4,7 +4,7 @@
 import '../../test/native';
 
 import { router, Stack } from 'expo-router';
-import { act, renderRouter } from 'expo-router/testing-library';
+import { act, renderRouter, within } from 'expo-router/testing-library';
 import type { ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -42,35 +42,51 @@ function layOut(node: TestInstance) {
   for (const child of node.children) if (child instanceof Object) layOut(child);
 }
 
+/** The screens of scene `name`, settled. */
+async function open(name: keyof typeof scenes) {
+  const scene: Scene = scenes[name];
+  const store = bootDemo(name, async () => '/picture.png');
+  const steps = scene.routes instanceof Function ? scene.routes() : (scene.routes ?? []);
+
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <StoreProvider store={store}>
+      <GestureHandlerRootView>
+        <KeyboardProvider>
+          <PaletteProvider>{children}</PaletteProvider>
+        </KeyboardProvider>
+      </GestureHandlerRootView>
+    </StoreProvider>
+  );
+
+  const screen = await renderRouter(routes, { wrapper });
+  // The router's renderer stops the clock, which the demo engine answers by.
+  await act(() => jest.advanceTimersByTimeAsync(20));
+  jest.useRealTimers();
+
+  for (const href of steps) await act(() => router.push(href));
+
+  await act(() => layOut(screen.container));
+  // The demo engine answers what the screens asked.
+  await act(() => new Promise((done) => setTimeout(done, 20)));
+
+  return screen;
+}
+
 it.each(Object.keys(scenes).filter(isScene))(
   '%s should be clear to a screen reader',
   async (name) => {
-    const scene: Scene = scenes[name];
-    const store = bootDemo(name, async () => '/picture.png');
-    const steps = scene.routes instanceof Function ? scene.routes() : (scene.routes ?? []);
-
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <StoreProvider store={store}>
-        <GestureHandlerRootView>
-          <KeyboardProvider>
-            <PaletteProvider>{children}</PaletteProvider>
-          </KeyboardProvider>
-        </GestureHandlerRootView>
-      </StoreProvider>
-    );
-
-    const screen = await renderRouter(routes, { wrapper });
-    // The router's renderer stops the clock, which the demo engine answers by.
-    await act(() => jest.advanceTimersByTimeAsync(20));
-    jest.useRealTimers();
-
-    for (const href of steps) await act(() => router.push(href));
-
-    await act(() => layOut(screen.container));
-    // The demo engine answers what the screens asked.
-    await act(() => new Promise((done) => setTimeout(done, 20)));
-
+    const screen = await open(name);
     expect(audit(screen.container)).toEqual([]);
     await screen.unmount();
   },
 );
+
+it('a bubble that holds its thread should not have its words said twice', async () => {
+  const screen = await open('room-bubbles');
+  const [footer] = screen.getAllByTestId(/^thread-footer-/);
+  const root = footer?.props.testID.replace('thread-footer-', '');
+  // Who and when, at its time; the words are read on their own.
+  const heading = within(screen.getByTestId(`bubble-${root}`)).getByLabelText(/, \d\d:\d\d/);
+  expect(heading.props.accessibilityLabel).toMatch(/^[^,]+, \d\d:\d\d, Pinned$/);
+  await screen.unmount();
+});

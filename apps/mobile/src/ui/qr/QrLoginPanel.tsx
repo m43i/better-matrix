@@ -8,7 +8,7 @@ import { ActivityIndicator, StyleSheet, Text, useWindowDimensions, View } from '
 import { t } from '../../i18n';
 import { formatCheckCode, type QrLoginFlow } from '../../state/actions/qrLogin';
 import { font } from '../../theme/palette';
-import { Button, TextField } from '../components';
+import { Button, Problem, TextField } from '../components';
 import { Icon } from '../icons';
 import { usePalette } from '../theme';
 import { QrCode } from './QrCode';
@@ -160,12 +160,11 @@ export function QrLoginPanel({
       return (
         <View style={styles.panel}>
           <Icon name="alert" size={36} color={palette.warning} />
-          <Text
+          <Problem
             testID="qr-login-error"
-            style={[font.body, styles.center, { color: palette.dangerText }]}
-          >
-            {view.error || t('mobile.accounts.qr_failed')}
-          </Text>
+            text={view.error || t('mobile.accounts.qr_failed')}
+            style={styles.center}
+          />
           <Button testID="qr-try-again" title={t('common.try_again')} onPress={onRetry} />
         </View>
       );

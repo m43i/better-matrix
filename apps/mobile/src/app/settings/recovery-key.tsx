@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import { forgetRecoveryKey, recoveryKeyFor, setUpRecovery } from '../../state/actions/security';
 import { useAppStore, useStore } from '../../state/react';
 import { font } from '../../theme/palette';
-import { Button } from '../../ui/components';
+import { Button, Problem } from '../../ui/components';
 import { NoAccount, SettingsPage, useSettingsAccount } from '../../ui/settings/common';
 import { usePalette } from '../../ui/theme';
 
@@ -104,7 +104,7 @@ export default function RecoveryKeyScreen() {
           </>
         ) : error ? (
           <>
-            <Text style={[font.body, { color: palette.dangerText }]}>{error}</Text>
+            <Problem text={error} />
             <Button testID="recovery-retry" title={t('common.try_again')} onPress={start} />
           </>
         ) : (

@@ -8,6 +8,11 @@ const speaker: Speaker = { sender: 'Grace', quoted: '', account: ADA, pinned: fa
 const time = clockTime(1_700_000_000_000);
 
 describe('roomStates', () => {
+  it('a direct chat should say how many messages its badge counts', () => {
+    const room = { ...roomSummary('!r'), kind: 'Direct' as const, unread: 3 };
+    expect(roomStates(room)).toEqual(['3 unread']);
+  });
+
   it('a room with nothing new should add nothing to its name', () => {
     expect(roomStates(roomSummary('!r'))).toEqual([]);
   });

@@ -12,8 +12,13 @@ import { clockTime } from './timelineText';
 
 /** What a conversation's row shows besides its name, in words: news, mentions, how it notifies. */
 export function roomStates(room: RoomSummary): string[] {
+  // A direct chat's badge counts its messages.
+  const counted = room.kind === 'Direct' && room.mentions === 0 && room.unread > 0;
+
   return [
-    ...(wantsAttention(room) ? [t('a11y.unread')] : []),
+    ...(wantsAttention(room)
+      ? [counted ? tp('mobile.shell.unread_count', room.unread) : t('a11y.unread')]
+      : []),
     ...(room.mentions > 0 ? [tp('a11y.mentions', room.mentions)] : []),
     ...(room.notifications === 'Mute' ? [t('a11y.muted')] : []),
     ...(room.notifications === 'MentionsOnly' ? [t('notify.mentions')] : []),

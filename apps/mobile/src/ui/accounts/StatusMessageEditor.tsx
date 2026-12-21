@@ -22,7 +22,7 @@ import {
 } from '../../state/statusMessage';
 import type { AccountData } from '../../state/types';
 import { font } from '../../theme/palette';
-import { Button, IconButton, ListRow, ListSection, singleLine } from '../components';
+import { Button, IconButton, ListRow, ListSection, Problem, singleLine } from '../components';
 import { DateTimeFields } from '../DateTimeFields';
 import { EmojiPicker } from '../emoji/EmojiPicker';
 import { Icon } from '../icons';
@@ -295,11 +295,7 @@ export function StatusMessageEditor({ account }: { account: AccountData }) {
         </View>
       ) : null}
       <View style={styles.actions}>
-        {error ? (
-          <Text accessibilityRole="alert" style={[font.body, { color: palette.dangerText }]}>
-            {error}
-          </Text>
-        ) : null}
+        <Problem text={error} />
         <Button
           title={t('status_message.save')}
           testID="status-message-save"

@@ -9,7 +9,7 @@ import { StoreProvider } from '../../state/react';
 import { Store } from '../../state/store';
 import { audit } from '../../test/audit';
 import { darkContrast, light } from '../../theme/palette';
-import { Badge, ListRow, TextField, Touchable } from '../components';
+import { Badge, ListRow, Problem, TextField, Touchable } from '../components';
 import { PaletteProvider, paletteFor } from '../theme';
 
 const show = (view: ReactElement) =>
@@ -53,6 +53,12 @@ describe('TextField', () => {
     await show(<TextField label="Homeserver" error="No such server" />);
     expect(said).toHaveBeenCalledWith('No such server', { queue: true });
   });
+});
+
+it('what went wrong should be announced as it appears', async () => {
+  const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions');
+  await show(<Problem text="Wrong password" />);
+  expect(said).toHaveBeenCalledWith('Wrong password', { queue: true });
 });
 
 it('a long press should be offered as an action', async () => {

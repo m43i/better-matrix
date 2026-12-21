@@ -8,10 +8,12 @@ import {
   Platform,
   Pressable,
   type PressableProps,
+  type StyleProp,
   StyleSheet,
   Text,
   TextInput,
   type TextInputProps,
+  type TextStyle,
   View,
   type ViewStyle,
   useWindowDimensions,
@@ -145,6 +147,28 @@ export const singleLine =
   Platform.OS === 'ios' ? { ...font.body, lineHeight: undefined } : font.body;
 
 export const compactInput = { ...singleLine, flex: 1, paddingVertical: 8, minHeight: 38 };
+
+/** What went wrong, in words where it did. A screen reader says it as it comes. */
+export function Problem({
+  text,
+  style,
+  testID,
+}: {
+  text: string | null | undefined;
+  style?: StyleProp<TextStyle>;
+  testID?: string;
+}) {
+  const palette = usePalette();
+  useEffect(() => {
+    if (text) announce(text);
+  }, [text]);
+
+  return text ? (
+    <Text testID={testID} style={[font.body, style, { color: palette.dangerText }]}>
+      {text}
+    </Text>
+  ) : null;
+}
 
 /**
  * A labelled text field with an optional hint or error below it. A screen reader hears all three
