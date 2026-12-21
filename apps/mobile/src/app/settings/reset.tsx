@@ -85,7 +85,9 @@ export default function ResetScreen() {
         }}
       />
       <View style={styles.page}>
-        <Text style={[font.title, { color: palette.text }]}>{title}</Text>
+        <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
+          {title}
+        </Text>
         {step.type === 'warning' ? (
           <>
             <Text style={[font.body, { color: palette.textMuted }]}>{t('reset.warning')}</Text>
@@ -93,7 +95,7 @@ export default function ResetScreen() {
             <Consequence icon="alert" color={palette.warning} text={t('reset.loses_history')} />
             <Consequence icon="alert" color={palette.warning} text={t('reset.verify_again')} />
             {step.error ? (
-              <Text style={[font.body, { color: palette.danger }]}>{step.error}</Text>
+              <Text style={[font.body, { color: palette.dangerText }]}>{step.error}</Text>
             ) : null}
             <Button
               testID="reset-confirm"

@@ -2,10 +2,10 @@
 // screen ringed in the accent and scrolled into view; tapping one shows it.
 
 import type { AccountId, Message } from '@better-matrix/matrix-native/types';
-import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native';
 
+import { Picture } from '../Picture';
 import { t } from '../../i18n';
 import { thumbnailOf } from '../../state/gallery';
 import { useStore } from '../../state/react';
@@ -134,7 +134,7 @@ function Thumb({
       testID={`preview-thumb-${message.event_id}`}
     >
       {uri ? (
-        <Image
+        <Picture
           source={{ uri }}
           style={StyleSheet.absoluteFill}
           contentFit="cover"

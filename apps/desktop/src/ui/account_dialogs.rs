@@ -5,7 +5,7 @@
 use matrix_core::QrLoginStep;
 use rune::{El, col, icon, row, text};
 
-use super::components::{ButtonKind, button, dialog, field_input, labelled, status_line};
+use super::components::{ButtonKind, button, dialog, field_input, labelled, problem, status_line};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::t;
@@ -16,7 +16,7 @@ fn muted(message: &str, p: &Palette) -> El {
 }
 
 fn error_line(error: &str, p: &Palette) -> El {
-    text(error.to_owned()).key("dialog-error").font(font::BODY).color(p.danger).wrap()
+    problem(error, p).key("dialog-error")
 }
 
 fn cancel(label: &str, p: &Palette) -> El {

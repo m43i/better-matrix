@@ -67,11 +67,13 @@ export default function InviteScreen() {
               return <ActivityIndicator color={palette.textMuted} />;
             case 'invited':
               return (
-                <Text style={[font.meta, { color: palette.success }]}>{t('invite.invited')}</Text>
+                <Text style={[font.meta, { color: palette.successText }]}>
+                  {t('invite.invited')}
+                </Text>
               );
             default:
               return (
-                <Text style={[font.bodyStrong, { color: palette.accent }]}>
+                <Text style={[font.bodyStrong, { color: palette.accentText }]}>
                   {t('invite.invite')}
                 </Text>
               );

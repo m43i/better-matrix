@@ -157,7 +157,7 @@ function Stamp({ choice, x, width }: { choice: Choice; x: SharedValue<number>; w
       style={[
         styles.stamp,
         read ? styles.left : styles.right,
-        { backgroundColor: read ? palette.accent : palette.text },
+        { backgroundColor: read ? palette.accentFill : palette.text },
         shown,
       ]}
     >

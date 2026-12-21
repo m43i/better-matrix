@@ -12,7 +12,7 @@ use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text, text_input};
 
 use super::components::{ButtonKind, button, dialog, divider, field_input, icon_button, labelled, popover_panel};
 use super::theme::{Palette, font};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::state::{EmojiFor, ImageStatus, State};
 
 /// How many search results show at most.
@@ -285,6 +285,7 @@ pub fn picker(s: &State, chosen_for: &EmojiFor, anchor: String, p: &Palette) -> 
         .label(t!("emoji.search"))
         .single_line()
         .placeholder(t!("emoji.search"), p.text_muted)
+        .py(1.0)
         .color(p.text)
         .grow(1.0)
         .on_edit(|s: &mut State| &mut s.emoji_search)
@@ -415,7 +416,7 @@ pub fn upload_dialog(s: &State, p: &Palette) -> Option<El> {
     let busy = upload.saving.is_some();
     let code = upload.shortcode();
     let mut preview = col().w_full().items_center().gap(6.0).py(6.0);
-    let picture = el().size(96.0, 96.0).key("emoji-preview");
+    let picture = el().size(96.0, 96.0).key("emoji-preview").label(tf!("a11y.custom_emoji", name = code));
     preview = preview.child(match &upload.preview {
         ImageStatus::Ready(image) => picture.pixels_fit(image.pixels(), rune::SurfaceFit::Fit),
         _ => picture.center().child(icon(&super::icons::IMAGE, 32.0).color(p.text_muted)),
@@ -441,7 +442,9 @@ pub fn upload_dialog(s: &State, p: &Palette) -> Option<El> {
         .child(preview)
         .child(labelled(t!("packs.shortcode"), field, p))
         .children(
-            upload.problem(s).map(|problem| text(problem).key("emoji-problem").font(font::META).color(p.danger).wrap()),
+            upload
+                .problem(s)
+                .map(|problem| super::components::problem(problem, p).key("emoji-problem").font(font::META)),
         )
         .child(text(hint).font(font::META).color(p.text_muted).wrap());
     let close = if busy { t!("common.close") } else { t!("common.cancel") };

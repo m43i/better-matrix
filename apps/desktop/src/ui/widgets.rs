@@ -141,12 +141,13 @@ pub fn terms(key: PromptKey, policies: &[Policy], p: &Palette) -> El {
                 .key(format!("integration-policy-{id}-{index}"))
                 .gap(8.0)
                 .center_y()
+                .min_h(24.0)
                 .role("link")
                 .cursor(rune::Cursor::Pointer)
                 .focusable(true)
                 .label(policy.name.clone())
-                .child(icon(&icons::EXTERNAL, 16.0).color(p.accent))
-                .child(text(policy.name.clone()).font(font::BODY).color(p.accent))
+                .child(icon(&icons::EXTERNAL, 16.0).color(p.accent_text))
+                .child(text(policy.name.clone()).font(font::BODY).color(p.accent_text))
                 .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_link(&url, tx)),
         )
     });

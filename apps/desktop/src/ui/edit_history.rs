@@ -58,7 +58,7 @@ pub fn dialog_for(s: &State, history: &EditHistory, p: &Palette) -> El {
             }
         }
         (None, Some(error)) => {
-            content = content.child(text(error.clone()).font(font::BODY).color(p.danger).wrap());
+            content = content.child(super::components::problem(error, p));
         }
         (None, None) => content = content.child(text(t!("edits.loading")).font(font::BODY).color(p.text_muted)),
     }

@@ -98,6 +98,7 @@ export default function InvitationScreen() {
           size={64}
         />
         <Text
+          accessibilityRole="header"
           style={[font.title, styles.center, { color: palette.text, fontSize: 24 }]}
           numberOfLines={2}
         >
@@ -118,7 +119,7 @@ export default function InvitationScreen() {
         {t('invitations.account', { account })}
       </Text>
       {error ? (
-        <Text style={[font.meta, styles.center, { color: palette.danger }]}>{error}</Text>
+        <Text style={[font.meta, styles.center, { color: palette.dangerText }]}>{error}</Text>
       ) : null}
       <View style={styles.buttons}>
         <View style={styles.button}>

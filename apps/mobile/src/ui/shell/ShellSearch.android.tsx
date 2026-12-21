@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingLeft: 16,
     paddingRight: 6,
-    height: 48,
+    minHeight: 48,
     borderRadius: 24,
   },
   input: { flex: 1, paddingVertical: 0 },

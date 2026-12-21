@@ -66,7 +66,11 @@ export default function RoomSettingsScreen() {
     >
       <View style={styles.head}>
         <Avatar account={account} id={roomId} name={name} media={settings.avatar} size={72} />
-        <Text style={[font.header, { color: palette.text }]} numberOfLines={1}>
+        <Text
+          accessibilityRole="header"
+          style={[font.header, { color: palette.text }]}
+          numberOfLines={1}
+        >
           {name}
         </Text>
         {settings.main_address ? (

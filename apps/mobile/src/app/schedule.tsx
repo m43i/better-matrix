@@ -66,7 +66,7 @@ export default function ScheduleScreen() {
       style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.content}
     >
-      <Text style={[font.header, styles.title, { color: palette.text }]}>
+      <Text accessibilityRole="header" style={[font.header, styles.title, { color: palette.text }]}>
         {t('mobile.composer.schedule')}
       </Text>
       <ListSection>

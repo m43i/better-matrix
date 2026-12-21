@@ -246,7 +246,11 @@ function RoomHead({
   return (
     <View style={styles.head}>
       <Avatar account={account} id={preview?.room_id ?? id} name={name} media={picture} size={72} />
-      <Text style={[font.title, styles.centered, { color: palette.text }]} numberOfLines={2}>
+      <Text
+        accessibilityRole="header"
+        style={[font.title, styles.centered, { color: palette.text }]}
+        numberOfLines={2}
+      >
         {name}
       </Text>
       {address && address !== name ? (
@@ -284,7 +288,11 @@ function PersonHead({
   return (
     <View style={styles.head}>
       <Avatar account={account} id={id} name={name} media={person?.avatar} size={72} />
-      <Text style={[font.title, styles.centered, { color: palette.text }]} numberOfLines={2}>
+      <Text
+        accessibilityRole="header"
+        style={[font.title, styles.centered, { color: palette.text }]}
+        numberOfLines={2}
+      >
         {name}
       </Text>
       {name !== id ? (

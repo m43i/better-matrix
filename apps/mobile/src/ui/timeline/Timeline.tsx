@@ -799,7 +799,7 @@ export function Timeline({
                 ]}
               >
                 <Icon name="arrowDown" size={16} color={palette.accent} />
-                <Text style={[font.section, { color: palette.accent }]}>
+                <Text style={[font.section, { color: palette.accentText }]}>
                   {t('mobile.conversation.jump_latest')}
                 </Text>
               </Pressable>
@@ -844,7 +844,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    height: 36,
+    minHeight: 36,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     shadowColor: '#000',

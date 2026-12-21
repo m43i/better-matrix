@@ -9,8 +9,8 @@ import type {
   ThreadSummary,
 } from '@better-matrix/matrix-native/types';
 import { useEventListener } from 'expo';
-import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type VideoSize } from 'expo-video';
+import { Picture } from '../Picture';
 import { usePersonName } from '../displayNames';
 import { router } from 'expo-router';
 import { memo, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
@@ -27,6 +27,7 @@ import { routes } from '../../routes';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { ReactionImage } from '../emoji/ReactionImage';
+import { offersMore } from '../a11y';
 import { Icon } from '../icons';
 import { useMedia } from '../media';
 import { useNow } from '../shell/useNow';
@@ -38,7 +39,7 @@ import { useContentWidth } from './readersLayout';
 import { openLink } from './open';
 
 /** The message a reply answers: who wrote it and an excerpt, behind a bar. Pressing it goes there. */
-export function QuoteBlock({ quote }: { quote: Quote }) {
+export function QuoteBlock({ quote, reachable }: { quote: Quote; reachable: boolean }) {
   const palette = usePalette();
   const { scrollTo } = useTimelineContext();
   const sender = usePersonName(quote.sender_name ?? '');
@@ -46,6 +47,7 @@ export function QuoteBlock({ quote }: { quote: Quote }) {
   return (
     <Pressable
       onPress={() => scrollTo(quote.event_id)}
+      accessible={reachable}
       accessibilityRole="button"
       style={styles.quote}
     >
@@ -109,7 +111,7 @@ export const Reactions = memo(function Reactions({
           testID={`reaction-${message.event_id}-${reaction.key}`}
           accessibilityRole="button"
           accessibilityState={{ selected: reaction.mine }}
-          accessibilityLabel={`${reaction.key.startsWith('mxc://') ? t('emoji.image') : reaction.key} ${reaction.count}`}
+          accessibilityLabel={`${reaction.key.startsWith('mxc://') ? t('emoji.image') : reaction.key}, ${tp('a11y.reactions', reaction.count)}`}
           style={[
             styles.chip,
             {
@@ -130,7 +132,9 @@ export const Reactions = memo(function Reactions({
               {reaction.key}
             </Text>
           )}
-          <Text style={[font.meta, { color: reaction.mine ? palette.accent : palette.textMuted }]}>
+          <Text
+            style={[font.meta, { color: reaction.mine ? palette.accentText : palette.textMuted }]}
+          >
             {reaction.count}
           </Text>
         </Pressable>
@@ -207,7 +211,7 @@ export function ThreadFooter({ root, thread }: { root: string; thread: ThreadSum
       ) : (
         <Icon name="thread" size={15} color={palette.textMuted} />
       )}
-      <Text style={[font.section, { color: thread.unread ? palette.accent : palette.text }]}>
+      <Text style={[font.section, { color: thread.unread ? palette.accentText : palette.text }]}>
         {repliesText(thread.replies)}
       </Text>
       {thread.latest_at !== null ? (
@@ -252,7 +256,7 @@ export function ThreadLink({ root, thread }: { root: string; thread: ThreadSumma
       ) : (
         <Icon name="thread" size={18} color={palette.accent} />
       )}
-      <Text style={[font.bodyStrong, { color: palette.accent }]}>
+      <Text style={[font.bodyStrong, { color: palette.accentText }]}>
         {repliesText(thread.replies)}
       </Text>
       {thread.latest_at !== null ? (
@@ -299,6 +303,7 @@ export function LinkCard({ url, message }: { url: string; message: Message }) {
         onPress={() => openLink(store, url, account, shown)}
         onLongPress={() => openActions(message)}
         delayLongPress={350}
+        {...offersMore(() => openActions(message))}
         accessibilityRole="link"
         accessibilityLabel={preview.title ?? url}
         android_ripple={{ color: palette.hover }}
@@ -313,7 +318,7 @@ export function LinkCard({ url, message }: { url: string; message: Message }) {
               </Text>
             ) : null}
             {preview.title ? (
-              <Text style={[font.bodyStrong, { color: palette.accent }]} numberOfLines={2}>
+              <Text style={[font.bodyStrong, { color: palette.accentText }]} numberOfLines={2}>
                 {preview.title}
               </Text>
             ) : null}
@@ -326,7 +331,7 @@ export function LinkCard({ url, message }: { url: string; message: Message }) {
         </View>
         {showImage && !hidden ? (
           image ? (
-            <Image source={{ uri: image }} style={styles.cardImage} contentFit="cover" />
+            <Picture source={{ uri: image }} style={styles.cardImage} contentFit="cover" />
           ) : (
             <View style={[styles.cardImage, styles.center, { backgroundColor: palette.hover }]}>
               <Icon name="image" size={20} color={palette.textMuted} />
@@ -453,8 +458,9 @@ export function LinkedGif({ url, message }: { url: string; message: Message }) {
     <Pressable
       onPress={() => openLink(store, url)}
       onLongPress={() => openActions(message)}
+      {...offersMore(() => openActions(message))}
       accessibilityRole="imagebutton"
-      accessibilityLabel={url}
+      accessibilityLabel={`${t('mobile.conversation.gif')}, ${new URL(url).hostname}`}
       style={[styles.gif, { alignSelf: side }]}
     >
       {path?.endsWith('.mp4') ? (
@@ -467,11 +473,10 @@ export function LinkedGif({ url, message }: { url: string; message: Message }) {
           measure={measure}
         />
       ) : path ? (
-        <Image
+        <Picture
           source={{ uri: `file://${path}` }}
           style={[styles.gifImage, { width, aspectRatio: aspect }]}
           contentFit="cover"
-          autoplay
           onLoad={(event) => measure(event.source)}
         />
       ) : (
@@ -516,7 +521,7 @@ const styles = StyleSheet.create({
   // A long reaction (a shortcode, say) is cut short within the message's width; its
   // accessibility label keeps all of it.
   chip: {
-    height: 28,
+    minHeight: 28,
     minWidth: 40,
     maxWidth: '100%',
     paddingHorizontal: 8,

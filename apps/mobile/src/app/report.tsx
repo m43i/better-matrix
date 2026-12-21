@@ -107,7 +107,7 @@ export default function ReportScreen() {
         </ListSection>
       ) : null}
       {error ? (
-        <Text testID="report-error" style={[font.meta, styles.note, { color: palette.danger }]}>
+        <Text testID="report-error" style={[font.meta, styles.note, { color: palette.dangerText }]}>
           {error}
         </Text>
       ) : null}

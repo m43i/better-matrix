@@ -1,10 +1,10 @@
 // Files waiting to be sent, above the field: a thumbnail for pictures, an icon and name for
 // anything else (a picture that can't be decoded included), each with a button that takes it out.
 
-import { Image } from 'expo-image';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Picture } from '../Picture';
 import { t } from '../../i18n';
 import type { PendingAttachment } from '../../state/composer';
 import { font } from '../../theme/palette';
@@ -41,7 +41,7 @@ export function Attachments({
           testID={`composer-attachment-${attachment.name}`}
         >
           {attachment.kind === 'image' && !broken.has(attachment.path) ? (
-            <Image
+            <Picture
               source={{ uri: attachment.uri }}
               style={[styles.thumb, { backgroundColor: palette.surface }]}
               contentFit="cover"

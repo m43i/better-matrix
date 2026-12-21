@@ -109,7 +109,9 @@ function PromptDialog({ asking: { options, resolve } }: { asking: Asking }) {
         style={[styles.scrim, { backgroundColor: palette.scrim }]}
       >
         <View style={[styles.card, { backgroundColor: palette.bg }]} testID="prompt">
-          <Text style={[font.header, { color: palette.text }]}>{options.title}</Text>
+          <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
+            {options.title}
+          </Text>
           {options.message ? (
             <Text style={[font.body, { color: palette.textMuted }]}>{options.message}</Text>
           ) : null}

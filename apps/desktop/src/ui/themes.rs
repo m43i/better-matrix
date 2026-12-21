@@ -4,7 +4,9 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, row, text, text_input};
 
-use super::components::{ButtonKind, button, closable_dialog, field_input, icon_button, select_button, switch_row};
+use super::components::{
+    ButtonKind, button, closable_dialog, field_input, heading, icon_button, select_button, switch_row,
+};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf, tp};
@@ -249,7 +251,7 @@ fn section(title: &str, end: Option<El>, content: El, p: &Palette) -> El {
                 .w_full()
                 .min_h(36.0)
                 .center_y()
-                .child(text(title.to_owned()).font(font::HEADER).color(p.text).grow(1.0).min_w(0.0))
+                .child(heading(text(title.to_owned()).font(font::HEADER).color(p.text), 1).grow(1.0).min_w(0.0))
                 .children(end),
         )
         .child(content)
@@ -318,7 +320,11 @@ pub fn editor(s: &State, editor: &ThemeEditor, p: &Palette) -> El {
         .child(colors)
         .children(editor.unreadable().map(|mode| {
             let mode = if mode.dark() { t!("appearance.dark") } else { t!("appearance.light") };
-            text(tf!("theme.unreadable", mode = mode)).key("theme-unreadable").font(font::META).color(p.danger).wrap()
+            text(tf!("theme.unreadable", mode = mode))
+                .key("theme-unreadable")
+                .font(font::META)
+                .color(p.danger_text)
+                .wrap()
         }))
         .child(css(editor, p));
     let mut buttons = Vec::new();
@@ -401,7 +407,7 @@ fn color_row(editor: &ThemeEditor, role: Role, p: &Palette) -> El {
         .radius(7.0)
         .fill(color.unwrap_or(Color::TRANSPARENT))
         .border(1.0, p.divider)
-        .children(color.is_none().then(|| icon(&icons::ALERT, 16.0).color(p.danger)));
+        .children(color.is_none().then(|| icon(&icons::ALERT, 16.0).color(p.danger_text)));
     let field = field_input(edit, "#000000", p)
         .key(format!("theme-color-{}", role.token()))
         .label(role.label())
@@ -467,7 +473,7 @@ fn css(editor: &ThemeEditor, p: &Palette) -> El {
         text(said)
             .key("theme-css-result")
             .font(font::META)
-            .color(if used == 0 { p.danger } else { p.text_muted })
+            .color(if used == 0 { p.danger_text } else { p.text_muted })
             .wrap()
     });
     section = section.child(text(t!("theme.css_hint")).font(font::META).color(p.text_muted).wrap()).child(field).child(

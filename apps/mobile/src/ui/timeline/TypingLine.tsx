@@ -57,7 +57,13 @@ export function TypingLine({ account, roomId }: { account: AccountId; roomId: st
 }
 
 const styles = StyleSheet.create({
-  line: { height: 22, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
+  line: {
+    minHeight: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+  },
   faces: { flexDirection: 'row' },
   face: { borderWidth: 1.5, borderRadius: FACE, overflow: 'hidden' },
   text: { flexShrink: 1 },

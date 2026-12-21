@@ -468,7 +468,7 @@ function Run({ text, marks }: { text: string; marks: Marks }) {
     fontWeight: marks.bold ? '700' : undefined,
     fontStyle: marks.italic ? 'italic' : undefined,
     textDecorationLine: decoration || undefined,
-    color: marks.link ? palette.accent : undefined,
+    color: marks.link ? palette.accentText : undefined,
     ...(marks.code ? { fontFamily: MONO, fontSize: 14, backgroundColor: palette.surface } : null),
   };
 
@@ -508,7 +508,7 @@ function Pill({ inline }: { inline: Extract<Inline, { type: 'mention' }> }) {
       onPress={() => openMention(store, account, timelineKey.room_id, inline, shown)}
       style={{
         fontWeight: '600',
-        color: me ? palette.mention : palette.accent,
+        color: me ? palette.mentionText : palette.accentText,
         backgroundColor: me ? `${palette.mention}26` : `${palette.accent}1f`,
       }}
     >
@@ -524,7 +524,7 @@ const styles = StyleSheet.create({
   codeHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 30,
+    minHeight: 30,
     paddingLeft: 10,
     paddingRight: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,

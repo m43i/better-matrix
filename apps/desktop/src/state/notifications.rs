@@ -13,7 +13,7 @@ use matrix_core::{
     AccountId, Command, IncomingCall, Location, MediaRef, Message, MessageContent, Notification, NotificationKind,
     RequestId, TimelineKey,
 };
-use rune::Tx;
+use rune::{LiveRegion, Tx};
 
 use super::accounts::attention_count;
 use super::{AVATAR_SIZE, Composer, DesktopNotifications, Purpose, State};
@@ -342,6 +342,7 @@ impl State {
     /// notification, which shows the messages unseen there and posts once a burst of them (a
     /// laptop waking to a backlog) is over, rather than one popping up after another.
     pub(super) fn notify_message(&mut self, notification: Notification, tx: &mut Tx) {
+        self.announce_message(&notification, tx);
         let (account, room_id) = (notification.account, notification.room_id);
         if !self.should_notify(&room_id) {
             self.conversation_seen(&account, &room_id);
@@ -364,6 +365,18 @@ impl State {
         }
         if let Some((toast, avatar)) = self.conversation_toast(&account, &room_id) {
             self.post_toast(toast, avatar.map(|media| (account, media)), HeldToasts::BURST, tx);
+        }
+    }
+
+    /// Tells a screen reader of a message that arrived in a conversation a window in front shows:
+    /// the words stand on screen, where only sighted people notice them. Another account in the
+    /// room hears the same message, so only the one it is open through says it.
+    fn announce_message(&self, notification: &Notification, tx: &mut Tx) {
+        let room = TimelineKey::room(&notification.room_id);
+        if self.focused_on(&notification.account, &room) {
+            let sender = self.settings.person_name(&notification.sender_name);
+            // Never one to one: the conversation may have been left meanwhile, so it says by whom.
+            tx.announce(message_line(notification.kind, false, &sender, &notification.body), LiveRegion::Polite);
         }
     }
 

@@ -127,6 +127,7 @@ function StickerTab({
         <View style={[styles.search, { backgroundColor: palette.surface }]}>
           <Icon name="search" size={18} color={palette.textMuted} />
           <TextInput
+            accessibilityLabel={t('mobile.stickers.search')}
             testID="sticker-search"
             value={query}
             onChangeText={setQuery}
@@ -165,7 +166,10 @@ function StickerTab({
           keyExtractor={(row, index) => `${index}-${row[0]?.url ?? ''}`}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => (
-            <Text style={[font.section, styles.header, { color: palette.textMuted }]}>
+            <Text
+              accessibilityRole="header"
+              style={[font.section, styles.header, { color: palette.textMuted }]}
+            >
               {section.title}
             </Text>
           )}

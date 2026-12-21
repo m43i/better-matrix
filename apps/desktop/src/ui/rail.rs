@@ -6,7 +6,7 @@
 use crate::i18n::{t, tf};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{account_avatar, media_avatar, status_dot, unread_dot, when};
+use super::components::{account_avatar, media_avatar, opens_menu, status_dot, unread_dot, when};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::platform::updates::Upgrade;
@@ -30,7 +30,9 @@ const UPDATE_BUTTON: &str = "rail-update";
 pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette, cx: &rune::Cx<State>) -> El {
     let update = s.update.release();
     let bottom = TILE + ACTION_GAP + EDGE + if update.is_some() { TILE + ACTION_GAP } else { 0.0 };
-    let mut scopes = col().w_full().gap(GAP).items_center();
+    // One Tab stop, on the scope that is open; the arrow keys go through the others.
+    let mut scopes =
+        col().w_full().gap(GAP).items_center().focus_group().focus_group_axis(rune::FocusGroupAxis::Vertical);
     if let Some(account) = account {
         let current = s.active_scope();
         let home = el()
@@ -117,6 +119,8 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette, cx: &rune::Cx
             .role("button")
             .cursor(rune::Cursor::Pointer)
             .label(tf!("rail.switch_account", name = s.settings.person_name(&account.summary.display_name)))
+            .description(account_description(s, account, cx.unix_ms().max(0) as u64))
+            .expanded(open)
             .focusable(true)
             .on_press(|s: &mut State| s.toggle_popover(Popover::AccountSwitcher))
             .child(status_dot(account.status, 14.0, p.rail_bg, p).absolute(TILE - 10.0, TILE - 10.0));
@@ -148,6 +152,8 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette, cx: &rune::Cx
 
     let mut rail = el()
         .key("rail")
+        .role("navigation")
+        .label(t!("a11y.spaces"))
         .w(WIDTH)
         .h_full()
         .fill(p.rail_bg)
@@ -185,11 +191,24 @@ pub fn rail(s: &State, account: Option<&AccountData>, p: &Palette, cx: &rune::Cx
                 .help(label)
                 .focusable(true)
                 .disabled(installing)
-                .child(icon(if installing { &icons::PACKAGE } else { &icons::UPDATE }, 20.0).color(p.accent))
+                .child(icon(if installing { &icons::PACKAGE } else { &icons::UPDATE }, 20.0).color(p.accent_text))
                 .on_press(State::install_update),
         );
     }
     rail
+}
+
+/// What the account button's marks say, for a screen reader: the user's status, their status
+/// message, and whether another account has something new.
+fn account_description(s: &State, account: &AccountData, now: u64) -> String {
+    let status = match account.status {
+        matrix_core::Status::Online => t!("status.online"),
+        matrix_core::Status::Away => t!("status.away"),
+        matrix_core::Status::Hidden => t!("status.hidden"),
+    };
+    let message = account.live_status_message(now);
+    let unread = s.other_accounts_unread().then(|| t!("a11y.other_unread"));
+    [Some(status), message, unread].into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
 /// The account button's hover text while a status message is set: the message, then when it
@@ -237,7 +256,6 @@ fn scope_slot(
     p: &Palette,
 ) -> El {
     let selected = &scope == current;
-    let scope_for_menu = scope.clone();
     let key = match &scope {
         Scope::Home => "scope-home".to_owned(),
         Scope::Space(id) => format!("scope-{id}"),
@@ -248,21 +266,20 @@ fn scope_slot(
         tile.opacity(0.8)
     });
     if !selected && account.has_unread(&scope) {
-        slot = slot.child(unread_dot(TILE, p.rail_bg, p));
+        slot = slot.child(unread_dot(TILE, p.rail_bg, p)).description(t!("a11y.unread"));
     }
-    slot.role("button")
-        .cursor(rune::Cursor::Pointer)
-        .label(name.to_owned())
-        .focusable(true)
-        .on_secondary_press({
-            let scope = scope_for_menu;
-            move |s: &mut State, _, _| {
-                if let Scope::Space(id) = &scope {
-                    s.toggle_popover(Popover::SpaceMenu(id.clone()));
-                }
-            }
-        })
-        .on_press(crate::state::navigate(move |s| s.select_scope(scope.clone())))
+    if selected {
+        slot = slot.current(rune::Current::Page).focus_selected(true);
+    }
+    let slot = slot.role("button").cursor(rune::Cursor::Pointer).label(name.to_owned()).focusable(true);
+    let slot = match &scope {
+        Scope::Home => slot,
+        Scope::Space(id) => {
+            let id = id.clone();
+            opens_menu(slot, move |s, _, _| s.toggle_popover(Popover::SpaceMenu(id.clone())))
+        }
+    };
+    slot.on_press(crate::state::navigate(move |s| s.select_scope(scope.clone())))
 }
 
 /// A space's menu on the rail: rename it (when the user may), or leave it.
@@ -292,7 +309,14 @@ pub fn space_menu(account: &AccountData, space_id: &str, p: &Palette) -> El {
             .key("space-leave")
             .on_press(move |s: &mut State| s.ask_to_leave_space(&id)),
     );
-    super::components::popover(panel, format!("scope-{space_id}"), rune::Side::Right, rune::Align::Start, 8.0)
+    super::components::popover_menu(
+        panel,
+        t!("a11y.show_menu"),
+        format!("scope-{space_id}"),
+        rune::Side::Right,
+        rune::Align::Start,
+        8.0,
+    )
 }
 
 /// How to install the offered release where the app can't install it itself: the terminal

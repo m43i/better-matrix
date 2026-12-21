@@ -219,7 +219,7 @@ pub fn widgets_menu(account: &AccountData, room: &RoomSummary, p: &Palette) -> E
                 .key("widget-add")
                 .on_press(move |s: &mut State| s.start_add_widget(&room_id))
         }));
-    super::components::popover(panel, WIDGETS_MENU, rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover_menu(panel, t!("widgets.menu"), WIDGETS_MENU, rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 /// One widget's row, as plain as a member's: its picture, name and host, then `trailing`. The
@@ -237,7 +237,6 @@ fn row_with(widget: &Widget, glyph: &'static rune::Icon, trailing: Vec<El>, p: &
         .role("button")
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .label(widget.name.clone())
         .child(
             el().size(36.0, 36.0)
                 .radius(18.0)

@@ -50,7 +50,7 @@ export default function RoomLogScreen() {
           reachedStart ? undefined : (
             <View style={styles.footer}>
               {error !== null ? (
-                <Text style={[font.meta, styles.error, { color: palette.danger }]}>
+                <Text style={[font.meta, styles.error, { color: palette.dangerText }]}>
                   {t('timeline.history_failed')}
                 </Text>
               ) : null}

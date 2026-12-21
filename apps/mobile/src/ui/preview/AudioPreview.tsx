@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 
+import { offersMore } from '../a11y';
 import { t } from '../../i18n';
 import { cyclePlaybackSpeed } from '../../state/actions/core';
 import { fetchOriginal } from '../../state/actions/timeline';
@@ -252,7 +253,9 @@ function AudioFace({
           <Pressable
             onLongPress={onLongPress}
             delayLongPress={350}
-            accessibilityLabel={title}
+            {...(onLongPress ? offersMore(onLongPress) : null)}
+            accessible
+            accessibilityRole="text"
             style={styles.artwork}
           >
             <View style={[styles.tile, { backgroundColor: `${palette.accent}33` }]}>
@@ -335,7 +338,7 @@ function AudioFace({
             hitSlop={8}
             style={({ pressed }) => [
               styles.play,
-              { backgroundColor: palette.accent, opacity: pressed ? 0.8 : 1 },
+              { backgroundColor: palette.accentFill, opacity: pressed ? 0.8 : 1 },
             ]}
             testID="preview-audio-play"
           >
@@ -417,7 +420,7 @@ const styles = StyleSheet.create({
   },
   speed: {
     minWidth: SIDE,
-    height: 32,
+    minHeight: 32,
     paddingHorizontal: 8,
     borderRadius: 16,
     alignItems: 'center',

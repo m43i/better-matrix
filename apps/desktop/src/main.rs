@@ -2925,20 +2925,27 @@ mod tests {
             s.open_settings();
         });
         let key = format!("room-{ROOM}");
-        let label = |rt: &Runtime<State>| {
-            rt.elements()
-                .into_iter()
-                .find(|element| element.key.as_deref() == Some(&key))
-                .and_then(|element| element.label)
+        // The settings cover the sidebar, so this reads what the row shows under them.
+        let name = |rt: &mut Runtime<State>| -> Vec<String> {
+            let [x, y, width, height] = rt.presented(&key).expect("the row").0;
+            let drawn = rt.frame_snapshot(0.0);
+            let texts = drawn.snapshot.commands.iter().filter_map(|command| match command {
+                rune::PaintCommand::Text(run) => Some((run.baseline_origin, run.display.to_string())),
+                _ => None,
+            });
+            texts
+                .filter(|([left, base], _)| *left > x && *left < x + width && *base > y && *base < y + height)
+                .map(|(_, text)| text)
+                .collect()
         };
-        assert_eq!(label(&rt).as_deref(), Some("Hopper, Grace"));
+        assert!(name(&mut rt).contains(&"Hopper, Grace".to_owned()));
         press(&mut rt, "select-name-format");
         press(&mut rt, "name-format-comma_to_space");
-        assert_eq!(label(&rt).as_deref(), Some("Grace Hopper"));
+        assert!(name(&mut rt).contains(&"Grace Hopper".to_owned()));
         assert_eq!(rt.state.active_account().unwrap().room(ROOM).unwrap().name, "Hopper, Grace");
         press(&mut rt, "select-name-format");
         press(&mut rt, "name-format-as_set");
-        assert_eq!(label(&rt).as_deref(), Some("Hopper, Grace"));
+        assert!(name(&mut rt).contains(&"Hopper, Grace".to_owned()));
     }
 
     #[test]
@@ -3190,13 +3197,10 @@ mod tests {
     #[test]
     fn an_unseen_entry_should_say_it_is_new() {
         let rt = runtime(demo::seed);
-        let label = |key: &str| {
-            let found = rt.elements().into_iter().find(|element| element.key.as_deref() == Some(key));
-            found.and_then(|element| element.label).unwrap_or_default()
-        };
-        let (mention, reaction) = (label("activity-$activity-mention"), label("activity-$activity-reaction"));
-        assert!(mention.starts_with("Grace Hopper mentioned you in general, "), "{mention}");
-        assert!(mention.ends_with(", New") && !reaction.ends_with("New"), "{mention}; {reaction}");
+        let name = |key: &str| ui::a11y::said::name(&rt, key);
+        let (mention, reaction) = (name("activity-$activity-mention"), name("activity-$activity-reaction"));
+        assert!(mention.starts_with("Grace Hopper mentioned you in general "), "{mention}");
+        assert!(mention.ends_with(" New") && !reaction.ends_with("New"), "{mention}; {reaction}");
     }
 
     #[test]
@@ -3205,10 +3209,9 @@ mod tests {
         let entries = &rt.state.active_account().expect("Ada").activity;
         let entry = entries.iter().find(|entry| entry.event_id == "$activity-reaction").expect("a reaction");
         let matrix_core::ActivityKind::Reaction { key } = &entry.kind else { panic!("a reaction") };
-        let said = format!("Alan Turing reacted to your message in general, {key}, {}, ", entry.body);
-        let row = rt.elements().into_iter().find(|row| row.key.as_deref() == Some("activity-$activity-reaction"));
-        let when = row.and_then(|row| row.label).and_then(|label| label.strip_prefix(&said).map(str::to_owned));
-        assert!(when.is_some_and(|when| !when.is_empty()), "{said}");
+        let said = format!("Alan Turing reacted to your message in general {key} {} ", entry.body);
+        let name = ui::a11y::said::name(&rt, "activity-$activity-reaction");
+        assert!(name.strip_prefix(&said).is_some_and(|when| !when.is_empty()), "{name}");
     }
 
     #[test]

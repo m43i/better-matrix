@@ -38,6 +38,7 @@ mod tests;
 pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> El {
     let backdrop = el()
         .key("preview-backdrop")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -147,7 +148,7 @@ pub fn preview(s: &State, preview: &Preview, window: [f32; 2], p: &Palette) -> E
                         .fill(p.surface)
                         .border(1.0, p.divider)
                         .center()
-                        .child(icon(&icons::AUDIO, 44.0).color(p.accent)),
+                        .child(icon(&icons::AUDIO, 44.0).color(p.accent_text)),
                 )
                 .child(audio_player("preview", &preview.attachment, &clips, AUDIO_WIDTH.min(width), p))
         }
@@ -294,6 +295,8 @@ fn strip(s: &State, preview: &Preview, window_width: f32, p: &Palette) -> El {
             .clip_rounded(8.0)
             .center()
             .role("button")
+            .focusable(true)
+            .checked(current)
             .label(attachment.name.clone())
             .cursor(rune::Cursor::Pointer)
             .opacity(if current { 1.0 } else { 0.6 })

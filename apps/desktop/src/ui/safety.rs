@@ -52,7 +52,7 @@ fn checkbox(label: &str, checked: bool, enabled: bool, p: &Palette) -> El {
     let mut tick =
         el().size(18.0, 18.0).radius(4.0).center().border(2.0, if checked { p.accent } else { p.text_muted });
     if checked {
-        tick = tick.fill(p.accent).child(icon(&icons::CHECK, 14.0).color(p.on_accent));
+        tick = tick.fill(p.accent_fill).child(icon(&icons::CHECK, 14.0).color(p.on_accent));
     }
     row()
         .key("report-ignore")

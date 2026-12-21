@@ -3,7 +3,7 @@
 
 use rune::{Color, El, col, el, icon, row, text};
 
-use super::components::{ButtonKind, button, dialog, field_input};
+use super::components::{ButtonKind, button, dialog, field_input, heading};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
@@ -26,7 +26,7 @@ pub fn dialog_for(s: &State, p: &Palette) -> El {
         content = content.child(text(t!("location.searching")).font(font::META).color(p.text_muted));
     }
     if let Some(error) = &form.error {
-        content = content.child(text(error.clone()).font(font::META).color(p.danger).wrap());
+        content = content.child(super::components::problem(error, p).font(font::META));
     }
     if let Some(places) = &form.places {
         if places.is_empty() {
@@ -51,7 +51,7 @@ pub fn dialog_for(s: &State, p: &Palette) -> El {
                     .checked(chosen)
                     .focusable(true)
                     .cursor(rune::Cursor::Pointer)
-                    .child(icon(&icons::MAP_PIN, 16.0).color(if chosen { p.accent } else { p.text_muted }))
+                    .child(icon(&icons::MAP_PIN, 16.0).color(if chosen { p.accent_text } else { p.text_muted }))
                     .child(
                         text(place.name.clone())
                             .font(font::BODY)
@@ -241,7 +241,12 @@ pub fn viewer(s: &State, viewer: &MapViewer, window: [f32; 2], p: &Palette) -> E
         .gap(4.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .child(text(t!("location.viewer_title")).font(font::HEADER).color(p.text).grow(1.0).min_w(0.0).truncate())
+        .child(
+            heading(text(t!("location.viewer_title")).font(font::HEADER).color(p.text), 1)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
         .children(link.map(|link| {
             super::components::icon_button(&icons::EXTERNAL, t!("location.open"), false, p.text_muted, p)
                 .key("map-external")
@@ -312,6 +317,7 @@ fn moving_map(
         let [x, y] = place((frame.latitude, frame.longitude));
         let (w, h) = (frame.width as f32, frame.height as f32);
         el().key(format!("map-frame-{}", frame.key(p.dark)))
+            .a11y_hidden()
             .size(w, h)
             .absolute(x - w / 2.0, y - h / 2.0)
             .scale((zoom - f64::from(frame.zoom)).exp2() as f32)
@@ -319,6 +325,8 @@ fn moving_map(
     };
     let mut map = el()
         .key("map-viewport")
+        .role("group")
+        .label(t!("a11y.map"))
         .w_full()
         .h_full()
         .cursor(if viewer.drag == (0.0, 0.0) { rune::Cursor::Grab } else { rune::Cursor::Grabbing })
@@ -508,6 +516,8 @@ fn person_row(s: &State, viewer: &MapViewer, pin: &MapPin<'_>, focused: bool, no
         .flatten()
         .map(|request| stop_button(request, p));
     let sender = message.sender_id.clone();
+    let fill = p.accent.alpha(0.12);
+    let said = if focused { p.on(fill) } else { *p };
     let row = row()
         .key(format!("map-person-{}", message.event_id))
         .w_full()
@@ -516,20 +526,19 @@ fn person_row(s: &State, viewer: &MapViewer, pin: &MapPin<'_>, focused: bool, no
         .gap(10.0)
         .center_y()
         .radius(8.0)
-        .fill(if focused { p.accent.alpha(0.12) } else { Color::TRANSPARENT })
+        .fill(if focused { fill } else { Color::TRANSPARENT })
         .hover(p.hover)
         .role("button")
-        .label(name.clone())
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .child(el().size(32.0, 32.0).clip_rounded(16.0).child(face))
         .child(
-            col().grow(1.0).min_w(0.0).child(text(name).font(font::BODY_STRONG).color(p.text).truncate()).child(
+            col().grow(1.0).min_w(0.0).child(text(name).font(font::BODY_STRONG).color(said.text).truncate()).child(
                 row()
                     .gap(4.0)
                     .center_y()
-                    .children(pin.live(now).then(|| icon(&icons::MAP_PIN, 12.0).color(p.accent)))
-                    .child(text(detail).font(font::META).color(p.text_muted).truncate().shrink()),
+                    .children(pin.live(now).then(|| icon(&icons::MAP_PIN, 12.0).color(said.accent_text)))
+                    .child(text(detail).font(font::META).color(said.text_muted).truncate().shrink()),
             ),
         )
         .children(stop)

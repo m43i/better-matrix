@@ -4,7 +4,7 @@
 use matrix_core::{RoomSummary, TimelineKey};
 use rune::{Cx, El, col, row, text};
 
-use super::components::icon_button;
+use super::components::{heading, icon_button};
 use super::composer::composer;
 use super::icons;
 use super::room::inline_name;
@@ -35,7 +35,7 @@ pub fn thread_panel(
             col()
                 .grow(1.0)
                 .min_w(0.0)
-                .child(text(t!("thread.title")).font(font::HEADER).color(p.text))
+                .child(heading(text(t!("thread.title")).font(font::HEADER).color(p.text), 2))
                 .child(text(inline_name(room, &s.settings)).font(font::META).color(p.text_muted).truncate()),
         )
         .child(

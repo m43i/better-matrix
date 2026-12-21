@@ -3,6 +3,7 @@
 // using it, so both platforms always have a glyph.
 
 import { type AndroidSymbol, type SFSymbol, SymbolView } from 'expo-symbols';
+import { Platform, useWindowDimensions } from 'react-native';
 
 export const icons = {
   unpin: { ios: 'pin.slash', android: 'keep_off' },
@@ -169,13 +170,16 @@ export function Icon({
   color: string;
   weight?: 'regular' | 'semibold' | 'bold';
 }) {
+  const { fontScale } = useWindowDimensions();
+
   return (
     <SymbolView
       name={icons[name]}
-      size={size}
+      // Android draws a symbol as text, which the system's text size would grow out of its box.
+      size={Platform.OS === 'android' ? size / fontScale : size}
       tintColor={color}
       weight={weight}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
     />
   );
 }

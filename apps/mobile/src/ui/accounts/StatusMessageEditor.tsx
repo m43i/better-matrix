@@ -296,7 +296,7 @@ export function StatusMessageEditor({ account }: { account: AccountData }) {
       ) : null}
       <View style={styles.actions}>
         {error ? (
-          <Text accessibilityRole="alert" style={[font.body, { color: palette.danger }]}>
+          <Text accessibilityRole="alert" style={[font.body, { color: palette.dangerText }]}>
             {error}
           </Text>
         ) : null}

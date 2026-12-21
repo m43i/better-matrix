@@ -1,11 +1,11 @@
 // Name a local picture or a received emoji before adding it to the personal pack.
 import type { MediaRef } from '@better-matrix/matrix-native/types';
-import { Image } from 'expo-image';
 import { useNavigation } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { Picture } from '../Picture';
 import { t } from '../../i18n';
 import { addEmoji } from '../../state/actions/stickers';
 import type { PendingAttachment } from '../../state/composer';
@@ -50,7 +50,9 @@ export function SaveEmojiRow({
   return (
     <>
       <ListRow
-        leading={<Image source={{ uri }} style={{ width: 22, height: 22 }} contentFit="contain" />}
+        leading={
+          <Picture source={{ uri }} style={{ width: 22, height: 22 }} contentFit="contain" />
+        }
         title={t('actions.add_to_emoji')}
         chevron={false}
         testID={`save-emoji-${media}`}
@@ -126,7 +128,7 @@ export function EmojiUpload({
         {t(received ? 'actions.add_to_emoji' : 'emoji.add')}
       </Text>
       <View style={{ alignItems: 'center', gap: 6 }}>
-        <Image
+        <Picture
           source={{ uri: picture.uri }}
           style={{ width: 96, height: 96 }}
           contentFit="contain"

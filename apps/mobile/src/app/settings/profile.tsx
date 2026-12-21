@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { pathOf } from '../../engine/boot';
+import { pathOf } from '../../engine/paths';
 import { t } from '../../i18n';
 import { usePersonName } from '../../ui/displayNames';
 import {

@@ -2,7 +2,7 @@
 // compose these and read colours from the palette; platform conventions (ripple on Android,
 // highlight on iOS, grouped lists) live here so screens don't branch on the platform.
 
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -14,9 +14,12 @@ import {
   type TextInputProps,
   View,
   type ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 
+import { tp } from '../i18n';
 import { font } from '../theme/palette';
+import { announce, control, offersMore } from './a11y';
 import { Icon, type IconName } from './icons';
 import { usePalette } from './theme';
 import { Toggle } from './Toggle';
@@ -24,12 +27,23 @@ import { Toggle } from './Toggle';
 /** Android draws Material's forms where iOS draws its own (list sections, choices). */
 const ANDROID = Platform.OS === 'android';
 
-/** A pressable surface with the platform's press feedback. */
+/** The least a control's tap area measures a side: Material's 48 dp, over iOS's 44 pt. */
+const MIN_TARGET = 48;
+
+/**
+ * A pressable surface with the platform's press feedback. A long press's choices are an action
+ * for screen readers too. Its words name it: `accessibilityLabel` only where they don't.
+ */
 export function Touchable({
   style,
   children,
+  onLongPress,
   ...props
-}: PressableProps & { style?: ViewStyle; children: ReactNode }) {
+}: Omit<PressableProps, 'onLongPress'> & {
+  style?: ViewStyle;
+  children: ReactNode;
+  onLongPress?: () => void;
+}) {
   const palette = usePalette();
 
   return (
@@ -39,6 +53,8 @@ export function Touchable({
         style,
         Platform.OS === 'ios' && pressed ? { backgroundColor: palette.hover } : null,
       ]}
+      {...(onLongPress ? offersMore(() => onLongPress()) : null)}
+      onLongPress={onLongPress}
       {...props}
     >
       {children}
@@ -75,9 +91,9 @@ export function Button({
 
   const bg =
     kind === 'primary'
-      ? palette.accent
+      ? palette.accentFill
       : kind === 'danger'
-        ? palette.danger
+        ? palette.dangerFill
         : kind === 'secondary'
           ? palette.surface
           : 'transparent';
@@ -86,7 +102,7 @@ export function Button({
     kind === 'primary' || kind === 'danger'
       ? palette.onAccent
       : kind === 'plain'
-        ? palette.accent
+        ? palette.accentText
         : palette.text;
 
   const inactive = disabled || busy;
@@ -129,7 +145,10 @@ export const singleLine =
 
 export const compactInput = { ...singleLine, flex: 1, paddingVertical: 8, minHeight: 38 };
 
-/** A labelled text field with an optional hint or error below it. */
+/**
+ * A labelled text field with an optional hint or error below it. A screen reader hears all three
+ * on the field, so it doesn't meet them again beside it, and an error as it comes.
+ */
 export function TextField({
   label,
   hint,
@@ -137,11 +156,21 @@ export function TextField({
   ...input
 }: TextInputProps & { label?: string; hint?: string; error?: string | null }) {
   const palette = usePalette();
+  const below = error || hint;
+  useEffect(() => {
+    if (error) announce(error);
+  }, [error]);
 
   return (
     <View style={styles.field}>
-      {label ? <Text style={[font.section, { color: palette.text }]}>{label}</Text> : null}
+      {label ? (
+        <Text aria-hidden style={[font.section, { color: palette.text }]}>
+          {label}
+        </Text>
+      ) : null}
       <TextInput
+        accessibilityLabel={label ?? input.placeholder}
+        accessibilityHint={below || undefined}
         placeholderTextColor={palette.textMuted}
         selectionColor={palette.accent}
         {...input}
@@ -156,10 +185,13 @@ export function TextField({
           input.style,
         ]}
       />
-      {error ? (
-        <Text style={[font.meta, { color: palette.danger }]}>{error}</Text>
-      ) : hint ? (
-        <Text style={[font.meta, { color: palette.textMuted }]}>{hint}</Text>
+      {below ? (
+        <Text
+          aria-hidden
+          style={[font.meta, { color: error ? palette.dangerText : palette.textMuted }]}
+        >
+          {below}
+        </Text>
       ) : null}
     </View>
   );
@@ -172,8 +204,20 @@ export function Badge({ count, mention = false }: { count: number; mention?: boo
   if (count <= 0) return null;
 
   return (
-    <View style={[styles.badge, { backgroundColor: mention ? palette.mention : palette.accent }]}>
-      <Text style={[font.badge, { color: palette.onAccent }]} allowFontScaling={false}>
+    <View
+      accessibilityLabel={
+        mention ? tp('a11y.mentions', count) : tp('mobile.shell.unread_count', count)
+      }
+      style={[
+        styles.badge,
+        { backgroundColor: mention ? palette.mentionFill : palette.accentFill },
+      ]}
+    >
+      <Text
+        aria-hidden
+        style={[font.badge, { color: palette.onAccent }]}
+        maxFontSizeMultiplier={1.5}
+      >
         {count > 99 ? '99+' : count}
       </Text>
     </View>
@@ -199,10 +243,13 @@ export function ListSection({
     <View style={styles.section}>
       {title ? (
         <Text
+          accessibilityRole="header"
+          // Said as written: some screen readers spell capitals out.
+          accessibilityLabel={title}
           style={[
             styles.sectionTitle,
             font.section,
-            { color: ANDROID ? palette.accent : palette.textMuted },
+            { color: ANDROID ? palette.accentText : palette.textMuted },
           ]}
         >
           {ANDROID ? title : title.toUpperCase()}
@@ -229,12 +276,16 @@ export function ListSection({
   );
 }
 
+/** The text size, in times the usual, from which rows stack what stands side by side. */
+const LARGE_TEXT = 1.5;
+
 /**
  * One row of a list: an icon or avatar, a title and subtitle, and a value, switch or chevron. The
  * chevron is iOS's disclosure indicator; Material lists have none, so Android never draws it. A
  * row of a single choice (`selected` given) shows iOS's checkmark when chosen, or Material's
  * radio button on Android; a row of a multiple choice (`checked` given) the checkmark, or
- * Material's checkbox.
+ * Material's checkbox. For screen readers a row is one control saying all of it: a button, a
+ * radio button, a checkbox or a switch, or just its words when it does nothing.
  */
 export function ListRow({
   title,
@@ -273,7 +324,10 @@ export function ListRow({
   testID?: string;
 }) {
   const palette = usePalette();
-  const color = danger ? palette.danger : palette.text;
+  const color = danger ? palette.dangerText : palette.text;
+  // Large letters leave no room beside the title: it wraps, and the value goes under it.
+  const large = useWindowDimensions().fontScale >= LARGE_TEXT;
+  const beside = <Text style={[font.body, { color: palette.textMuted }]}>{value}</Text>;
 
   const body = (
     <View style={styles.row}>
@@ -282,16 +336,17 @@ export function ListRow({
           <Icon name={icon} size={22} color={danger ? palette.danger : palette.textMuted} />
         ) : null)}
       <View style={styles.rowText}>
-        <Text style={[font.body, { color }]} numberOfLines={titleLines}>
+        <Text style={[font.body, { color }]} numberOfLines={large ? 0 : titleLines}>
           {titleContent ?? title}
         </Text>
         {subtitle || subtitleContent ? (
-          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={2}>
+          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={large ? 0 : 2}>
             {subtitleContent ?? subtitle}
           </Text>
         ) : null}
+        {value && large ? beside : null}
       </View>
-      {value ? <Text style={[font.body, { color: palette.textMuted }]}>{value}</Text> : null}
+      {value && !large ? beside : null}
       {ANDROID && selected !== undefined ? (
         <Icon
           name={selected ? 'choiceOn' : 'choice'}
@@ -317,17 +372,41 @@ export function ListRow({
     </View>
   );
 
-  if (!onPress) return <View testID={testID}>{body}</View>;
+  if (toggle && !onPress)
+    return (
+      <View
+        testID={testID}
+        {...control('switch', () => toggle.onChange(!toggle.value))}
+        accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+        accessibilityState={{ checked: toggle.value }}
+      >
+        {/* The switch itself is the pointer's: Android would offer it a second time. */}
+        <View importantForAccessibility="no-hide-descendants">{body}</View>
+      </View>
+    );
+
+  if (!onPress) {
+    // What else stands in it may be a control of its own.
+    const words = !titleContent && !subtitleContent && !leading && !toggle;
+
+    return (
+      <View testID={testID} accessible={words}>
+        {body}
+      </View>
+    );
+  }
+
+  const chosen = checked ?? selected;
 
   return (
     <Touchable
       testID={testID}
       onPress={onPress}
       onLongPress={onLongPress}
-      accessibilityRole={checked === undefined ? 'button' : 'checkbox'}
-      accessibilityState={
-        checked !== undefined ? { checked } : selected === undefined ? undefined : { selected }
+      accessibilityRole={
+        checked !== undefined ? 'checkbox' : selected !== undefined ? 'radio' : 'button'
       }
+      accessibilityState={chosen === undefined ? undefined : { checked: chosen }}
     >
       {body}
     </Touchable>
@@ -365,11 +444,16 @@ export function EmptyState({
   return (
     <View style={styles.empty}>
       {loading ? (
-        <ActivityIndicator color={palette.textMuted} />
+        <ActivityIndicator color={palette.textMuted} aria-hidden />
       ) : icon ? (
         <Icon name={icon} size={40} color={palette.textMuted} />
       ) : null}
-      <Text style={[font.header, { color: palette.text, textAlign: 'center' }]}>{title}</Text>
+      <Text
+        accessibilityRole="header"
+        style={[font.header, { color: palette.text, textAlign: 'center' }]}
+      >
+        {title}
+      </Text>
       {body ? (
         <Text style={[font.body, { color: palette.textMuted, textAlign: 'center' }]}>{body}</Text>
       ) : null}
@@ -414,12 +498,9 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={expanded === undefined ? undefined : { expanded }}
-      // Screen readers reach the long press's choices as the button's own action.
-      accessibilityActions={onLongPress ? [{ name: 'longpress' }] : undefined}
-      onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === 'longpress') onLongPress?.();
-      }}
-      hitSlop={8}
+      {...(onLongPress ? offersMore(onLongPress) : null)}
+      // A small button still takes presses as large as a finger.
+      hitSlop={Math.max(8, (MIN_TARGET - size) / 2)}
       android_ripple={{ color: palette.hover, borderless: true, radius: size / 2 }}
       style={({ pressed }) => ({
         width: size,
@@ -460,7 +541,7 @@ const styles = StyleSheet.create({
   },
   badge: {
     minWidth: 20,
-    height: 20,
+    minHeight: 20,
     borderRadius: 10,
     paddingHorizontal: 6,
     alignItems: 'center',

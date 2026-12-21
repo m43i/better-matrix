@@ -2,7 +2,7 @@
 
 use rune::{El, ScrollSpec, SurfaceFit, col, el, row, text, text_input};
 
-use super::components::{ButtonKind, button, closable_dialog, dialog, labelled};
+use super::components::{ButtonKind, button, closable_dialog, dialog, labelled, labelled_group};
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
 use crate::platform::typst::RenderError;
@@ -34,7 +34,7 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
         .border(1.0, p.divider)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(source);
-    let mut content = col().w_full().gap(12.0).child(labelled(t!("typst.source"), editor, p));
+    let mut content = col().w_full().gap(12.0).child(labelled_group(t!("typst.source"), editor, p));
     match form.preview() {
         Some(TypstPreview::Rendering(_)) => {
             content = content.child(text(t!("typst.rendering")).font(font::BODY).color(p.text_muted));
@@ -56,11 +56,9 @@ pub fn form(s: &State, window_width: f32, p: &Palette) -> El {
         }
         Some(TypstPreview::Failed(error)) => {
             content = content.child(
-                text(error_message(error))
+                super::components::problem(&error_message(error), p)
                     .key("typst-error")
                     .w_full()
-                    .font(font::BODY)
-                    .color(p.danger)
                     .wrap_anywhere()
                     .selectable(true),
             );

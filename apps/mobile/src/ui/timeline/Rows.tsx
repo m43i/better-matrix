@@ -114,13 +114,15 @@ function HiddenEventLineView({ event }: { event: HiddenEvent }) {
 /** A rule with a label in its middle: date dividers, the "New" marker, a thread's replies. */
 export function Rule({ label, accent = false }: { label: string; accent?: boolean }) {
   const palette = usePalette();
-  const color = accent ? palette.mention : palette.textMuted;
+  const color = accent ? palette.mentionText : palette.textMuted;
   const line = accent ? palette.mention : palette.divider;
 
   return (
     <View style={styles.rule} accessibilityRole="header">
       <View style={[styles.line, { backgroundColor: line }]} />
-      <Text style={[font.section, { color }]}>{label}</Text>
+      <Text accessibilityRole="header" style={[font.section, { color }]}>
+        {label}
+      </Text>
       <View style={[styles.line, { backgroundColor: line }]} />
     </View>
   );
@@ -171,7 +173,7 @@ export function StartBlock() {
   return (
     <View style={styles.start}>
       <Avatar account={account} id={avatarId(room)} name={name} media={room.avatar} size={56} />
-      <Text style={[font.title, { color: palette.text }]}>
+      <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
         {room.kind === 'Group' ? `# ${name}` : name}
       </Text>
       <Text style={[font.body, { color: palette.textMuted }]}>
@@ -213,7 +215,7 @@ export function HistoryFailedRow({ error }: { error: string }) {
         accessibilityLabel={t('timeline.history_failed_detail', { error })}
         hitSlop={8}
       >
-        <Text style={[font.meta, { color: palette.accent, fontWeight: '600' }]}>
+        <Text style={[font.meta, { color: palette.accentText, fontWeight: '600' }]}>
           {t('common.try_again')}
         </Text>
       </Pressable>
@@ -248,6 +250,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 44,
+    minHeight: 44,
   },
 });

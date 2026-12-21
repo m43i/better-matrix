@@ -5,7 +5,9 @@
 
 use rune::{Color, El, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{ButtonKind, button, check_row, closable_dialog, field_input, labelled, switch_row};
+use super::components::{
+    ButtonKind, button, check_row, closable_dialog, field_input, heading, labelled, labelled_group, switch_row,
+};
 use super::icons;
 use super::stickers::pack_name;
 use super::theme::{Palette, font};
@@ -105,10 +107,11 @@ fn pack_list(s: &State, manager: &PackManager, packs: &[&ImagePack], p: &Palette
                 .radius(8.0)
                 .hover(p.hover)
                 .role("button")
+                .focusable(true)
                 .cursor(rune::Cursor::Pointer)
                 .label(t!("packs.new_pack"))
-                .child(icon(&icons::PLUS, 16.0).color(p.accent))
-                .child(text(t!("packs.new_pack")).font(font::BODY).color(p.accent))
+                .child(icon(&icons::PLUS, 16.0).color(p.accent_text))
+                .child(text(t!("packs.new_pack")).font(font::BODY).color(p.accent_text))
                 .on_press(State::start_new_pack),
         });
     }
@@ -134,7 +137,7 @@ fn detail(s: &State, manager: &PackManager, p: &Palette) -> El {
             .on_edit(|s: &mut State| s.pack_field(PackField::Name))
             .on_submit(|s: &mut State, _| s.rename_pack());
         let changed = manager.name.text.trim() != pack.name;
-        out = out.child(labelled(
+        out = out.child(labelled_group(
             t!("packs.name"),
             row().w_full().gap(8.0).center_y().child(name).child(
                 button(t!("packs.rename"), ButtonKind::Secondary, changed, p)
@@ -145,7 +148,7 @@ fn detail(s: &State, manager: &PackManager, p: &Palette) -> El {
         ));
     } else {
         out = out
-            .child(text(pack_name(pack)).font(font::HEADER).color(p.text))
+            .child(heading(text(pack_name(pack)).font(font::HEADER).color(p.text), 2))
             .child(text(t!("packs.read_only")).font(font::META).color(p.text_muted).wrap());
     }
     if matches!(pack.place, PackPlace::Room { .. }) {
@@ -187,7 +190,7 @@ fn detail(s: &State, manager: &PackManager, p: &Palette) -> El {
             .items_center()
             .radius(8.0)
             .py(4.0)
-            .label(image.body.clone())
+            .description(image.body.clone())
             .help(format!(":{}:", image.shortcode))
             .child(picture)
             .child(text(image.shortcode.clone()).font(font::META).color(p.text_muted).w(TILE - 8.0).truncate());
@@ -196,6 +199,7 @@ fn detail(s: &State, manager: &PackManager, p: &Palette) -> El {
             tile = tile
                 .hover(p.hover.alpha(p.hover.a * 2.0))
                 .role("button")
+                .focusable(true)
                 .cursor(rune::Cursor::Pointer)
                 .on_press(move |s: &mut State| s.open_pack_image(&code));
         }

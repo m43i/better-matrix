@@ -172,7 +172,7 @@ function Pill({
       hitSlop={6}
       style={({ pressed }) => [
         styles.pill,
-        { backgroundColor: palette.success, opacity: pressed ? 0.8 : 1 },
+        { backgroundColor: palette.successFill, opacity: pressed ? 0.8 : 1 },
       ]}
     >
       <Icon name={icon} size={16} color={palette.onAccent} />
@@ -187,7 +187,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 32,
+    minHeight: 32,
     paddingHorizontal: 12,
     borderRadius: 16,
   },

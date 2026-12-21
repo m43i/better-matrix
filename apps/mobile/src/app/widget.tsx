@@ -226,7 +226,9 @@ function AccessPrompt({
 
   return (
     <ScrollView contentContainerStyle={styles.terms} testID="widget-access">
-      <Text style={[font.header, { color: palette.text }]}>{title}</Text>
+      <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
+        {title}
+      </Text>
       <Text style={[font.body, { color: palette.textMuted }]}>{accessContext(access)}</Text>
       <Text style={[font.body, { color: palette.text }]}>{body}</Text>
       <Button testID="widget-access-confirm" title={action} onPress={onConfirm} />
@@ -247,7 +249,10 @@ function Terms({ policies, onAgree }: { policies: Policy[]; onAgree: () => void 
 
   return (
     <ScrollView contentContainerStyle={styles.terms} testID="widget-terms">
-      <Text style={[font.header, styles.padded, { color: palette.text }]}>
+      <Text
+        accessibilityRole="header"
+        style={[font.header, styles.padded, { color: palette.text }]}
+      >
         {t('mobile.widgets.terms_title')}
       </Text>
       <Text style={[font.body, styles.padded, { color: palette.textMuted }]}>

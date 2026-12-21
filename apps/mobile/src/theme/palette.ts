@@ -33,10 +33,35 @@ export interface Palette {
   danger: string;
   success: string;
   warning: string;
+  /**
+   * The signal colours as words: as chosen where they read on every ground words stand on, else
+   * as much lighter or darker as that takes. The plain ones are for graphics: lines, tints, icons.
+   */
+  accentText: string;
+  dangerText: string;
+  mentionText: string;
+  successText: string;
+  warningText: string;
+  /** The signal colours under white words and icons: as chosen where those read, else darker. */
+  accentFill: string;
+  dangerFill: string;
+  mentionFill: string;
+  successFill: string;
   /** Dimmed backdrop behind dialogs and the attachment preview. */
   scrim: string;
   dark: boolean;
 }
+
+/** A palette before its text and fill roles are worked out from it. */
+type Colors = Omit<Palette, `${Signal}Text` | `${Exclude<Signal, 'warning'>}Fill`>;
+
+type Signal = 'accent' | 'danger' | 'mention' | 'success' | 'warning';
+
+/** The contrast text needs against what it stands on (WCAG 2.2, 1.4.3). */
+export const TEXT_CONTRAST = 4.5;
+
+/** How strong a signal colour's tint gets behind words in it: a chip, a mention. */
+const TINT = 0.16;
 
 const common = {
   accent: '#3b82f6',
@@ -47,7 +72,7 @@ const common = {
   warning: '#efa831',
 };
 
-export const dark: Palette = {
+const darkColors: Colors = {
   railBg: '#0f0f0f',
   sidebarBg: '#171717',
   sidebarText: '#e5e5e5',
@@ -71,7 +96,7 @@ export const dark: Palette = {
   ...common,
 };
 
-export const light: Palette = {
+const lightColors: Colors = {
   railBg: '#f3f4f6',
   sidebarBg: '#f9fafb',
   sidebarText: '#333333',
@@ -95,7 +120,123 @@ export const light: Palette = {
   ...common,
 };
 
-/** A stable colour per Matrix ID, for avatars and sender names: the desktop's `identity_color`. */
+export const dark = palette(darkColors);
+
+export const light = palette(lightColors);
+
+/** The same with more contrast, as the system asks (the desktop's `with_more_contrast`). */
+export const darkContrast = palette(moreContrast(darkColors));
+
+export const lightContrast = palette(moreContrast(lightColors));
+
+function palette(colors: Colors): Palette {
+  const panes = [colors.bg, colors.surface, colors.bubble, colors.bubbleOwn];
+
+  const text = (color: string) =>
+    legible(color, [...panes, ...panes.map((pane) => over(color, TINT, pane))]);
+
+  const fill = (color: string) => legible(color, [colors.onAccent]);
+
+  return {
+    ...colors,
+    accentText: text(colors.accent),
+    dangerText: text(colors.danger),
+    mentionText: text(colors.mention),
+    successText: text(colors.success),
+    warningText: text(colors.warning),
+    accentFill: fill(colors.accent),
+    dangerFill: fill(colors.danger),
+    mentionFill: fill(colors.mention),
+    successFill: fill(colors.success),
+  };
+}
+
+/** Muted text, the time in a bubble and the dividers, drawn closer to the text they sit by. */
+function moreContrast(colors: Colors): Colors {
+  return {
+    ...colors,
+    textMuted: over(colors.text, 0.5, colors.textMuted),
+    bubbleMeta: over(colors.text, 0.5, colors.bubbleMeta),
+    sidebarTextMuted: over(colors.sidebarText, 0.5, colors.sidebarTextMuted),
+    divider: over(colors.text, 0.25, colors.divider),
+    sidebarDivider: over(colors.sidebarText, 0.25, colors.sidebarDivider),
+  };
+}
+
+function channels(hex: string): [number, number, number] {
+  const value = parseInt(hex.slice(1, 7), 16);
+
+  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
+}
+
+function hexOf(rgb: readonly number[]): string {
+  return `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** `color` at `alpha` laid over the opaque `ground`. */
+export function over(color: string, alpha: number, ground: string): string {
+  const [top, under] = [channels(color), channels(ground)];
+
+  return hexOf(top.map((v, i) => v * alpha + (under[i] ?? 0) * (1 - alpha)));
+}
+
+function luminance(hex: string): number {
+  const light = (v: number) => {
+    const c = v / 255;
+
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+
+  const [r, g, b] = channels(hex);
+
+  return 0.2126 * light(r) + 0.7152 * light(g) + 0.0722 * light(b);
+}
+
+/** How far two opaque colours stand apart (WCAG's contrast ratio): 1 for the same, up to 21. */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a) + 0.05, luminance(b) + 0.05];
+
+  return Math.max(x, y) / Math.min(x, y);
+}
+
+/**
+ * `color` where it reads on all of `grounds`, else the nearest shade of it that does: mixed with
+ * white on dark grounds, with black on light ones.
+ */
+export function legible(color: string, grounds: readonly string[]): string {
+  const reads = (shade: string) => grounds.every((g) => contrast(shade, g) >= TEXT_CONTRAST);
+  // Black reads better than white on a ground lighter than this.
+  const toward = Math.min(...grounds.map(luminance)) > 0.179 ? '#000000' : '#ffffff';
+
+  for (let step = 0; step < 100; step++) {
+    const shade = over(toward, step / 100, color);
+
+    if (reads(shade)) return shade;
+  }
+
+  return toward;
+}
+
+/** Sender names' colours, worked out once per person's hue and palette. */
+const nameColors = new Map<string, string>();
+
+/** A person's colour for their name on a message: `identityColor` where it reads there. */
+export function nameColor(id: string, on: Palette): string {
+  const color = identityColor(id);
+  const key = `${color}${on.bg}`;
+  const known = nameColors.get(key);
+
+  if (known) return known;
+  const readable = legible(color, [on.bg, on.surface, on.bubble]);
+  nameColors.set(key, readable);
+
+  return readable;
+}
+
+/**
+ * A stable colour per Matrix ID, for avatars and sender names: the desktop's `identity_color`,
+ * dark enough for the white initials on it.
+ */
 export function identityColor(id: string): string {
   // FNV-1a over UTF-8 bytes, as the desktop hashes, so a person has one colour everywhere.
   let hash = 0x811c9dc5;
@@ -104,7 +245,7 @@ export function identityColor(id: string): string {
     hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
   }
 
-  return oklchToHex(0.62, 0.13, hash % 360);
+  return oklchToHex(0.535, 0.13, hash % 360);
 }
 
 /** OKLCH to `#rrggbb`, clamped to sRGB. */

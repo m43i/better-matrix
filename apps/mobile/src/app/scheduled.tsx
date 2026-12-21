@@ -34,7 +34,10 @@ export default function ScheduledScreen() {
       contentContainerStyle={styles.content}
       ItemSeparatorComponent={() => <Divider inset={16} />}
       ListHeaderComponent={
-        <Text style={[font.header, styles.title, { color: palette.text }]}>
+        <Text
+          accessibilityRole="header"
+          style={[font.header, styles.title, { color: palette.text }]}
+        >
           {t('mobile.composer.scheduled_title')}
         </Text>
       }
@@ -48,12 +51,12 @@ export default function ScheduledScreen() {
       renderItem={({ item }) => (
         <View style={styles.item} testID={`scheduled-${item.delay_id}`}>
           {item.failed === null ? (
-            <Text style={[font.meta, { color: palette.accent }]}>
+            <Text style={[font.meta, { color: palette.accentText }]}>
               {t('mobile.composer.scheduled_at', { time: sendTimeText(item.send_at_ms, now) })}
             </Text>
           ) : (
             <Text
-              style={[font.meta, { color: palette.danger }]}
+              style={[font.meta, { color: palette.dangerText }]}
               testID={`scheduled-failed-${item.delay_id}`}
             >
               {t('mobile.composer.scheduled_not_sent', { error: failureReason(item.failed) })}

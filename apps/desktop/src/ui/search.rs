@@ -4,7 +4,7 @@ use super::components::{filter_chip, media_avatar, popover_panel};
 use super::icons;
 use super::people::person_row;
 use super::room::display_name;
-use super::theme::{Palette, font};
+use super::theme::{ACCENT_TINT, Palette, font};
 use crate::i18n::{t, tf, tp};
 use crate::state::{AccountData, LIMIT_FROM, LIMIT_OFFER, SearchFilter, SearchStatus, Settings, State, Suggestion};
 use matrix_core::search::fuzzy_match;
@@ -23,7 +23,7 @@ pub fn highlights(value: &str, positions: &[usize], p: &Palette) -> El {
         .char_indices()
         .enumerate()
         .filter(|(i, _)| positions.binary_search(i).is_ok())
-        .map(|(_, (byte, c))| Span::new(byte, byte + c.len_utf8()).color(p.accent).weight(700.0))
+        .map(|(_, (byte, c))| Span::new(byte, byte + c.len_utf8()).color(p.accent_text).weight(700.0))
         .collect();
     rune::rich(value.to_owned(), spans).font(font::BODY).color(p.text).truncate()
 }
@@ -370,11 +370,22 @@ fn results_panel(
     col().child(panel).anchored(anchor, Side::Bottom, Align::Center, 6.0)
 }
 
+/// The key of the list offering places and people to limit a search to.
+const LIMIT_LIST: &str = "search-limit-offers";
+
+/// The key of the place or person Tab or Enter takes while [`limit_list`] shows, and the list's:
+/// the search field keeps the keyboard, and says these for a screen reader.
+pub fn picked_limit(s: &State) -> Option<(&'static str, String)> {
+    let (typed, found) = s.search_limit_suggestions()?;
+    let picked = found.get(s.search.suggest.selected(&typed, found.len()))?;
+    Some((LIMIT_LIST, format!("{LIMIT_OFFER}{}", picked.id())))
+}
+
 /// The rooms and people offered for the `@` or `#` word being typed: rooms and direct chats
 /// to search in, then people to search the messages of. Up and Down move, Tab or Enter take
 /// one, as a press does.
 fn limit_list(s: &State, found: Vec<Suggestion>, selected: usize, p: &Palette) -> El {
-    let mut list = col().w_full().px(6.0).pt(4.0).pb(6.0).role("listbox");
+    let mut list = col().w_full().px(6.0).pt(4.0).pb(6.0).role("listbox").key(LIMIT_LIST);
     let mut section_shown = (false, false);
     for (index, suggestion) in found.into_iter().enumerate() {
         let (leading, name, hint) = match &suggestion {
@@ -396,6 +407,8 @@ fn limit_list(s: &State, found: Vec<Suggestion>, selected: usize, p: &Palette) -
             _ => continue,
         };
         let picked = index == selected;
+        let fill = p.accent.alpha(ACCENT_TINT);
+        let look = if picked { p.on(fill) } else { *p };
         list = list.child(
             row()
                 .key(format!("{LIMIT_OFFER}{}", suggestion.id()))
@@ -405,14 +418,14 @@ fn limit_list(s: &State, found: Vec<Suggestion>, selected: usize, p: &Palette) -
                 .gap(10.0)
                 .center_y()
                 .radius(6.0)
-                .fill(if picked { p.hover.alpha(p.hover.a * 3.0) } else { rune::Color::TRANSPARENT })
+                .fill(if picked { fill } else { rune::Color::TRANSPARENT })
                 .hover(p.hover.alpha(p.hover.a * 2.0))
                 .role("option")
                 .checked(picked)
                 .cursor(rune::Cursor::Pointer)
                 .child(leading)
-                .child(text(name).font(font::BODY_STRONG).color(p.text).shrink().truncate())
-                .child(text(hint).font(font::META).color(p.text_muted).grow(1.0).min_w(0.0).truncate())
+                .child(text(name).font(font::BODY_STRONG).color(look.text).shrink().truncate())
+                .child(text(hint).font(font::META).color(look.text_muted).grow(1.0).min_w(0.0).truncate())
                 .on_press(move |s: &mut State| s.pick_search_limit(&suggestion)),
         );
     }
@@ -476,7 +489,7 @@ pub fn active_filter(s: &State, p: &Palette) -> Option<El> {
             .key("search-active-filter")
             .h(24.0)
             .px(7.0)
-            .gap(6.0)
+            .gap(2.0)
             .center_y()
             .radius(6.0)
             .fill(p.sidebar_divider)
@@ -484,7 +497,8 @@ pub fn active_filter(s: &State, p: &Palette) -> Option<El> {
             .child(text(label).font(font::BODY).color(p.sidebar_text))
             .child(
                 el().key("search-clear-filter")
-                    .size(16.0, 20.0)
+                    .size(24.0, 24.0)
+                    .mr(-6.0)
                     .center()
                     .role("button")
                     .focusable(true)

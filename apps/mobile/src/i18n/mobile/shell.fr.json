@@ -3,7 +3,6 @@
   "mobile.tabs.dms": "Messages",
   "mobile.shell.search": "Rechercher ou coller un lien",
   "mobile.shell.search_clear": "Effacer la recherche",
-  "mobile.shell.room_hint": "Maintenez appuyé pour plus d’options",
   "mobile.shell.section_empty": "Maintenez une conversation appuyée pour l’ajouter ici",
   "mobile.shell.dms_empty": "Commencez une conversation avec quelqu’un pour la voir ici.",
   "mobile.shell.channel_messages": "Messages",
@@ -39,5 +38,6 @@
   "mobile.shell.catch_up_kept.one": "{{count}} conversation laissée non lue",
   "mobile.shell.catch_up_kept.other": "{{count}} conversations laissées non lues",
   "mobile.shell.catch_up_more": "Toutes les nouveautés ne peuvent pas être affichées ici. Ouvrez la conversation pour les voir.",
-  "mobile.shell.catch_up_failed": "Impossible de marquer {{room}} comme lu. La carte revient."
+  "mobile.shell.catch_up_failed": "Impossible de marquer {{room}} comme lu. La carte revient.",
+  "mobile.a11y.dismiss": "Fermer"
 }

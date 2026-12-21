@@ -17,6 +17,7 @@ import { kindOf } from '../../state/kinds';
 import { listTime, messageText, previewLine } from '../../state/lists';
 import { avatarId } from '../../state/selectors';
 import { wantsAttention } from '../../state/sections';
+import { roomStates } from '../../state/spoken';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { Badge, Touchable } from '../components';
@@ -125,8 +126,13 @@ export const RoomRow = memo(function RoomRow({
     <Touchable
       testID={section ? `room-${section}-${room.room_id}` : `room-${room.room_id}`}
       accessibilityRole="button"
-      accessibilityLabel={space ? `${title}, ${space}` : title}
-      accessibilityHint={t('mobile.shell.room_hint')}
+      accessibilityLabel={[
+        title,
+        ...(space ? [space] : []),
+        ...roomStates(room),
+        ...(preview ? [preview] : []),
+        ...(detailed && time !== undefined ? [listTime(time, now)] : []),
+      ].join(', ')}
       onPress={onPress ?? (() => router.push(routes.room(account, room.room_id)))}
       onLongPress={() => router.push(routes.roomMenu(account, room.room_id, section))}
       delayLongPress={350}
@@ -139,7 +145,7 @@ export const RoomRow = memo(function RoomRow({
               {room.note_to_self ? (
                 <Icon name="note" size={18} color={palette.accent} />
               ) : (
-                <Text style={[styles.hash, { color: palette.accent }]}>#</Text>
+                <Text style={[styles.hash, { color: palette.accentText }]}>#</Text>
               )}
             </View>
           ) : (
@@ -157,7 +163,7 @@ export const RoomRow = memo(function RoomRow({
               {status}
               {time === undefined ? null : (
                 <Text
-                  style={[font.meta, { color: attention ? palette.accent : palette.textMuted }]}
+                  style={[font.meta, { color: attention ? palette.accentText : palette.textMuted }]}
                 >
                   {listTime(time, now)}
                 </Text>

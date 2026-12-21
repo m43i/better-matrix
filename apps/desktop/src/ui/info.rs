@@ -5,7 +5,7 @@
 use matrix_core::{AttachmentKind, RoomKind, RoomSummary};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{ButtonKind, button, divider, icon_button, media_avatar, when};
+use super::components::{ButtonKind, button, divider, heading, icon_button, media_avatar, when};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf, tp};
@@ -21,7 +21,7 @@ pub(super) fn frame(key: &str, title: &str, content: El, footer: Option<El>, p: 
         .gap(8.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .child(text(title.to_owned()).font(font::HEADER).color(p.text).grow(1.0).truncate())
+        .child(heading(text(title.to_owned()).font(font::HEADER).color(p.text), 2).grow(1.0).truncate())
         .child(
             icon_button(&icons::CLOSE, t!("info.close"), false, p.text_muted, p)
                 .key(format!("{key}-close"))
@@ -51,7 +51,6 @@ pub(super) fn link_row(glyph: &'static rune::Icon, title: &str, detail: Option<S
         .role("button")
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .label(title.to_owned())
         .child(icon(glyph, 18.0).color(p.text_muted))
         .child(text(title.to_owned()).font(font::BODY).color(p.text).grow(1.0));
     if let Some(detail) = detail {
@@ -84,7 +83,7 @@ pub fn overview(s: &State, room: &RoomSummary, p: &Palette) -> El {
         .gap(10.0)
         .items_center()
         .child(media_avatar(&room.room_id, &s.settings.room_name(room), room.avatar.as_ref(), &s.media, 72.0))
-        .child(text(super::room::display_name(room, &s.settings)).font(font::HEADER).color(p.text).wrap())
+        .child(heading(text(super::room::display_name(room, &s.settings)).font(font::HEADER).color(p.text), 3).wrap())
         .children(shared.as_ref().zip(s.active_account()).map(|(shared, account)| {
             let locked = matches!(shared, Shared::Room(_)) && !room.public;
             super::share::address_chip("info-address", shared, &shared.address(account), locked, p)
@@ -107,8 +106,8 @@ pub fn overview(s: &State, room: &RoomSummary, p: &Palette) -> El {
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
         .label(leave_label.to_owned())
-        .child(icon(leave_icon, 18.0).color(p.danger))
-        .child(text(leave_label).font(font::BODY).color(p.danger))
+        .child(icon(leave_icon, 18.0).color(p.danger_text))
+        .child(text(leave_label).font(font::BODY).color(p.danger_text))
         .on_press(move |s: &mut State| s.ask_to_leave(&room_id));
     let content = col()
         .w_full()
@@ -211,7 +210,6 @@ pub fn threads(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette
                     .role("button")
                     .cursor(rune::Cursor::Pointer)
                     .focusable(true)
-                    .label(thread.body.clone())
                     .child(
                         text(s.settings.person_name(&thread.sender_name))
                             .font(font::BODY_STRONG)
@@ -219,7 +217,7 @@ pub fn threads(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette
                             .truncate(),
                     )
                     .child(text(thread.body.clone()).font(font::BODY).color(p.text).max_lines(2))
-                    .child(text(meta).font(font::META).color(p.accent))
+                    .child(text(meta).font(font::META).color(p.accent_text))
                     .on_press(move |s: &mut State| s.open_listed_thread(&root)),
             )
         }),
@@ -268,13 +266,12 @@ pub fn files(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette) 
                     .role("button")
                     .cursor(rune::Cursor::Pointer)
                     .focusable(true)
-                    .label(file.attachment.name.clone())
                     .child(
                         el().size(36.0, 36.0)
                             .radius(8.0)
                             .fill(p.accent.alpha(0.12))
                             .center()
-                            .child(icon(glyph, 18.0).color(p.accent)),
+                            .child(icon(glyph, 18.0).color(p.accent_text)),
                     )
                     .child(
                         col()
@@ -295,17 +292,11 @@ pub fn pins(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette) -
     let mut list = col().w_full().py(8.0);
     if let Some(error) = account.pin_errors.get(&room.room_id) {
         list = list.child(
-            col()
-                .w_full()
-                .px(16.0)
-                .py(12.0)
-                .gap(8.0)
-                .child(text(error.clone()).font(font::BODY).color(p.danger).wrap())
-                .child(
-                    button(t!("info.pins_retry"), ButtonKind::Secondary, true, p)
-                        .key("pins-retry")
-                        .on_press(|s: &mut State| s.show_side(SidePanel::Pins)),
-                ),
+            col().w_full().px(16.0).py(12.0).gap(8.0).child(super::components::problem(error, p)).child(
+                button(t!("info.pins_retry"), ButtonKind::Secondary, true, p)
+                    .key("pins-retry")
+                    .on_press(|s: &mut State| s.show_side(SidePanel::Pins)),
+            ),
         );
     }
     match account.pinned_messages(room) {
@@ -368,7 +359,7 @@ pub fn pins(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette) -
                 if pin.body.is_some() {
                     message = message
                         .role("button")
-                        .label(t!("message.open"))
+                        .description(t!("message.open"))
                         .focusable(true)
                         .cursor(rune::Cursor::Pointer)
                         .hover(p.hover)
@@ -431,7 +422,7 @@ pub fn log(account: &AccountData, room: &RoomSummary, p: &Palette) -> El {
         match &t.history_error {
             Some(error) => {
                 let key = matrix_core::TimelineKey::room(&room.room_id);
-                foot.child(text(t!("timeline.history_failed")).font(font::META).color(p.danger).wrap()).child(
+                foot.child(text(t!("timeline.history_failed")).font(font::META).color(p.danger_text).wrap()).child(
                     button(t!("common.try_again"), ButtonKind::Secondary, true, p)
                         .key("log-retry")
                         .label(tf!("timeline.history_failed_detail", error = error))

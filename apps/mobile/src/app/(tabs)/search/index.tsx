@@ -44,7 +44,10 @@ export default function SearchScreen() {
             <>
               <CallBar />
               {recent.length > 0 ? (
-                <Text style={[font.section, styles.title, { color: palette.textMuted }]}>
+                <Text
+                  accessibilityRole="header"
+                  style={[font.section, styles.title, { color: palette.textMuted }]}
+                >
                   {t('overview.recent')}
                 </Text>
               ) : null}

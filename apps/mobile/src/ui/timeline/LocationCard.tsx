@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { offersMore } from '../a11y';
 import { t } from '../../i18n';
 import { usePersonName } from '../displayNames';
 import { routes } from '../../routes';
@@ -55,6 +56,7 @@ export function LocationCard({ message, location }: { message: Message; location
         )
       }
       onLongPress={() => openActions(message)}
+      {...offersMore(() => openActions(message))}
       accessibilityRole="button"
       accessibilityLabel={title}
       style={[

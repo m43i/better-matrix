@@ -132,7 +132,7 @@ export function CallControls({
         onPress={() => void hangUp(store)}
         style={({ pressed }) => [
           round(size),
-          { backgroundColor: palette.danger, opacity: pressed ? 0.8 : 1 },
+          { backgroundColor: palette.dangerFill, opacity: pressed ? 0.8 : 1 },
         ]}
       >
         <Icon name="hangUp" size={size * 0.48} color="#ffffff" />

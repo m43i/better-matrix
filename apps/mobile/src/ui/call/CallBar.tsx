@@ -30,25 +30,31 @@ export function CallBar() {
   if (!call) return null;
 
   return (
-    <Pressable
-      testID="call-bar"
-      accessibilityRole="button"
-      accessibilityLabel={t('call.return')}
-      onPress={openStage}
+    // The way back and the buttons stand side by side: a screen reader reaches no control that is
+    // inside another.
+    <View
       style={[
         styles.bar,
         { backgroundColor: `${palette.success}29`, borderColor: palette.divider },
       ]}
     >
-      <View style={[styles.dot, { backgroundColor: palette.success }]} />
-      <View style={styles.text}>
-        <Text style={[font.navStrong, { color: palette.text }]}>{t('call.in_call')}</Text>
-        {name !== null ? (
-          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
-            {name}
-          </Text>
-        ) : null}
-      </View>
+      <Pressable
+        testID="call-bar"
+        accessibilityRole="button"
+        accessibilityHint={t('call.return')}
+        onPress={openStage}
+        style={styles.back}
+      >
+        <View style={[styles.dot, { backgroundColor: palette.success }]} />
+        <View style={styles.text}>
+          <Text style={[font.navStrong, { color: palette.text }]}>{t('call.in_call')}</Text>
+          {name !== null ? (
+            <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+              {name}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
       <IconButton
         testID="call-bar-mic"
         icon={call.microphone ? 'mic' : 'micOff'}
@@ -65,7 +71,7 @@ export function CallBar() {
         size={36}
         onPress={() => void hangUp(store)}
       />
-    </Pressable>
+    </View>
   );
 }
 
@@ -74,9 +80,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingRight: 12,
+    minHeight: 52,
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  back: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingLeft: 12,
+    paddingVertical: 8,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { flex: 1, minWidth: 0 },

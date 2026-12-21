@@ -5,9 +5,10 @@
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import { Platform, useColorScheme } from 'react-native';
 
-import { dark, light, type Palette } from '../theme/palette';
+import { dark, darkContrast, light, lightContrast, type Palette } from '../theme/palette';
 import { useStore } from '../state/react';
 import type { Settings } from '../state/settings';
+import { useMoreContrast } from './a11y';
 
 const PaletteContext = createContext<Palette | null>(null);
 
@@ -30,18 +31,29 @@ export function glassSheets(
   return glassBars(os, version) && appearance === 'system';
 }
 
-const GLASS = {
-  dark: { ...dark, sheet: 'transparent' },
-  light: { ...light, sheet: 'transparent' },
-} satisfies Record<string, Palette>;
+/** Every palette the app draws with, worked out once: by look, whether for sheets on glass. */
+const PALETTES = [dark, light, darkContrast, lightContrast].map((solid) => ({
+  solid,
+  glass: { ...solid, sheet: 'transparent' },
+}));
 
-/** Follows the appearance setting and the system's scheme for every view under it. */
+/** The palette for a look: dark or light, with the contrast the system asks for, on glass or not. */
+export function paletteFor(look: { dark: boolean; contrast: boolean; glass: boolean }): Palette {
+  const pair = PALETTES[(look.dark ? 0 : 1) + (look.contrast ? 2 : 0)];
+
+  return pair ? pair[look.glass ? 'glass' : 'solid'] : dark;
+}
+
+/**
+ * Follows the appearance setting, the system's scheme and its wish for more contrast for every
+ * view under it.
+ */
 export function PaletteProvider({ children }: { children: ReactNode }) {
   const appearance = useStore((s) => s.settings.appearance);
   const system = useColorScheme();
   const isDark = appearance === 'system' ? system !== 'light' : appearance === 'dark';
   const glass = glassSheets(Platform.OS, Platform.Version, appearance);
-  const palette = glass ? (isDark ? GLASS.dark : GLASS.light) : isDark ? dark : light;
+  const palette = paletteFor({ dark: isDark, contrast: useMoreContrast(), glass });
 
   return <PaletteContext.Provider value={palette}>{children}</PaletteContext.Provider>;
 }

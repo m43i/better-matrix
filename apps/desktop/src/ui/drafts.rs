@@ -5,7 +5,7 @@
 use matrix_core::{KeptDraft, RoomKind, RoomSummary};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{icon_button, media_avatar, when};
+use super::components::{heading, icon_button, media_avatar, when};
 use super::icons;
 use super::overview::room_mark;
 use super::theme::{Palette, font};
@@ -27,7 +27,7 @@ pub fn drafts_page(s: &State, account: &AccountData, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
         .child(icon(&icons::PENCIL, 18.0).color(p.text_muted))
-        .child(text(t!("drafts.title")).font(font::HEADER).color(p.text).truncate());
+        .child(heading(text(t!("drafts.title")).font(font::HEADER).color(p.text), 1).truncate());
     let rows: Vec<El> = listed(account).map(|(draft, room)| draft_row(s, draft, room, p)).collect();
     let mut list = col().key("drafts-list").w_full().max_w(880.0).padding(24.0).gap(8.0);
     if rows.is_empty() {
@@ -60,14 +60,14 @@ pub fn drafts_page(s: &State, account: &AccountData, p: &Palette) -> El {
 fn draft_row(s: &State, draft: &KeptDraft, room: &RoomSummary, p: &Palette) -> El {
     let name = if room.note_to_self { t!("note_to_self.name").into() } else { s.settings.room_name(room) };
     let mark = match room.kind {
-        _ if room.note_to_self => room_mark(icon(&icons::NOTE, 18.0).color(p.accent), p),
+        _ if room.note_to_self => room_mark(icon(&icons::NOTE, 18.0).color(p.accent_text), p),
         RoomKind::Direct => {
             media_avatar(room.dm_users.first().unwrap_or(&room.room_id), &name, room.avatar.as_ref(), &s.media, 34.0)
         }
         RoomKind::Group if room.avatar.is_some() => {
             media_avatar(&room.room_id, &name, room.avatar.as_ref(), &s.media, 34.0)
         }
-        RoomKind::Group => room_mark(text("#").font(font::HEADER).color(p.accent), p),
+        RoomKind::Group => room_mark(text("#").font(font::HEADER).color(p.accent_text), p),
     };
     let place = row()
         .w_full()
@@ -98,9 +98,8 @@ fn draft_row(s: &State, draft: &KeptDraft, room: &RoomSummary, p: &Palette) -> E
         .role("button")
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .label(tf!("drafts.open", room = name))
         .on_press(crate::state::navigate(move |s| s.open_draft(&open)))
-        .child(mark)
+        .child(mark.a11y_hidden())
         .child(
             col().grow(1.0).min_w(0.0).gap(4.0).child(place).child(
                 text(draft.draft.body.trim().to_owned()).font(font::BODY).color(p.text_muted).wrap().max_lines(3),

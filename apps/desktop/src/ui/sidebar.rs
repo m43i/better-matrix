@@ -2,11 +2,14 @@
 
 use std::rc::Rc;
 
-use crate::i18n::t;
+use crate::i18n::{t, tp};
 use matrix_core::{NotificationMode, PersonPresence, RoomKind, RoomSummary};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{NavEmphasis, badge, media_avatar, nav_row, nav_tag, tagged_nav_row, with_presence};
+use super::components::{
+    NavEmphasis, badge, field_input, meaning, media_avatar, nav_row, nav_tag, opens_menu, presence_text,
+    tagged_nav_row, with_presence,
+};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::state::{
@@ -38,6 +41,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
             .role("button")
             .cursor(rune::Cursor::Pointer)
             .focusable(true)
+            .expanded(open)
             .label(label.to_owned())
             .help(label.to_owned())
             .child(icon(glyph, 18.0).color(p.sidebar_text))
@@ -49,7 +53,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
         other => format!("{} · {}", t!("sidebar.filter"), filter_label(other)),
     };
     let mut filter_button = action(&icons::FILTER, &filter_label, FILTER, s.popover == Some(Popover::RoomFilter))
-        .expanded(s.popover == Some(Popover::RoomFilter))
+        .has_popup(rune::HasPopup::Listbox)
         .on_press(|s: &mut State| s.toggle_popover(Popover::RoomFilter));
     if filter != RoomFilter::All {
         filter_button = filter_button
@@ -77,7 +81,8 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
                 .hover(p.sidebar_hover)
                 .role("button")
                 .cursor(rune::Cursor::Pointer)
-                .label(t!("overview.show"))
+                .focusable(true)
+                .description(t!("overview.show"))
                 .on_press(crate::state::navigate(State::show_overview))
                 .child(text(title).font(font::WORKSPACE).color(p.sidebar_text).truncate()),
         )
@@ -88,6 +93,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
         )
         .child(
             action(&icons::PLUS, t!("create.menu"), CREATE, s.popover == Some(Popover::CreateMenu))
+                .has_popup(rune::HasPopup::Menu)
                 .on_press(|s: &mut State| s.toggle_popover(Popover::CreateMenu)),
         );
 
@@ -173,6 +179,7 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
             .radius(6.0)
             .hover(p.sidebar_hover)
             .role("button")
+            .focusable(true)
             .cursor(rune::Cursor::Pointer)
             .child(icon(&icons::PLUS, 14.0).color(p.sidebar_text_muted))
             .child(text(t!("sections.new")).font(font::NAV).color(p.sidebar_text_muted))
@@ -181,6 +188,8 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
 
     col()
         .key("sidebar")
+        .role("navigation")
+        .label(t!("a11y.chats"))
         .w_full()
         .h_full()
         .fill(p.sidebar_bg)
@@ -194,6 +203,10 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
                 .shrink()
                 .min_h(0.0)
                 .scroll(ScrollSpec { stick_bottom: false })
+                // One Tab stop, on the open chat; the arrow keys go through the rest.
+                .focus_group()
+                .focus_group_axis(rune::FocusGroupAxis::Vertical)
+                .focus_group_wrap(false)
                 .child(list),
         )
         .children(super::call::call_bar(s, p))
@@ -218,6 +231,7 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
         .radius(6.0)
         .hover(p.sidebar_hover)
         .role("button")
+        .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .expanded(!view.collapsed)
         .child(
@@ -227,7 +241,7 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
         // Something new in a room sets the title in bold, and the section counts their mentions,
         // so both show while it is collapsed.
         .child(
-            text(title)
+            text(title.clone())
                 .font(if news { font::SECTION_STRONG } else { font::SECTION })
                 .color(if news { p.sidebar_text } else { p.sidebar_text_muted })
                 .grow(1.0)
@@ -240,8 +254,12 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
             move |s: &mut State, gesture, _| s.drag_in_sidebar(Dragged::Section(id.clone()), gesture)
         });
     let menu = id.clone();
-    header = header.on_secondary_press(move |s: &mut State, _, _| s.toggle_popover(Popover::SectionMenu(menu.clone())));
-    let mut block = col().key(format!("section-{id}")).w_full().gap(ROOM_GAP).radius(8.0).child(header);
+    header = opens_menu(header, move |s, _, _| s.toggle_popover(Popover::SectionMenu(menu.clone())));
+    if news {
+        header = header.description(t!("a11y.unread"));
+    }
+    let mut block =
+        col().key(format!("section-{id}")).role("group").label(title).w_full().gap(ROOM_GAP).radius(8.0).child(header);
     if drop_at.is_some() {
         block = block.fill(p.accent.alpha(0.12)).border(1.0, p.accent.alpha(0.6));
     }
@@ -414,11 +432,18 @@ fn build_room_row(
     let status = match room.notifications {
         NotificationMode::AllMessages => message.and_then(|message| {
             crate::state::leading_emoji(message).map(|emoji| {
-                text(emoji.to_owned()).font(font::NAV).key(format!("status-emoji-{suffix}")).help(message.to_owned())
+                text(emoji.to_owned())
+                    .font(font::NAV)
+                    .color(if selected { p.sidebar_selected_text } else { p.sidebar_text })
+                    .key(format!("status-emoji-{suffix}"))
+                    .help(message.to_owned())
+                    .a11y_hidden()
             })
         }),
-        NotificationMode::MentionsOnly => Some(icon(&icons::AT, 14.0).color(status_color)),
-        NotificationMode::Mute => Some(icon(&icons::BELL_OFF, 14.0).color(status_color)),
+        NotificationMode::MentionsOnly => {
+            Some(meaning(icon(&icons::AT, 14.0).color(status_color), t!("notify.mentions")))
+        }
+        NotificationMode::Mute => Some(meaning(icon(&icons::BELL_OFF, 14.0).color(status_color), t!("a11y.muted"))),
     };
     let leading = match room.kind {
         _ if room.note_to_self => el().w(18.0).center().child(icon(&icons::NOTE, 16.0).color(p.sidebar_text_muted)),
@@ -432,12 +457,18 @@ fn build_room_row(
     };
     let at = section.map(str::to_owned);
     let (open, menu) = (room.room_id.clone(), room.room_id.clone());
-    let tag = space.map(|space| nav_tag(space, p).key(format!("room-space-{suffix}")).help(space.to_owned()));
+    // What the row's weight, badge colours and dots say, in words.
+    let news = wants_attention(room).then(|| t!("a11y.unread").to_owned());
+    let mentions =
+        (room.mentions > 0).then(|| tp!("a11y.mentions", usize::try_from(room.mentions).unwrap_or(usize::MAX)));
+    let said: Vec<_> = [news, mentions, partner.and_then(presence_text)].into_iter().flatten().collect();
+    let tag = space.map(|space| nav_tag(space, selected, p).key(format!("room-space-{suffix}")).help(space.to_owned()));
     let row = tagged_nav_row(leading, name, tag, emphasis, status, p)
         .key(row_key(&room.room_id, section))
         .opacity(if dragged { 0.35 } else { 1.0 })
-        .on_press(crate::state::navigate(move |s| s.select_room(&open)))
-        .on_secondary_press(move |s: &mut State, _, _| s.toggle_room_menu(&menu, at.as_deref()));
+        .on_press(crate::state::navigate(move |s| s.select_room(&open)));
+    let row = if said.is_empty() { row } else { row.description(said.join(", ")) };
+    let row = opens_menu(row, move |s, _, _| s.toggle_room_menu(&menu, at.as_deref()));
     // The note to self keeps its place above the sections: it is not dragged into one.
     if room.note_to_self {
         return row;
@@ -477,7 +508,14 @@ pub fn section_menu(s: &State, account: &AccountData, id: &str, p: &Palette) -> 
                     .on_press(move |s: &mut State| s.delete_section(&delete)),
             );
     }
-    super::components::popover(panel, format!("section-header-{id}"), rune::Side::Bottom, rune::Align::Start, 4.0)
+    super::components::popover_menu(
+        panel,
+        t!("a11y.show_menu"),
+        format!("section-header-{id}"),
+        rune::Side::Bottom,
+        rune::Align::Start,
+        4.0,
+    )
 }
 
 /// What is dragged, under the pointer: the room's or section's name.
@@ -516,17 +554,9 @@ pub fn drag_ghost(s: &State, drag: &crate::state::SidebarDrag, account: &Account
 
 /// Starting a direct chat: a search for people, each opening the chat with them.
 pub fn new_chat_panel(s: &State, account: &AccountData, p: &Palette) -> El {
-    let field = rune::text_input(&s.chat_search.field, font::BODY)
+    let field = field_input(&s.chat_search.field, t!("create.chat_placeholder"), p)
         .key("new-chat-search")
-        .single_line()
-        .placeholder(t!("create.chat_placeholder"), p.text_muted)
-        .color(p.text)
-        .w_full()
-        .px(12.0)
         .py(8.0)
-        .radius(8.0)
-        .fill(p.bg)
-        .border(1.0, p.divider)
         .autofocus()
         .on_edit(|s: &mut State| &mut s.chat_search.field);
     let me = account.summary.id.as_str();
@@ -590,6 +620,7 @@ fn new_chat_row(face: El, name: String, under: String, p: &Palette) -> El {
         .radius(6.0)
         .hover(p.hover.alpha(p.hover.a * 2.0))
         .role("button")
+        .focusable(true)
         .cursor(rune::Cursor::Pointer)
         .child(face)
         .child(
@@ -630,7 +661,7 @@ pub fn create_menu(s: &State, account: &AccountData, p: &Palette) -> El {
             );
         }
     }
-    super::components::popover(panel, CREATE, rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover_menu(panel, t!("create.menu"), CREATE, rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 /// The filter menu: which rooms the sidebar lists, one choice at a time.

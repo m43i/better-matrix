@@ -57,7 +57,9 @@ export default function ThreadScreen() {
           title: t('thread.title'),
           headerTitle: () => (
             <View style={styles.title}>
-              <Text style={[font.header, { color: palette.text }]}>{t('thread.title')}</Text>
+              <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
+                {t('thread.title')}
+              </Text>
               <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
                 {inlineName(room, name)}
               </Text>

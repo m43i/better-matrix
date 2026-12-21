@@ -68,6 +68,10 @@ the path generally and record it in its area's ADR.
   UI thread.
 - Text: every user-facing string is a catalog key (`t!`, `tf!` on desktop; `t`, `tp` on mobile)
   present in `en`, `de` and `fr`; element keys use stable IDs, never translated labels.
+- Accessibility ([ADR 0014](docs/adr/0014-accessibility.md)): a control is named by its words, an
+  icon button by a label; meaningful marks have words; no control sits inside another; words in a
+  signal colour use its `*_text` role, white on it its `*_fill`. Tests audit every demo scene, so
+  give a new screen one.
 - Tests: names read as sentences (`a_failed_sign_in_should_show_its_error`), one behaviour each.
   UI behaviour is tested headless with `rune::Runtime`. State tests live in sibling `tests.rs`.
 
@@ -140,6 +144,7 @@ never edit them, configure `apps/mobile/app.json` or a config plugin.
   search bar), native tabs, form sheets, `Alert.alert` for confirmations, `Switch`, the system
   share sheet, pickers. Draw custom views only where the desktop's design needs them (message
   rows, avatars, the composer).
+- Pictures go through `<Picture>`, long presses and custom controls through `ui/a11y.ts`.
 - Colours come from `usePalette()` roles, type sizes from `font`, icons from `<Icon name>` (add
   the SF Symbol and Material Symbol pair to `icons.tsx` first).
 

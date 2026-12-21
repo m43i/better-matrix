@@ -220,7 +220,7 @@ fn recovery_entry(
         .on_submit(|s: &mut State, _| s.submit_recovery_key());
     let mut content = col().w_full().gap(10.0).child(muted(hint, p)).child(field);
     if let Some(error) = error {
-        content = content.child(text(error.to_owned()).font(font::BODY).color(p.danger).wrap());
+        content = content.child(super::components::problem(error, p));
     }
     if purpose == RecoveryKeyFor::Verify {
         content = content.child(
@@ -295,7 +295,7 @@ fn password(action: &Guarded, edit: &rune::TextEdit, error: Option<&str>, submit
         .on_submit(|s: &mut State, _| s.confirm_with_password());
     let mut content = col().w_full().gap(10.0).child(muted(hint, p)).child(field);
     if let Some(error) = error {
-        content = content.child(text(error.to_owned()).font(font::BODY).color(p.danger).wrap());
+        content = content.child(super::components::problem(error, p));
     }
     dialog(
         "password-dialog",
@@ -333,7 +333,7 @@ fn reset_identity(step: &ResetStep, p: &Palette) -> El {
                 .child(consequence(&icons::ALERT, t!("reset.loses_history"), p.warning, p))
                 .child(consequence(&icons::ALERT, t!("reset.verify_again"), p.warning, p));
             if let Some(error) = error {
-                content = content.child(text(error.clone()).font(font::BODY).color(p.danger).wrap());
+                content = content.child(super::components::problem(error, p));
             }
             let confirm = if error.is_some() { t!("common.try_again") } else { t!("reset.confirm") };
             (

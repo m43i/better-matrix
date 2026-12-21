@@ -48,6 +48,7 @@ import type { Store } from '../../state/store';
 import { useAppStore, useStore } from '../../state/react';
 import { account as accountOf } from '../../state/selectors';
 import { font } from '../../theme/palette';
+import { offers } from '../a11y';
 import { Avatar, avatarRadius } from '../Avatar';
 import { IconButton } from '../components';
 import { Icon } from '../icons';
@@ -276,48 +277,56 @@ function VideoTile({
   const fit = !tile.screen && video !== null && !compact && !inset && w >= 120 && h >= 80;
   const face = Math.min(Math.max(Math.min(w, h) * 0.4, 24), bleed ? 128 : 72);
 
+  const focus = t('call.focus_on', { name: tile.name });
+
   return (
-    <Pressable
-      testID={`call-${tile.key}`}
-      accessibilityRole="button"
-      accessibilityLabel={t('call.focus_on', { name: tile.name })}
-      accessibilityState={{ selected: pinned }}
-      accessibilityActions={
-        onLongPress
-          ? [{ name: 'longpress', label: t('call.focus_on', { name: tile.name }) }]
-          : undefined
-      }
-      onAccessibilityAction={onLongPress}
-      disabled={!onPress && !onLongPress}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      style={[
-        styles.tile,
-        bleed ? styles.bleed : null,
-        inset ? { borderWidth: 1, borderColor: palette.divider } : null,
-      ]}
-    >
-      <View style={styles.tileFace}>
-        <TileAvatar info={info} tile={tile} size={face} />
-      </View>
-      {video !== null && CallVideoView ? (
-        <CallVideoView
-          // A new call numbers its videos afresh: a new view for each.
-          key={`${info.call}-${video}`}
-          video={video}
-          contain={full}
-          mirror={tile.own}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
-      {w >= 72 && !bleed && !(phone && inset) ? (
-        <View style={[styles.tileLabel, { maxWidth: Math.max(w - 20, 0) }]}>
-          <Text style={[font.meta, styles.white]} numberOfLines={1}>
-            {tile.name}
-          </Text>
-          {tile.muted ? <Icon name="micOff" size={12} color="#ffffff" /> : null}
+    // The fit button stands beside the tile, over it: a screen reader reaches no control that is
+    // inside another.
+    <View style={styles.tileFrame}>
+      <Pressable
+        testID={`call-${tile.key}`}
+        accessibilityRole={onPress ? 'button' : 'text'}
+        accessibilityLabel={tile.muted ? `${tile.name}, ${t('call.muted')}` : tile.name}
+        accessibilityHint={onPress && !onLongPress ? focus : undefined}
+        accessibilityState={{ selected: pinned }}
+        {...(onLongPress ? offers({ longpress: { label: focus, run: onLongPress } }) : null)}
+        disabled={!onPress && !onLongPress}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        style={[
+          styles.tile,
+          bleed ? styles.bleed : null,
+          inset ? { borderWidth: 1, borderColor: palette.divider } : null,
+        ]}
+      >
+        <View style={styles.tileFace}>
+          <TileAvatar info={info} tile={tile} size={face} />
         </View>
-      ) : null}
+        {video !== null && CallVideoView ? (
+          <CallVideoView
+            // A new call numbers its videos afresh: a new view for each.
+            key={`${info.call}-${video}`}
+            video={video}
+            contain={full}
+            mirror={tile.own}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
+        {w >= 72 && !bleed && !(phone && inset) ? (
+          <View style={[styles.tileLabel, { maxWidth: Math.max(w - 20, 0) }]}>
+            <Text style={[font.meta, styles.white]} numberOfLines={1}>
+              {tile.name}
+            </Text>
+            {tile.muted ? <Icon name="micOff" size={12} color="#ffffff" /> : null}
+          </View>
+        ) : null}
+        {speaking ? (
+          <View
+            pointerEvents="none"
+            style={[styles.tileRing, bleed ? styles.bleed : null, { borderColor: palette.accent }]}
+          />
+        ) : null}
+      </Pressable>
       {fit ? (
         <View style={styles.fit}>
           <IconButton
@@ -331,13 +340,7 @@ function VideoTile({
           />
         </View>
       ) : null}
-      {speaking ? (
-        <View
-          pointerEvents="none"
-          style={[styles.tileRing, bleed ? styles.bleed : null, { borderColor: palette.accent }]}
-        />
-      ) : null}
-    </Pressable>
+    </View>
   );
 }
 
@@ -367,6 +370,8 @@ function VoiceTile({
       testID={`call-face-${tile.key}`}
       disabled={!onPress}
       onPress={onPress}
+      accessible
+      accessibilityRole={onPress ? 'button' : 'text'}
       style={styles.face}
     >
       <View
@@ -390,7 +395,11 @@ function VoiceTile({
         <Text style={[font.bodyStrong, { color: palette.text, flexShrink: 1 }]} numberOfLines={1}>
           {tile.name}
         </Text>
-        {tile.muted ? <Icon name="micOff" size={14} color={palette.textMuted} /> : null}
+        {tile.muted ? (
+          <View accessibilityLabel={t('call.muted')}>
+            <Icon name="micOff" size={14} color={palette.textMuted} />
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -627,6 +636,7 @@ export function Paging({
 
 const styles = StyleSheet.create({
   viewport: { flex: 1, overflow: 'hidden' },
+  tileFrame: { flex: 1 },
   tile: { flex: 1, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0000008c' },
   bleed: { borderRadius: 0 },
   selfView: {
@@ -656,7 +666,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 26,
+    minHeight: 26,
     paddingHorizontal: 10,
     borderRadius: 13,
     backgroundColor: '#00000080',

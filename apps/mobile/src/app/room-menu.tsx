@@ -173,7 +173,11 @@ function RoomPages({
         media={room.avatar}
         size={36}
       />
-      <Text style={[font.header, styles.grow, { color: palette.text }]} numberOfLines={1}>
+      <Text
+        accessibilityRole="header"
+        style={[font.header, styles.grow, { color: palette.text }]}
+        numberOfLines={1}
+      >
         {name}
       </Text>
     </View>
@@ -447,7 +451,11 @@ function SectionPage({
   return (
     <>
       <View style={styles.header}>
-        <Text style={[font.header, styles.grow, { color: palette.text }]} numberOfLines={1}>
+        <Text
+          accessibilityRole="header"
+          style={[font.header, styles.grow, { color: palette.text }]}
+          numberOfLines={1}
+        >
           {sectionTitle(account, scope, id)}
         </Text>
       </View>
@@ -516,7 +524,7 @@ function SectionName({
 
   return (
     <View style={styles.form}>
-      <Text style={[font.header, { color: palette.text }]}>
+      <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
         {page.section ? t('sections.rename_title') : t('sections.new_title')}
       </Text>
       <TextField

@@ -33,7 +33,7 @@ export function ThreadRow({ thread, onPress }: { thread: ThreadInfo; onPress: ()
         <Text style={[font.body, { color: palette.text }]} numberOfLines={2}>
           {thread.body}
         </Text>
-        <Text style={[font.meta, { color: palette.accent }]}>{meta}</Text>
+        <Text style={[font.meta, { color: palette.accentText }]}>{meta}</Text>
       </View>
     </Touchable>
   );

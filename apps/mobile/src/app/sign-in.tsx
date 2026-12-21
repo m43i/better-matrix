@@ -157,7 +157,10 @@ export default function SignInScreen() {
       >
         <View style={styles.brand}>
           <Logo size={40} color={palette.accent} />
-          <Text style={[font.workspace, { color: palette.text, fontSize: 22 }]}>
+          <Text
+            accessibilityRole="header"
+            style={[font.workspace, { color: palette.text, fontSize: 22 }]}
+          >
             {t('app.name')}
           </Text>
         </View>
@@ -219,7 +222,7 @@ export default function SignInScreen() {
           <>
             <ServerRow server={step.server} onChange={() => flow.changeServer()} />
             <View style={styles.step}>
-              <Text style={[font.title, { color: palette.text }]}>
+              <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
                 {t('sign_in.password_title')}
               </Text>
               <TextField
@@ -298,7 +301,7 @@ function StepError({ step }: { step: SignInStep }) {
   if (!error) return null;
 
   return (
-    <Text testID="sign-in-error" style={[font.body, { color: palette.danger }]}>
+    <Text testID="sign-in-error" style={[font.body, { color: palette.dangerText }]}>
       {error}
     </Text>
   );
@@ -329,7 +332,7 @@ function ServerStep({
 
   return (
     <View style={styles.step}>
-      <Text style={[font.title, { color: palette.text }]}>
+      <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
         {adding ? t('sign_in.add_title') : t('sign_in.title')}
       </Text>
       {ended.length > 0 ? (
@@ -401,7 +404,9 @@ function QrStep({
 
   return (
     <View style={styles.step}>
-      <Text style={[font.title, { color: palette.text }]}>{t('mobile.accounts.sign_in_qr')}</Text>
+      <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
+        {t('mobile.accounts.sign_in_qr')}
+      </Text>
       <QrLoginPanel
         flow={flow}
         scanHint={t('mobile.accounts.sign_in_qr_scan_hint')}
@@ -515,7 +520,7 @@ function RegisterStep({
 
   return (
     <View style={styles.step}>
-      <Text style={[font.title, { color: palette.text }]}>
+      <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
         {t('mobile.accounts.create_title', { server })}
       </Text>
       <TextField
@@ -679,7 +684,7 @@ function RegistrationQuestion({
           {question.data.unconfirmed ? (
             <Text
               testID="registration-email-unconfirmed"
-              style={[font.body, { color: palette.warning }]}
+              style={[font.body, { color: palette.warningText }]}
             >
               {t('mobile.accounts.registration_email_unconfirmed', { server })}
             </Text>
@@ -805,7 +810,9 @@ function BrowserStep({
 
   return (
     <View style={styles.step}>
-      <Text style={[font.title, { color: palette.text }]}>{t('sign_in.browser_title')}</Text>
+      <Text accessibilityRole="header" style={[font.title, { color: palette.text }]}>
+        {t('sign_in.browser_title')}
+      </Text>
       <Text style={[font.body, { color: palette.textMuted }]}>
         {waiting
           ? t('mobile.accounts.browser_waiting', { server: serverName(server) })

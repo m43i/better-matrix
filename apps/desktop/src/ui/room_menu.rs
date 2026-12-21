@@ -163,14 +163,21 @@ pub fn room_menu(
                 .key("room-menu-leave")
                 .on_press(move |s: &mut State| s.ask_to_leave(&leave)),
         );
-    let mut panels = vec![super::components::popover(menu, row_key(room_id, section), Side::Right, Align::Start, 6.0)];
+    let mut panels = vec![super::components::popover_menu(
+        menu,
+        &s.settings.room_name(room),
+        row_key(room_id, section),
+        Side::Right,
+        Align::Start,
+        6.0,
+    )];
     if submenu == Some(RoomSubmenu::Notifications) {
         panels.push(notifications_menu(account, room, p));
     } else if submenu == Some(RoomSubmenu::Sections) && !choices.is_empty() {
         let mut list = col().w_full();
         for choice in choices {
             let checked = choice.rooms.contains(&room.room_id);
-            let check = checked.then(|| icon(&icons::CHECK, 18.0).color(p.accent));
+            let check = checked.then(|| icon(&icons::CHECK, 18.0).color(p.accent_text));
             let (id, destination) = (room.room_id.clone(), choice.id.clone());
             list = list.child(
                 menu_row(menu_icon(&icons::FOLDER, p), &choice.name, None, check, p)
@@ -187,7 +194,14 @@ pub fn room_menu(
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(list),
         );
-        panels.push(super::components::popover(panel, "room-menu-sections", Side::Right, Align::Start, 4.0));
+        panels.push(super::components::popover_menu(
+            panel,
+            t!("room_menu.sections"),
+            "room-menu-sections",
+            Side::Right,
+            Align::Start,
+            4.0,
+        ));
     }
     panels
 }
@@ -231,7 +245,7 @@ fn share_actions(room: &RoomSummary, p: &Palette) -> Vec<El> {
 
 /// The three modes, then (after a rule) following the account default.
 fn notifications_menu(account: &AccountData, room: &RoomSummary, p: &Palette) -> El {
-    let check = |on: bool| on.then(|| icon(&icons::CHECK, 18.0).color(p.accent));
+    let check = |on: bool| on.then(|| icon(&icons::CHECK, 18.0).color(p.accent_text));
     let mut panel = popover_panel(p).key("room-notifications-menu");
     for (mode, title, subtitle, glyph) in modes() {
         let chosen = room.custom_notifications && room.notifications == mode;
@@ -259,5 +273,5 @@ fn notifications_menu(account: &AccountData, room: &RoomSummary, p: &Palette) ->
         .checked(!room.custom_notifications)
         .on_press(move |s: &mut State| s.set_notification_mode(&id, None)),
     );
-    super::components::popover(panel, NOTIFICATIONS_ROW, Side::Right, Align::Start, 4.0)
+    super::components::popover_menu(panel, t!("notify.heading"), NOTIFICATIONS_ROW, Side::Right, Align::Start, 4.0)
 }

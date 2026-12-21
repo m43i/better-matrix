@@ -66,6 +66,7 @@ export default function ForwardMessageScreen() {
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => (
           <Text
+            accessibilityRole="header"
             testID={`forward-section-${section.kind}`}
             style={[
               font.section,
@@ -85,6 +86,7 @@ export default function ForwardMessageScreen() {
         ListHeaderComponent={
           <View style={{ padding: 16, gap: 8 }}>
             <TextInput
+              accessibilityLabel={t('message.find_room')}
               testID="forward-search"
               placeholder={t('message.find_room')}
               placeholderTextColor={palette.textMuted}

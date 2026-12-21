@@ -11,9 +11,10 @@
 import type { CallInfo } from '@better-matrix/matrix-native/types';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useScreenReader } from '../ui/a11y';
 import { type Key, t } from '../i18n';
 import { routes } from '../routes';
 import { setCallLayout, showCallChat, toggleCallSelf } from '../state/actions/calls';
@@ -113,25 +114,6 @@ function FramedStage({ info, view }: { info: CallInfo; view: CallView }) {
       <CallControls info={info} onChat={useShowChat(info)} />
     </SafeAreaView>
   );
-}
-
-/** Whether a screen reader runs: then the controls never hide. */
-function useScreenReader(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isScreenReaderEnabled().then((enabled) => {
-      if (live) setOn(enabled);
-    });
-    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setOn);
-
-    return () => {
-      live = false;
-      subscription.remove();
-    };
-  }, []);
-
-  return on;
 }
 
 /**

@@ -215,7 +215,11 @@ export default function MemberScreen() {
           presence={presence}
         />
         <View style={styles.name}>
-          <Text style={[font.title, { color: palette.text }]} numberOfLines={2}>
+          <Text
+            accessibilityRole="header"
+            style={[font.title, { color: palette.text }]}
+            numberOfLines={2}
+          >
             {displayName}
           </Text>
           {verified ? (

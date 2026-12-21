@@ -16,6 +16,7 @@ import {
   View,
 } from 'react-native';
 
+import { offers } from '../a11y';
 import { t } from '../../i18n';
 import { routes } from '../../routes';
 import { cyclePlaybackSpeed } from '../../state/actions/core';
@@ -343,17 +344,19 @@ function CardFace({
   const indent = PLAY + PLAY_GAP;
   const shareOf = (event: GestureResponderEvent) => shareAt(event.nativeEvent.locationX, width);
 
+  const openPreview = () =>
+    router.push(
+      routes.preview(account, timelineKey.room_id, message.event_id, thread ?? undefined),
+    );
+
   return (
     <Pressable
       // Beside play, the bars and the speed, a tap opens the clip in the preview.
-      onPress={() =>
-        router.push(
-          routes.preview(account, timelineKey.room_id, message.event_id, thread ?? undefined),
-        )
-      }
+      onPress={openPreview}
       onLongPress={() => openActions(message)}
       delayLongPress={350}
-      accessibilityLabel={details.voice ? t('audio.voice') : attachment.name}
+      // For the finger: a screen reader reaches play, the waveform and the speed in it instead.
+      accessible={false}
       style={[
         styles.card,
         { alignSelf: side, backgroundColor: palette.surface, borderColor: palette.divider },
@@ -374,10 +377,15 @@ function CardFace({
           onLongPress={() => openActions(message)}
           delayLongPress={350}
           disabled={busy || !media}
+          {...offers({
+            open: { label: t('mobile.conversation.open_preview'), run: openPreview },
+            longpress: { label: t('actions.more'), run: () => openActions(message) },
+          })}
           accessibilityRole="button"
-          accessibilityLabel={playing ? t('audio.pause') : t('audio.play')}
+          accessibilityState={{ busy, disabled: busy || !media }}
+          accessibilityLabel={`${playing ? t('audio.pause') : t('audio.play')}, ${details.voice ? t('audio.voice') : attachment.name}`}
           hitSlop={6}
-          style={[styles.play, { backgroundColor: palette.accent }]}
+          style={[styles.play, { backgroundColor: palette.accentFill }]}
           testID={`audio-play-${message.event_id}`}
         >
           {busy ? (
@@ -493,7 +501,7 @@ const styles = StyleSheet.create({
   },
   speed: {
     paddingHorizontal: 7,
-    height: 20,
+    minHeight: 20,
     borderRadius: 10,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',

@@ -104,7 +104,7 @@ export default function RecoveryKeyScreen() {
           </>
         ) : error ? (
           <>
-            <Text style={[font.body, { color: palette.danger }]}>{error}</Text>
+            <Text style={[font.body, { color: palette.dangerText }]}>{error}</Text>
             <Button testID="recovery-retry" title={t('common.try_again')} onPress={start} />
           </>
         ) : (

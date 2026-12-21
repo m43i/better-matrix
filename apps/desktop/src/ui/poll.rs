@@ -4,10 +4,10 @@
 use matrix_core::{Poll, TimelineKey};
 use rune::{El, col, el, icon, row, text};
 
-use super::components::{ButtonKind, button, choice_row, dialog, field_input, icon_button, labelled};
+use super::components::{ButtonKind, button, choice_row, dialog, field_input, icon_button, labelled, labelled_group};
 use super::icons;
 use super::theme::{Palette, font};
-use crate::i18n::{t, tf};
+use crate::i18n::{t, tf, tp};
 use crate::state::{MAX_ANSWERS, State};
 
 /// A poll in the timeline. `own`: the user started it, so may end it.
@@ -25,7 +25,7 @@ pub fn card(poll: &Poll, event_id: &str, own: bool, key: &TimelineKey, p: &Palet
             .radius(if poll.max_selections > 1 { 4.0 } else { 9.0 })
             .border(2.0, if answer.mine { p.accent } else { p.text_muted })
             .center()
-            .children(answer.mine.then(|| icon(&icons::CHECK, 12.0).color(p.accent)));
+            .children(answer.mine.then(|| icon(&icons::CHECK, 12.0).color(p.accent_text)));
         let mut head = row().w_full().gap(10.0).center_y().child(mark).child(
             text(answer.text.clone())
                 .font(if won { font::BODY_STRONG } else { font::BODY })
@@ -35,7 +35,13 @@ pub fn card(poll: &Poll, event_id: &str, own: bool, key: &TimelineKey, p: &Palet
                 .wrap_anywhere(),
         );
         if results {
-            head = head.child(text(answer.votes.to_string()).font(font::META).color(p.text_muted));
+            head = head.child(
+                text(answer.votes.to_string())
+                    .font(font::META)
+                    .color(p.text_muted)
+                    .role("img")
+                    .label(tp!("a11y.votes", answer.votes as usize)),
+            );
         }
         let mut entry = col()
             .key(format!("poll-{event_id}-{}", answer.id))
@@ -68,7 +74,6 @@ pub fn card(poll: &Poll, event_id: &str, own: bool, key: &TimelineKey, p: &Palet
                 .checked(answer.mine)
                 .cursor(rune::Cursor::Pointer)
                 .focusable(true)
-                .label(answer.text.clone())
                 .on_press(move |s: &mut State| s.vote(key.clone(), &poll, &event_id, &id));
         }
         answers = answers.child(entry);
@@ -91,7 +96,7 @@ pub fn card(poll: &Poll, event_id: &str, own: bool, key: &TimelineKey, p: &Palet
             text(t!("poll.end"))
                 .key(format!("poll-end-{event_id}"))
                 .font(font::META)
-                .color(p.accent)
+                .color(p.accent_text)
                 .role("button")
                 .cursor(rune::Cursor::Pointer)
                 .focusable(true)
@@ -109,7 +114,7 @@ pub fn card(poll: &Poll, event_id: &str, own: bool, key: &TimelineKey, p: &Palet
         .radius(10.0)
         .fill(p.surface)
         .border(1.0, p.divider)
-        .child(row().w_full().gap(8.0).child(icon(&icons::POLL, 18.0).color(p.accent)).child(
+        .child(row().w_full().gap(8.0).child(icon(&icons::POLL, 18.0).color(p.accent_text)).child(
             text(poll.question.clone()).font(font::BODY_STRONG).color(p.text).grow(1.0).min_w(0.0).wrap_anywhere(),
         ))
         .child(answers)
@@ -142,13 +147,14 @@ pub fn form(s: &State, p: &Palette) -> El {
         answers = answers.child(
             row()
                 .key("poll-add-answer")
+                .min_h(24.0)
                 .gap(6.0)
                 .center_y()
                 .role("button")
                 .cursor(rune::Cursor::Pointer)
                 .focusable(true)
-                .child(icon(&icons::PLUS, 16.0).color(p.accent))
-                .child(text(t!("poll.add_answer")).font(font::BODY).color(p.accent))
+                .child(icon(&icons::PLUS, 16.0).color(p.accent_text))
+                .child(text(t!("poll.add_answer")).font(font::BODY).color(p.accent_text))
                 .on_press(|s: &mut State| s.poll_form.add_answer()),
         );
     }
@@ -168,7 +174,7 @@ pub fn form(s: &State, p: &Palette) -> El {
         .w_full()
         .gap(16.0)
         .child(labelled(t!("poll.question"), question, p))
-        .child(labelled(t!("poll.answers"), answers, p))
+        .child(labelled_group(t!("poll.answers"), answers, p))
         .child(kinds);
     dialog(
         "poll-dialog",

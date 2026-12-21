@@ -46,7 +46,11 @@ export function AddressChip({ shared, testID }: { shared: Shared; testID: string
       style={styles.chip}
     >
       <Text
-        style={[font.meta, styles.address, { color: copied ? palette.success : palette.textMuted }]}
+        style={[
+          font.meta,
+          styles.address,
+          { color: copied ? palette.successText : palette.textMuted },
+        ]}
         numberOfLines={2}
       >
         {address}

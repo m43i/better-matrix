@@ -38,7 +38,11 @@ export default function SpaceMenuScreen() {
           media={space.avatar}
           size={36}
         />
-        <Text style={[font.header, styles.grow, { color: palette.text }]} numberOfLines={1}>
+        <Text
+          accessibilityRole="header"
+          style={[font.header, styles.grow, { color: palette.text }]}
+          numberOfLines={1}
+        >
           {space.name}
         </Text>
       </View>

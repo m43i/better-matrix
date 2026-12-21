@@ -84,6 +84,10 @@ symphonia = { version = "0.5.5", default-features = false, features = [
   "flac",
 ] }
 
+[dev-dependencies]
+# What a handler asked of the runtime (`Tx::requested`), such as an announcement.
+rune = { workspace = true, features = ["test-support"] }
+
 [build-dependencies]
 rune-i18n = { workspace = true, features = ["codegen"] }
 # The Windows executable's icon and version resources (build.rs).

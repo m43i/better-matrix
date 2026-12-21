@@ -5,7 +5,6 @@
 // (GIPHY forbids keeping its media). Tapping one sends its link and closes.
 // Without a key (or with one GIPHY refuses) it asks for the user's own.
 
-import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +18,7 @@ import {
 } from 'react-native';
 import type { FoundGif } from '@better-matrix/matrix-native/types';
 
+import { Picture } from '../Picture';
 import { locale, t } from '../../i18n';
 import { searchGifs } from '../../state/actions/stickers';
 import { useAppStore, useStore } from '../../state/react';
@@ -94,7 +94,7 @@ export function GifPicker({ onPick }: { onPick: (gif: FoundGif) => void }) {
     return (
       <ScrollView keyboardShouldPersistTaps="handled" testID="gif-picker-key">
         {trouble?.kind === 'refused' ? (
-          <Text style={[font.body, styles.refused, { color: palette.danger }]}>
+          <Text style={[font.body, styles.refused, { color: palette.dangerText }]}>
             {t('mobile.stickers.gif_refused')}
           </Text>
         ) : null}
@@ -111,6 +111,7 @@ export function GifPicker({ onPick }: { onPick: (gif: FoundGif) => void }) {
       <View style={[styles.search, { backgroundColor: palette.surface }]}>
         <Icon name="search" size={18} color={palette.textMuted} />
         <TextInput
+          accessibilityLabel={t('mobile.stickers.gif_search')}
           testID="gif-search"
           value={query}
           onChangeText={(text) => {
@@ -157,12 +158,11 @@ export function GifPicker({ onPick }: { onPick: (gif: FoundGif) => void }) {
                     },
                   ]}
                 >
-                  <Image
+                  <Picture
                     source={{ uri: gif.preview }}
                     style={StyleSheet.absoluteFill}
                     contentFit="contain"
                     cachePolicy="none"
-                    autoplay
                     recyclingKey={gif.id}
                   />
                 </Pressable>
@@ -184,7 +184,7 @@ export function GifPicker({ onPick }: { onPick: (gif: FoundGif) => void }) {
         ) : null}
       </ScrollView>
       {/* GIPHY's own mark, always in view while GIFs are browsed, as GIPHY asks. */}
-      <Image
+      <Picture
         testID="gif-powered"
         source={GIPHY_MARK}
         style={styles.powered}

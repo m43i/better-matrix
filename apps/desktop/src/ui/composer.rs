@@ -31,9 +31,18 @@ fn key(target: ComposerTarget, name: &str) -> String {
 pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palette, cx: &mut Cx<State>) -> El {
     let c = s.composer(target);
     let pill_palette = *p;
+    // What the message being written answers or replaces, which the bar above the field shows.
+    let writing = match (&c.reply_to, &c.editing) {
+        (_, Some(_)) => t!("composer.editing").to_owned(),
+        (Some(reply), None) => tf!("composer.reply_to", name = s.settings.person_name(&reply.sender_name)),
+        (None, None) => String::new(),
+    };
     let input = text_input(&c.edit, font::BODY)
         .key(composer_field(target))
         .label(placeholder.to_owned())
+        .description(writing)
+        // Where F6 goes in the conversation.
+        .landmark_entry()
         .placeholder(placeholder.to_owned(), p.text_muted)
         .color(p.text)
         .w_full()
@@ -45,6 +54,13 @@ pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palett
         .pill_style(move |id| pill_look(id, &pill_palette))
         .rich_style(rich_look(p));
     let preview = markdown_preview(&c.edit, p);
+    // The keys stay with the field while suggestions show over it: it says which one is picked.
+    let input = match super::suggestions::picked(s, target) {
+        Some((list, option)) => {
+            input.auto_complete(rune::AutoComplete::List).expanded(true).controls(list).active_descendant(option)
+        }
+        None => input,
+    };
     let input = input.spans(preview.spans).strikes(preview.strikes).line_fills(preview.lines).on_input_key(
         move |s: &mut State, key, tx| {
             // A list of suggestions takes the keys that move through it, pick or dismiss it.
@@ -89,6 +105,8 @@ pub fn composer(s: &State, target: ComposerTarget, placeholder: &str, p: &Palett
         .pb(EDITOR_BOTTOM)
         .preserve_focus_on_press(true)
         .cursor(rune::Cursor::Text)
+        // Only a larger target for the field in it.
+        .role("presentation")
         .on_press(move |_: &mut State, tx: &mut rune::Tx| tx.focus(composer_field(target), false))
         .child(
             auto_grow(input, 1, EDITOR_LINES)
@@ -260,7 +278,7 @@ fn reply_bar(target: ComposerTarget, sender: &str, excerpt: &str, p: &Palette) -
         .pt(8.0)
         .gap(10.0)
         .center_y()
-        .child(icon(&icons::REPLY, 16.0).color(p.accent))
+        .child(icon(&icons::REPLY, 16.0).color(p.accent_text))
         .child(
             col()
                 .grow(1.0)
@@ -284,7 +302,7 @@ fn edit_bar(target: ComposerTarget, p: &Palette) -> El {
         .pt(8.0)
         .gap(10.0)
         .center_y()
-        .child(icon(&icons::PENCIL, 16.0).color(p.accent))
+        .child(icon(&icons::PENCIL, 16.0).color(p.accent_text))
         .child(text(t!("composer.editing")).font(font::META).color(p.text).grow(1.0))
         .child(
             icon_button(&icons::CLOSE, t!("composer.edit_cancel"), false, p.text_muted, p)
@@ -293,13 +311,23 @@ fn edit_bar(target: ComposerTarget, p: &Palette) -> El {
         )
 }
 
-/// A bar's button: it doesn't take focus, so the field keeps the caret.
+/// A bar's button: a press doesn't take focus, so the field keeps the caret; Tab and the arrow
+/// keys reach it.
 fn bar_button(glyph: &'static rune::Icon, label: &str, active: bool, p: &Palette) -> El {
-    icon_button(glyph, label, active, p.text_muted, p).focusable(false)
+    icon_button(glyph, label, active, p.text_muted, p).focusable(true).keyboard_focus_only()
+}
+
+/// `bar` as a toolbar called `name`: one Tab stop, the arrow keys moving between its buttons.
+fn as_toolbar(bar: El, name: &str) -> El {
+    bar.role("toolbar")
+        .label(name.to_owned())
+        .focus_group()
+        .focus_group_axis(rune::FocusGroupAxis::Horizontal)
+        .focus_group_memory(true)
 }
 
 fn toolbar(s: &State, target: ComposerTarget, p: &Palette) -> El {
-    let mut bar = row()
+    let mut bar = as_toolbar(row(), t!("composer.formatting"))
         .key(key(target, "format-bar"))
         .w_full()
         .px(6.0)
@@ -316,6 +344,7 @@ fn toolbar(s: &State, target: ComposerTarget, p: &Palette) -> El {
         bar = bar.child(
             bar_button(glyph, label, s.composer(target).is_active(format), p)
                 .key(key(target, &format!("format-{}", format.id())))
+                .checked(s.composer(target).is_active(format))
                 .on_press(move |s: &mut State| s.composer_mut(target).format(format)),
         );
     }
@@ -376,7 +405,7 @@ fn markdown_preview(edit: &rune::TextEdit, p: &Palette) -> Preview {
             Style::Emphasis => preview.spans.push(span.italic()),
             Style::Strike => preview.strikes.push((range.start, range.end, None)),
             Style::Code => preview.spans.push(span.mono().bg(p.hover, 2.0)),
-            Style::Link => preview.spans.push(span.color(p.accent)),
+            Style::Link => preview.spans.push(span.color(p.accent_text)),
             Style::Heading(level) => preview.spans.push(span.weight(700.0).size(heading_size(level))),
             Style::Quote => {
                 preview.spans.push(span.color(p.text_muted));
@@ -402,7 +431,7 @@ fn rich_look(p: &Palette) -> rune::RichStyle {
         code_fg: None,
         code_bg: p.hover,
         code_block_bg: p.hover,
-        link: p.accent,
+        link: p.accent_text,
         quote_bar: p.divider,
         marker: Some(p.text_muted),
     }
@@ -427,7 +456,7 @@ fn pill_look(id: &str, p: &Palette) -> rune::PillStyle {
         "spoiler" => style.bg(p.text_muted.alpha(0.35)).fg(p.text).icon(&icons::EYE_OFF),
         "math" => style.bg(p.hover).fg(p.text).icon(&icons::SIGMA),
         id if id.starts_with("emote:") => style.bg(p.hover).fg(p.text),
-        _ => style.bg(p.accent.alpha(0.16)).fg(p.accent),
+        _ => style.bg(p.accent.alpha(0.16)).fg(p.accent_text),
     }
 }
 
@@ -444,8 +473,8 @@ fn scheduled_bar(s: &State, target: ComposerTarget, p: &Palette) -> Option<El> {
     }
     // Any the server couldn't send come first: they wait for the user, not the clock.
     let (label, color) = match failed {
-        0 => (crate::i18n::tp!("schedule.count", count), p.accent),
-        failed => (crate::i18n::tp!("schedule.failed_count", failed), p.danger),
+        0 => (crate::i18n::tp!("schedule.count", count), p.accent_text),
+        failed => (crate::i18n::tp!("schedule.failed_count", failed), p.danger_text),
     };
     Some(
         row()
@@ -458,7 +487,10 @@ fn scheduled_bar(s: &State, target: ComposerTarget, p: &Palette) -> Option<El> {
             .self_start()
             .radius(6.0)
             .hover(p.hover)
+            .min_h(24.0)
             .role("button")
+            .focusable(true)
+            .expanded(s.popover == Some(Popover::Scheduled))
             .cursor(rune::Cursor::Pointer)
             .on_press(State::toggle_scheduled)
             .child(icon(&icons::CLOCK, 14.0).color(color))
@@ -472,6 +504,7 @@ pub const SCHEDULED_BAR: &str = "scheduled-bar";
 fn link_entry(target: ComposerTarget, link: &rune::TextEdit, p: &Palette) -> El {
     let field = text_input(link, font::BODY)
         .key(key(target, "link-url"))
+        .label(t!("a11y.link_address"))
         .single_line()
         .color(p.text)
         .grow(1.0)
@@ -554,7 +587,7 @@ fn upload_thumbnail(
     p: &Palette,
 ) -> El {
     const SIZE: f32 = crate::state::THUMBNAIL_SIZE;
-    const REMOVE: f32 = 22.0;
+    const REMOVE: f32 = 24.0;
     let tile = el().key(key(target, &format!("attachment-{index}"))).size(SIZE, SIZE).radius(8.0).help(name.to_owned());
     // The picture alone, no chip around it; a placeholder only while it is being made.
     let tile = match image {
@@ -610,22 +643,25 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
         .size(32.0, 28.0)
         .radius(6.0)
         .center()
-        .fill(if can_send { p.accent } else { Color::TRANSPARENT })
+        .fill(if can_send { p.accent_fill } else { Color::TRANSPARENT })
         .role("button")
         .cursor(rune::Cursor::Pointer)
         .label(t!("composer.send"))
+        .focusable(true)
+        .keyboard_focus_only()
+        .aria_disabled(!can_send)
         .child(icon(&icons::SEND, 16.0).color(if can_send { p.on_accent } else { p.text_muted }));
     let send =
         if can_send { send.on_press(move |s: &mut State, tx: &mut rune::Tx| s.send_message(target, tx)) } else { send };
     // Beside send: send later. Right-clicking send opens the same menu.
     let send = if s.can_schedule(target) {
-        send.on_secondary_press(move |s: &mut State, _, _| s.toggle_popover(Popover::Schedule(target)))
+        super::components::opens_menu(send, move |s, _, _| s.toggle_popover(Popover::Schedule(target)))
     } else {
         send
     };
     let schedule = s.can_schedule(target).then(|| {
         el().key(schedule_button(target))
-            .size(18.0, 28.0)
+            .size(24.0, 28.0)
             .radius(6.0)
             .center()
             .hover(p.hover.alpha(p.hover.a * 2.0))
@@ -633,7 +669,10 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
             .cursor(rune::Cursor::Pointer)
             .label(t!("schedule.button"))
             .help(t!("schedule.button"))
-            .focusable(false)
+            .has_popup(rune::HasPopup::Menu)
+            .expanded(s.popover == Some(Popover::Schedule(target)))
+            .focusable(true)
+            .keyboard_focus_only()
             .child(icon(&icons::CHEVRON_DOWN, 14.0).color(p.text_muted))
             .on_press(move |s: &mut State| s.toggle_popover(Popover::Schedule(target)))
     });
@@ -647,12 +686,13 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
         bar_button(&icons::MIC, t!("composer.voice_unsupported"), false, p)
             .key(key(target, "voice"))
             .opacity(0.4)
+            .aria_disabled(true)
             .cursor(rune::Cursor::NotAllowed)
             .help(t!("composer.voice_unsupported"))
     };
     // An edit changes the text only: no attachments, voice memos or polls while one runs.
     let editing = c.editing.is_some();
-    let mut tools = row().grow(1.0).min_w(0.0).gap(2.0).center_y().flex_wrap();
+    let mut tools = as_toolbar(row(), t!("a11y.composer_tools")).grow(1.0).min_w(0.0).gap(2.0).center_y().flex_wrap();
     if !editing {
         tools = tools
             .child(
@@ -666,11 +706,13 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
         .child(
             bar_button(&icons::SMILE, t!("composer.emoji"), picking_emoji, p)
                 .key(emoji_button(target))
+                .expanded(picking_emoji)
                 .on_press(move |s: &mut State| s.open_emoji(EmojiFor::Composer(target))),
         )
         .children((!editing).then(|| {
             bar_button(&icons::STICKER, t!("composer.stickers_gifs"), s.popover == Some(Popover::Stickers(target)), p)
                 .key(sticker_button(target))
+                .expanded(s.popover == Some(Popover::Stickers(target)))
                 .help(t!("composer.stickers_gifs"))
                 .on_press(move |s: &mut State| s.open_stickers(target))
         }))
@@ -685,7 +727,14 @@ fn bottom_bar(s: &State, target: ComposerTarget, p: &Palette) -> El {
                 .cursor(rune::Cursor::Pointer)
                 .label(t!("composer.formatting"))
                 .checked(c.formatting)
-                .child(text("Aa").font(font::BODY_STRONG).color(if c.formatting { p.text } else { p.text_muted }))
+                .focusable(true)
+                .keyboard_focus_only()
+                .child(
+                    text("Aa")
+                        .font(font::BODY_STRONG)
+                        .color(if c.formatting { p.text } else { p.text_muted })
+                        .a11y_hidden(),
+                )
                 .on_press(move |s: &mut State| s.composer_mut(target).toggle_formatting()),
         );
     if !editing {
@@ -800,7 +849,7 @@ fn recording(target: ComposerTarget, memo: &crate::state::VoiceMemo, p: &Palette
         .gap(10.0)
         .center_y()
         .child(recording_light(p))
-        .child(text(t!("composer.recording")).font(font::BODY).color(p.text))
+        .child(text(t!("composer.recording")).font(font::BODY).color(p.text).live_region(rune::LiveRegion::Polite))
         .child(text(format!("{}:{:02}", seconds / 60, seconds % 60)).font(font::BODY_STRONG).color(p.text))
         .child(el().w(120.0).h(6.0).radius(3.0).fill(p.divider).child(
             el().w(120.0).h(6.0).radius(3.0).fill(p.accent).origin(0.0, 0.5).live_scale(&memo.recorder.live_level()),

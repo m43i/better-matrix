@@ -53,7 +53,7 @@ export function SwipeRow({
         <Panel
           icon={unread ? 'markRead' : 'markUnread'}
           label={unread ? t('mobile.shell.swipe_read') : t('mobile.shell.swipe_unread')}
-          background={palette.accent}
+          background={palette.accentFill}
           color={palette.onAccent}
         />
       )}

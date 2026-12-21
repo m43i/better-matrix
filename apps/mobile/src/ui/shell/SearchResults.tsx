@@ -279,7 +279,10 @@ export function SearchResults({
         )
       }
       renderSectionHeader={({ section }) => (
-        <Text style={[font.section, styles.title, { color: palette.textMuted }]}>
+        <Text
+          accessibilityRole="header"
+          style={[font.section, styles.title, { color: palette.textMuted }]}
+        >
           {section.title.toUpperCase()}
         </Text>
       )}

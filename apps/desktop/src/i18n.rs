@@ -76,9 +76,13 @@ impl Language {
         }
     }
 
-    /// Switches the app to this language.
+    /// Switches the app to this language, and what Rune names itself with it: the text fields'
+    /// menus, the caption buttons, what a screen reader hears of its own controls.
     pub fn apply(self) {
-        I18N.set_locale(self.resolve());
+        let locale = self.resolve();
+        I18N.set_locale(locale);
+        rune::labels::set_locale(I18N.locales()[locale].id());
+        rune::set_labels(rune_label);
     }
 
     /// The name shown in the language picker, in that language itself ("Deutsch", "Français").
@@ -90,6 +94,85 @@ impl Language {
             }
         }
     }
+}
+
+/// Rune's own words in the app's language. None leaves the English one: for what this app never
+/// shows (code folding, tables, tab strips), and what is a name already.
+fn rune_label(label: rune::Label<'_>) -> Option<String> {
+    use rune::Label;
+    Some(
+        match label {
+            Label::Cut => t!("rune.cut"),
+            Label::Copy => t!("rune.copy"),
+            Label::Paste => t!("rune.paste"),
+            Label::SelectAll => t!("rune.select_all"),
+            Label::Undo => t!("rune.undo"),
+            Label::Redo => t!("rune.redo"),
+            Label::LearnSpelling => t!("rune.learn_spelling"),
+            Label::NoGuesses => t!("rune.no_guesses"),
+            Label::Spellcheck => t!("rune.spellcheck"),
+            Label::SpellcheckLanguages => t!("rune.spellcheck_languages"),
+            Label::Menu("Edit") => t!("rune.menu_edit"),
+            Label::Menu("Window") => t!("rune.menu_window"),
+            Label::Minimize => t!("rune.minimize"),
+            Label::Maximize => t!("rune.maximize"),
+            Label::Restore => t!("rune.restore"),
+            Label::Zoom => t!("rune.zoom"),
+            Label::Close => t!("common.close"),
+            Label::Cancel => t!("common.cancel"),
+            Label::BringAllToFront => t!("rune.bring_all_to_front"),
+            Label::StartDictation => t!("rune.start_dictation"),
+            Label::EmojiAndSymbols => t!("rune.emoji_and_symbols"),
+            Label::SpellingAndGrammar => t!("rune.spelling_and_grammar"),
+            Label::CheckSpellingWhileTyping => t!("rune.check_spelling_while_typing"),
+            Label::Substitutions => t!("rune.substitutions"),
+            Label::SmartQuotes => t!("rune.smart_quotes"),
+            Label::SmartDashes => t!("rune.smart_dashes"),
+            Label::TextReplacement => t!("rune.text_replacement"),
+            Label::About(app) => return Some(tf!("rune.about", app = app)),
+            Label::Services => t!("rune.services"),
+            Label::Hide(app) => return Some(tf!("rune.hide", app = app)),
+            Label::HideOthers => t!("rune.hide_others"),
+            Label::ShowAll => t!("rune.show_all"),
+            Label::Quit(app) => return Some(tf!("rune.quit", app = app)),
+            Label::OpenLink => t!("rune.open_link"),
+            Label::CopyLink => t!("rune.copy_link"),
+            Label::SaveImageAs => t!("rune.save_image_as"),
+            Label::CopyImage => t!("rune.copy_image"),
+            Label::CopyImageAddress => t!("rune.copy_image_address"),
+            Label::Clear => t!("rune.clear"),
+            Label::Loading => t!("rune.loading"),
+            Label::ZoomIn => t!("rune.zoom_in"),
+            Label::ZoomOut => t!("rune.zoom_out"),
+            Label::ZoomToFit => t!("rune.zoom_to_fit"),
+            Label::ContextMenu => t!("rune.context_menu"),
+            Label::MoveUp => t!("rune.move_up"),
+            Label::MoveDown => t!("rune.move_down"),
+            Label::TextInput => t!("rune.text_input"),
+            Label::PasswordInput => t!("rune.password_input"),
+            Label::Key(key) => key_name(key)?,
+            _ => return None,
+        }
+        .to_owned(),
+    )
+}
+
+/// A key as keyboards of the app's language print it; None as in English.
+fn key_name(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "Ctrl" => t!("rune.key_ctrl"),
+        "Shift" => t!("rune.key_shift"),
+        "Enter" => t!("rune.key_enter"),
+        "Esc" => t!("rune.key_esc"),
+        "Space" => t!("rune.key_space"),
+        "Delete" => t!("rune.key_delete"),
+        "Backspace" => t!("rune.key_backspace"),
+        "Page Up" => t!("rune.key_page_up"),
+        "Page Down" => t!("rune.key_page_down"),
+        "Home" => t!("rune.key_home"),
+        "End" => t!("rune.key_end"),
+        _ => return None,
+    })
 }
 
 /// The system's region (ISO 3166, e.g. `DE`), from its first language tag that names one: where
@@ -145,6 +228,12 @@ mod tests {
     fn english_german_and_french_should_be_offered() {
         let ids: Vec<_> = I18N.locales().iter().map(|l| l.id()).collect();
         assert_eq!(ids, ["en", "de", "fr"]);
+    }
+
+    #[test]
+    fn runes_own_words_should_be_the_apps() {
+        assert_eq!(rune_label(rune::Label::SelectAll).as_deref(), Some("Select All"));
+        assert_eq!(rune_label(rune::Label::Quit("Better Matrix")).as_deref(), Some("Quit Better Matrix"));
     }
 
     #[test]

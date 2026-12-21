@@ -4,11 +4,12 @@
 
 use rune::{Color, El, Icon, Image, SurfaceFit, TextEdit, col, el, icon, row, text, text_input};
 
-use super::theme::{Palette, font, identity_color};
-use crate::i18n::{t, tf};
+use super::theme::{Palette, font, identity_color, legible, over};
+use crate::i18n::{t, tf, tp};
 
 /// A square avatar with rounded corners, showing initials over the identity's colour. Used for
-/// people, spaces and accounts.
+/// people, spaces and accounts. Every avatar stands beside a name or in a control that says it,
+/// so assistive technology passes over the picture.
 pub fn avatar(identity: &str, name: &str, size: f32) -> El {
     let mut letters = matrix_core::model::initials(name);
     // Below this size a second letter no longer fits.
@@ -19,13 +20,16 @@ pub fn avatar(identity: &str, name: &str, size: f32) -> El {
         .radius(size * 0.22)
         .fill(identity_color(identity))
         .center()
+        .a11y_hidden()
         .child(text(letters).font(rune::TextStyle::new(size * 0.45, 700.0)).color(Color::WHITE))
 }
 
 /// An avatar showing `picture` once it is loaded, initials until then.
 pub fn picture_avatar(identity: &str, name: &str, picture: Option<&Image>, size: f32) -> El {
     match picture {
-        Some(image) => el().size(size, size).radius(size * 0.22).pixels_fit(image.pixels(), SurfaceFit::Fill),
+        Some(image) => {
+            el().size(size, size).radius(size * 0.22).pixels_fit(image.pixels(), SurfaceFit::Fill).a11y_hidden()
+        }
         None => avatar(identity, name, size),
     }
 }
@@ -153,6 +157,19 @@ pub fn popover(panel: El, anchor: impl Into<String>, side: rune::Side, align: ru
     col().role("dialog").focus_return(anchor.clone()).child(panel).anchored(anchor, side, align, gap)
 }
 
+/// A [`popover`] that is a menu called `name`: the arrow keys, Home, End and typing a name move
+/// through its rows, and a screen reader says it is a menu and how many rows it has.
+pub fn popover_menu(
+    panel: El,
+    name: &str,
+    anchor: impl Into<String>,
+    side: rune::Side,
+    align: rune::Align,
+    gap: f32,
+) -> El {
+    popover(panel.focus_group(), anchor, side, align, gap).role("menu").label(name.to_owned())
+}
+
 /// `menu` holding the pointer and keys while it is open (a context menu, a select's list): a
 /// press outside it, or Escape wherever focus is, closes it.
 pub fn modal_popover(menu: El) -> El {
@@ -179,6 +196,37 @@ pub fn at_point(menu: El, key: &str, at: (i32, i32), width: f32, window: [f32; 2
     [marker, menu.anchored(point, rune::Side::Right, rune::Align::Start, 0.0)]
 }
 
+/// `el` with a menu, however the user asks for one: a right click (`open` gets where), the Menu
+/// key or Shift+F10 while it has focus, and "Show menu" among its actions in a screen reader.
+pub fn opens_menu(
+    el: El,
+    open: impl Fn(&mut crate::state::State, Option<rune::PointerPress>, &mut rune::Tx) + 'static,
+) -> El {
+    let open = std::rc::Rc::new(open);
+    let (keyed, asked) = (std::rc::Rc::clone(&open), std::rc::Rc::clone(&open));
+    el.on_secondary_press(move |s: &mut crate::state::State, point, tx| open(s, Some(point), tx))
+        .on_key(move |s: &mut crate::state::State, key, tx| {
+            let asks = is_menu_key(key);
+            if asks {
+                keyed(s, None, tx);
+            }
+            asks
+        })
+        .a11y_action("menu", t!("a11y.show_menu"), move |s: &mut crate::state::State, tx| asked(s, None, tx))
+}
+
+/// Whether `key` asks for the focused element's menu, as on every desktop: the Menu key, or
+/// Shift+F10 on a keyboard without one.
+pub fn is_menu_key(key: &rune::KeyEvent) -> bool {
+    matches!(key.key, rune::Key::ContextMenu) || matches!(key.key, rune::Key::Function(10)) && key.mods.shift
+}
+
+/// `mark`, a picture that says something on its own (a bell crossed out, a dot for new), read as
+/// `meaning`.
+pub fn meaning(mark: El, meaning: &str) -> El {
+    mark.role("img").label(meaning.to_owned())
+}
+
 /// How strongly a control speaks: normally, or as a warning for something that can't be undone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
@@ -195,7 +243,7 @@ pub fn menu_row(leading: El, title: &str, subtitle: Option<&str>, trailing: Opti
 pub fn menu_action(glyph: &'static Icon, title: &str, tone: Tone, p: &Palette) -> El {
     let color = match tone {
         Tone::Normal => p.text_muted,
-        Tone::Danger => p.danger,
+        Tone::Danger => p.danger_text,
     };
     let leading = el().size(28.0, 28.0).center().child(icon(glyph, 18.0).color(color));
     menu_row_toned(leading, title, None, None, tone, p)
@@ -204,7 +252,8 @@ pub fn menu_action(glyph: &'static Icon, title: &str, tone: Tone, p: &Palette) -
 /// A menu row that opens a submenu: a chevron at the end.
 pub fn submenu_row(glyph: &'static Icon, title: &str, open: bool, p: &Palette) -> El {
     let chevron = icon(&super::icons::CHEVRON_RIGHT, 16.0).color(p.text_muted);
-    let row = menu_row(menu_icon(glyph, p), title, None, Some(chevron), p).expanded(open);
+    let row =
+        menu_row(menu_icon(glyph, p), title, None, Some(chevron), p).expanded(open).has_popup(rune::HasPopup::Menu);
     if open { row.fill(p.hover.alpha(p.hover.a * 2.0)) } else { row }
 }
 
@@ -218,12 +267,12 @@ fn menu_row_toned(
 ) -> El {
     let title_color = match tone {
         Tone::Normal => p.text,
-        Tone::Danger => p.danger,
+        Tone::Danger => p.danger_text,
     };
     let mut titles =
         col().grow(1.0).min_w(0.0).child(text(title.to_owned()).font(font::BODY_STRONG).color(title_color).wrap());
     if let Some(subtitle) = subtitle {
-        titles = titles.child(text(subtitle.to_owned()).font(font::META).color(p.text_muted).wrap());
+        titles = titles.child(hint_text(subtitle, p).wrap());
     }
     let r = row()
         .w_full()
@@ -235,14 +284,34 @@ fn menu_row_toned(
         .hover(p.hover.alpha(p.hover.a * 2.0))
         .role("menuitem")
         .cursor(rune::Cursor::Pointer)
-        .label(title.to_owned())
         .focusable(true)
-        .child(leading)
+        .child(leading.a11y_hidden())
         .child(titles);
+    let r = described(r, subtitle);
     match trailing {
         Some(t) => r.child(t),
         None => r,
     }
+}
+
+/// The smaller line under a control's title. It is the control's description ([`described`]),
+/// which a screen reader says after the name, so it isn't read a second time as its content.
+pub fn hint_text(hint: &str, p: &Palette) -> El {
+    text(hint.to_owned()).font(font::META).color(p.text_muted).a11y_hidden()
+}
+
+/// `control` described by `hint`, drawn in it with [`hint_text`].
+pub fn described(control: El, hint: Option<&str>) -> El {
+    match hint {
+        Some(hint) => control.description(hint),
+        None => control,
+    }
+}
+
+/// `heading` as a heading at `level` for assistive technology, which jumps from one to the next:
+/// 1 for what a pane is about, 2 for a section in it, 3 for a part of one.
+pub fn heading(heading: El, level: u32) -> El {
+    heading.role("heading").level(level)
 }
 
 /// A leading icon for a menu row, in the row's muted colour.
@@ -261,9 +330,9 @@ pub fn choice_row(title: &str, hint: Option<&str>, selected: bool, p: &Palette) 
     let mut titles =
         col().grow(1.0).min_w(0.0).gap(2.0).child(text(title.to_owned()).font(font::BODY_STRONG).color(p.text));
     if let Some(hint) = hint {
-        titles = titles.child(text(hint.to_owned()).font(font::META).color(p.text_muted).wrap());
+        titles = titles.child(hint_text(hint, p).wrap());
     }
-    row()
+    let row = row()
         .w_full()
         .px(14.0)
         .py(10.0)
@@ -279,7 +348,8 @@ pub fn choice_row(title: &str, hint: Option<&str>, selected: bool, p: &Palette) 
         .checked(selected)
         .focusable(true)
         .child(radio)
-        .child(titles)
+        .child(titles);
+    described(row, hint)
 }
 
 /// A setting that is on or off: its title and optional hint, and a switch at the end. The
@@ -300,9 +370,9 @@ pub fn switch_row(title: &str, hint: Option<&str>, on: bool, p: &Palette) -> El 
     let mut titles =
         col().grow(1.0).min_w(0.0).gap(2.0).child(text(title.to_owned()).font(font::BODY_STRONG).color(p.text).wrap());
     if let Some(hint) = hint {
-        titles = titles.child(text(hint.to_owned()).font(font::META).color(p.text_muted).wrap());
+        titles = titles.child(hint_text(hint, p).wrap());
     }
-    row()
+    let row = row()
         .w_full()
         .py(8.0)
         .gap(12.0)
@@ -313,7 +383,8 @@ pub fn switch_row(title: &str, hint: Option<&str>, on: bool, p: &Palette) -> El 
         .checked(on)
         .focusable(true)
         .child(titles)
-        .child(track)
+        .child(track);
+    described(row, hint)
 }
 
 /// One of several choices that may each be on: a box ticked or not, and its title. The caller
@@ -322,7 +393,7 @@ pub fn pick_row(leading: Option<El>, title: &str, checked: bool, p: &Palette) ->
     let mut tick =
         el().size(18.0, 18.0).radius(4.0).center().border(2.0, if checked { p.accent } else { p.text_muted });
     if checked {
-        tick = tick.fill(p.accent).child(icon(&super::icons::CHECK, 14.0).color(p.on_accent));
+        tick = tick.fill(p.accent_fill).child(icon(&super::icons::CHECK, 14.0).color(p.on_accent));
     }
     row()
         .w_full()
@@ -347,16 +418,16 @@ pub fn pick_row(leading: Option<El>, title: &str, checked: bool, p: &Palette) ->
 pub fn check_row(title: &str, hint: Option<&str>, checked: bool, p: &Palette) -> El {
     let mut tick = el().size(18.0, 18.0).radius(4.0).center();
     tick = if checked {
-        tick.fill(p.accent).child(icon(&super::icons::CHECK, 14.0).color(p.on_accent))
+        tick.fill(p.accent_fill).child(icon(&super::icons::CHECK, 14.0).color(p.on_accent))
     } else {
         tick.border(2.0, p.text_muted)
     };
     let mut titles =
         col().grow(1.0).min_w(0.0).gap(2.0).child(text(title.to_owned()).font(font::BODY_STRONG).color(p.text).wrap());
     if let Some(hint) = hint {
-        titles = titles.child(text(hint.to_owned()).font(font::META).color(p.text_muted).wrap());
+        titles = titles.child(hint_text(hint, p).wrap());
     }
-    row()
+    let row = row()
         .w_full()
         .py(6.0)
         .gap(12.0)
@@ -366,7 +437,8 @@ pub fn check_row(title: &str, hint: Option<&str>, checked: bool, p: &Palette) ->
         .checked(checked)
         .focusable(true)
         .child(tick.mt(1.0))
-        .child(titles)
+        .child(titles);
+    described(row, hint)
 }
 
 /// How wide a select and its list are.
@@ -378,9 +450,9 @@ pub fn select_button(title: &str, hint: Option<&str>, open: bool, p: &Palette) -
     let mut titles =
         col().grow(1.0).min_w(0.0).gap(2.0).child(text(title.to_owned()).font(font::BODY).color(p.text).truncate());
     if let Some(hint) = hint {
-        titles = titles.child(text(hint.to_owned()).font(font::META).color(p.text_muted).truncate());
+        titles = titles.child(hint_text(hint, p).truncate());
     }
-    row()
+    let row = row()
         .w_full()
         .max_w(SELECT_WIDTH)
         .min_h(40.0)
@@ -396,22 +468,26 @@ pub fn select_button(title: &str, hint: Option<&str>, open: bool, p: &Palette) -
         .cursor(rune::Cursor::Pointer)
         .label(title.to_owned())
         .expanded(open)
+        .has_popup(rune::HasPopup::Listbox)
         .focusable(true)
         .child(titles)
-        .child(icon(&super::icons::CHEVRON_DOWN, 16.0).color(p.text_muted))
+        .child(icon(&super::icons::CHEVRON_DOWN, 16.0).color(p.text_muted));
+    described(row, hint)
 }
 
 /// One option in an open select: a check when it's the current one, its title and explanation.
 pub fn select_option(title: &str, hint: Option<&str>, selected: bool, p: &Palette) -> El {
-    let check =
-        el().size(20.0, 20.0).center().children(selected.then(|| icon(&super::icons::CHECK, 16.0).color(p.accent)));
+    let check = el()
+        .size(20.0, 20.0)
+        .center()
+        .children(selected.then(|| icon(&super::icons::CHECK, 16.0).color(p.accent_text)));
     let mut titles = col().grow(1.0).min_w(0.0).gap(2.0).child(
         text(title.to_owned()).font(if selected { font::BODY_STRONG } else { font::BODY }).color(p.text).truncate(),
     );
     if let Some(hint) = hint {
-        titles = titles.child(text(hint.to_owned()).font(font::META).color(p.text_muted).wrap());
+        titles = titles.child(hint_text(hint, p).wrap());
     }
-    row()
+    let row = row()
         .w_full()
         .px(10.0)
         .py(8.0)
@@ -425,12 +501,13 @@ pub fn select_option(title: &str, hint: Option<&str>, selected: bool, p: &Palett
         .focusable(true)
         .label(title.to_owned())
         .child(check)
-        .child(titles)
+        .child(titles);
+    described(row, hint)
 }
 
 /// An open select's list, under its button `anchor`; long lists scroll.
 pub fn select_menu(anchor: String, options: Vec<El>, p: &Palette) -> El {
-    let list = col().w_full().padding(4.0).gap(2.0).children(options);
+    let list = col().role("listbox").focus_group().w_full().padding(4.0).gap(2.0).children(options);
     let panel = popover_panel(p)
         .key("select-menu")
         .w(SELECT_WIDTH)
@@ -445,7 +522,7 @@ pub fn setting_group(glyph: &'static Icon, title: &str, hint: &str, controls: El
         .gap(10.0)
         .center_y()
         .child(icon(glyph, 20.0).color(p.text_muted))
-        .child(text(title.to_owned()).font(font::HEADER).color(p.text));
+        .child(self::heading(text(title.to_owned()).font(font::HEADER).color(p.text), 3));
     col()
         .w_full()
         .gap(8.0)
@@ -511,7 +588,12 @@ fn dialog_card(
                 .gap(8.0)
                 .center_y()
                 // Two lines at most (a title may carry a long name): the rest is the content's.
-                .child(text(title.to_owned()).font(font::HEADER).color(p.text).max_lines(2).grow(1.0).min_w(0.0))
+                .child(
+                    heading(text(title.to_owned()).font(font::HEADER).color(p.text), 1)
+                        .max_lines(2)
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
                 .children(closable.then(|| {
                     icon_button(&super::icons::CLOSE, t!("common.close"), false, p.text_muted, p)
                         .key(format!("{key}-close"))
@@ -541,9 +623,10 @@ pub fn filter_chip(label: &str, active: bool, p: &Palette) -> El {
         .role("button")
         .focusable(true)
         .label(label.to_owned())
+        .checked(active)
         .cursor(rune::Cursor::Pointer)
-        .child(text(label.to_owned()).font(font::BODY).color(if active { p.accent } else { p.text_muted }))
-        .children(active.then(|| icon(&super::icons::CLOSE, 12.0).color(p.accent)))
+        .child(text(label.to_owned()).font(font::BODY).color(if active { p.accent_text } else { p.text_muted }))
+        .children(active.then(|| icon(&super::icons::CLOSE, 12.0).color(p.accent_text)))
 }
 
 /// A short status line with an icon: verified, needs attention.
@@ -572,9 +655,11 @@ pub fn badge(count: u64, p: &Palette) -> Option<El> {
             .min_w(18.0)
             .px(6.0)
             .radius(9.0)
-            .fill(p.mention)
+            .fill(p.mention_fill)
             .center()
-            .child(text(label).font(font::BADGE).color(Color::WHITE))
+            .role("img")
+            .label(tp!("a11y.mentions", usize::try_from(count).unwrap_or(usize::MAX)))
+            .child(text(label).font(font::BADGE).color(Color::WHITE).a11y_hidden())
     })
 }
 
@@ -595,14 +680,17 @@ pub fn nav_row(leading: El, label: &str, emphasis: NavEmphasis, status: Option<E
 }
 
 /// A small tag set beside a sidebar row's name: the space a room on Home comes from.
-pub fn nav_tag(label: &str, p: &Palette) -> El {
+pub fn nav_tag(label: &str, selected: bool, p: &Palette) -> El {
+    let fill = p.sidebar_text_muted.alpha(0.14);
+    let rows = if selected { [p.sidebar_selected; 2] } else { [p.sidebar_unread, p.sidebar_hover] };
+    let grounds = rows.map(|row| over(fill, over(row, p.sidebar_bg)));
     el().h(16.0)
         .max_w(110.0)
         .px(5.0)
         .radius(4.0)
         .center()
-        .fill(p.sidebar_text_muted.alpha(0.14))
-        .child(text(label.to_owned()).font(font::TAG).color(p.sidebar_text_muted).truncate())
+        .fill(fill)
+        .child(text(label.to_owned()).font(font::TAG).color(legible(p.sidebar_text_muted, &grounds)).truncate())
 }
 
 /// A [`nav_row`] with a small tag ([`nav_tag`]) right after its label (the space a room on Home comes from).
@@ -618,7 +706,7 @@ pub fn tagged_nav_row(
         NavEmphasis::Selected => (p.sidebar_selected, p.sidebar_selected_text, font::NAV_STRONG),
         NavEmphasis::Unread => (p.sidebar_unread, p.sidebar_text, font::NAV_STRONG),
         NavEmphasis::Normal => (Color::TRANSPARENT, p.sidebar_text_muted, font::NAV),
-        NavEmphasis::Muted => (Color::TRANSPARENT, p.sidebar_text_muted.alpha(p.sidebar_text_muted.a * 0.6), font::NAV),
+        NavEmphasis::Muted => (Color::TRANSPARENT, p.sidebar_text_dim, font::NAV),
     };
     let mut r = row()
         .w_full()
@@ -630,9 +718,11 @@ pub fn tagged_nav_row(
         .fill(fill)
         .role("button")
         .cursor(rune::Cursor::Pointer)
-        .label(label.to_owned())
         .focusable(true)
-        .child(leading);
+        .child(leading.a11y_hidden());
+    if emphasis == NavEmphasis::Selected {
+        r = r.current(rune::Current::Page).focus_selected(true);
+    }
     r = match tag {
         None => r.child(text(label.to_owned()).font(style).color(color).grow(1.0).truncate()),
         // The label gives way first, so the tag stays readable beside it.
@@ -664,10 +754,10 @@ pub enum ButtonKind {
 /// A labelled button; the caller adds `key` and `on_press`/`on_press`.
 pub fn button(label: &str, kind: ButtonKind, enabled: bool, p: &Palette) -> El {
     let (fill, color, border) = match kind {
-        ButtonKind::Primary => (p.accent, p.on_accent, Color::TRANSPARENT),
+        ButtonKind::Primary => (p.accent_fill, p.on_accent, Color::TRANSPARENT),
         ButtonKind::Secondary => (Color::TRANSPARENT, p.text, p.divider),
-        ButtonKind::Danger => (p.danger, Color::WHITE, Color::TRANSPARENT),
-        ButtonKind::Link => (Color::TRANSPARENT, p.accent, Color::TRANSPARENT),
+        ButtonKind::Danger => (p.danger_fill, Color::WHITE, Color::TRANSPARENT),
+        ButtonKind::Link => (Color::TRANSPARENT, p.accent_text, Color::TRANSPARENT),
     };
     el().h(if kind == ButtonKind::Link { 24.0 } else { 36.0 })
         .px(if kind == ButtonKind::Link { 0.0 } else { 16.0 })
@@ -679,14 +769,16 @@ pub fn button(label: &str, kind: ButtonKind, enabled: bool, p: &Palette) -> El {
         .cursor(rune::Cursor::Pointer)
         .label(label.to_owned())
         .focusable(enabled)
+        .aria_disabled(!enabled)
         .opacity(if enabled { 1.0 } else { 0.55 })
         .child(text(label.to_owned()).font(font::BODY_STRONG).color(color))
 }
 
-/// A labelled single-line field; the caller adds `key`, `on_edit` and `on_submit` to the
-/// returned input.
+/// A single-line field; the caller adds `key`, `on_edit` and `on_submit` to the returned input.
+/// Its placeholder names it, until [`labelled`] gives it a label of its own.
 pub fn field_input(edit: &TextEdit, placeholder: &str, p: &Palette) -> El {
     text_input(edit, font::BODY)
+        .label(placeholder.to_owned())
         .single_line()
         .placeholder(placeholder.to_owned(), p.text_muted)
         .color(p.text)
@@ -698,9 +790,25 @@ pub fn field_input(edit: &TextEdit, placeholder: &str, p: &Palette) -> El {
         .border(1.0, p.divider)
 }
 
-/// A field with its label above it.
+/// A field (or a group of controls) with its label above it, which names it: the label itself
+/// is left out of the accessibility tree, as the field already says it.
 pub fn labelled(label: &str, input: El, p: &Palette) -> El {
-    col().w_full().gap(6.0).child(text(label.to_owned()).font(font::SECTION).color(p.text)).child(input)
+    col()
+        .w_full()
+        .gap(6.0)
+        .child(text(label.to_owned()).font(font::SECTION).color(p.text).a11y_hidden())
+        .child(input.label(label.to_owned()))
+}
+
+/// Controls with a caption above them that names them as a group, each keeping its own name.
+pub fn labelled_group(label: &str, controls: El, p: &Palette) -> El {
+    labelled(label, controls.role("group"), p)
+}
+
+/// What went wrong with what the user just did, under the field or form it is about: read out
+/// at once, wherever the screen reader is.
+pub fn problem(message: &str, p: &Palette) -> El {
+    text(message.to_owned()).font(font::BODY).color(p.danger_text).wrap().role("alert")
 }
 
 /// A UTC time as the same reading on the user's clock: shifted by the local time zone's offset

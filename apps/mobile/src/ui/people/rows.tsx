@@ -55,15 +55,16 @@ export function PersonRow({
     </View>
   );
 
-  if (!onPress) return <View testID={testID}>{body}</View>;
+  // What follows them may be a control of its own.
+  if (!onPress)
+    return (
+      <View testID={testID} accessible={!trailing}>
+        {body}
+      </View>
+    );
 
   return (
-    <Touchable
-      testID={testID}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-    >
+    <Touchable testID={testID} onPress={onPress} accessibilityRole="button">
       {body}
     </Touchable>
   );
@@ -108,7 +109,7 @@ export function MemberRow({
         ) : null}
       </View>
       {member.verified ? (
-        <View accessible accessibilityLabel={t('members.verified')}>
+        <View accessibilityLabel={t('members.verified')}>
           <Icon name="verified" size={18} color={palette.success} />
         </View>
       ) : null}
@@ -119,15 +120,15 @@ export function MemberRow({
   );
 
   // The user's own row leads nowhere, as on the desktop.
-  if (me) return <View testID={`member-${person.id}`}>{body}</View>;
+  if (me)
+    return (
+      <View testID={`member-${person.id}`} accessible>
+        {body}
+      </View>
+    );
 
   return (
-    <Touchable
-      testID={`member-${person.id}`}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-    >
+    <Touchable testID={`member-${person.id}`} onPress={onPress} accessibilityRole="button">
       {body}
     </Touchable>
   );

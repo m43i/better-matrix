@@ -7,7 +7,7 @@ use rune::{Color, El, ScrollSpec, col, icon, row, text};
 
 use super::account_dialogs::{QrSide, qr_login_action, qr_login_steps};
 use super::backdrop;
-use super::components::{ButtonKind, button, field_input, labelled};
+use super::components::{ButtonKind, button, field_input, heading, labelled, problem};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
@@ -62,7 +62,7 @@ fn card(s: &State, p: &Palette) -> El {
         SignInStep::Qr { server, flow } => card.child(server_row(server, p)).child(qr_step(flow, p)),
     };
     if let Some(error) = form.error() {
-        card = card.child(text(error.to_owned()).key("sign-in-error").font(font::BODY).color(p.danger).wrap());
+        card = card.child(problem(error, p).key("sign-in-error"));
     }
     if adding {
         card = card.child(
@@ -81,7 +81,7 @@ fn brand(p: &Palette) -> El {
         .key("brand")
         .gap(10.0)
         .center_y()
-        .child(icon(&icons::LOGO, 32.0).color(p.accent))
+        .child(icon(&icons::LOGO, 32.0).color(p.accent_text))
         .child(text(t!("app.name")).font(font::WORKSPACE).color(p.text))
 }
 
@@ -97,7 +97,7 @@ fn server_step(s: &State, adding: bool, p: &Palette) -> El {
     } else {
         t!("common.continue").to_owned()
     };
-    let mut step = col().w_full().gap(16.0).child(text(title).font(font::TITLE).color(p.text));
+    let mut step = col().w_full().gap(16.0).child(heading(text(title).font(font::TITLE).color(p.text), 1));
     // Accounts signed out softly, whose data waits here: signing in as one takes it back.
     if !s.suspended.is_empty() {
         let mut list = col()
@@ -114,13 +114,15 @@ fn server_step(s: &State, adding: bool, p: &Palette) -> El {
                     .center_y()
                     .child(text(id.as_str().to_owned()).font(font::BODY).color(p.text).grow(1.0).min_w(0.0).truncate())
                     .child(
-                        link(t!("session_ended.sign_in"), p.accent)
+                        link(t!("session_ended.sign_in"), p.accent_text)
                             .key(format!("resume-{id}"))
+                            .description(id.as_str().to_owned())
                             .on_press(crate::state::navigate(move |s| s.sign_in_as(&resume))),
                     )
                     .child(
                         link(t!("common.remove"), p.text_muted)
                             .key(format!("forget-{id}"))
+                            .description(id.as_str().to_owned())
                             .on_press(move |s: &mut State| s.forget_suspended(&forget)),
                     ),
             );
@@ -147,7 +149,10 @@ fn server_row(server: &Homeserver, p: &Palette) -> El {
         names = names.child(text(tf!("sign_in.via", host = host)).font(font::META).color(p.text_muted).truncate());
     }
     row().w_full().gap(10.0).center_y().child(icon(&icons::GLOBE, 18.0).color(p.text_muted)).child(names).child(
-        text(t!("common.change")).key("change-server").font(font::BODY).color(p.accent).on_press(State::change_server),
+        link(t!("common.change"), p.accent_text)
+            .key("change-server")
+            .description(t!("sign_in.homeserver"))
+            .on_press(State::change_server),
     )
 }
 
@@ -161,7 +166,7 @@ fn browser_step(s: &State, server: &Homeserver, waiting: bool, opened: bool, cre
     let mut step = col()
         .w_full()
         .gap(12.0)
-        .child(text(title).font(font::TITLE).color(p.text))
+        .child(heading(text(title).font(font::TITLE).color(p.text), 1))
         .child(text(message).font(font::BODY).color(p.text_muted).wrap());
     if !waiting {
         step = step.child(
@@ -216,7 +221,7 @@ fn password_step(s: &State, server: &Homeserver, submitting: bool, p: &Palette) 
     let mut step = col()
         .w_full()
         .gap(14.0)
-        .child(text(t!("sign_in.password_title")).font(font::TITLE).color(p.text))
+        .child(heading(text(t!("sign_in.password_title")).font(font::TITLE).color(p.text), 1))
         .child(labelled(t!("sign_in.username"), username, p))
         .child(labelled(t!("sign_in.password"), password, p))
         .child(
@@ -254,7 +259,7 @@ fn register_step(s: &State, server: &Homeserver, running: bool, asked: Option<&A
                 .key("password-confirm")
                 .on_edit(|s: &mut State| &mut s.sign_in.confirm)
                 .on_submit(|s: &mut State, _| s.submit_registration());
-            step.child(text(t!("register.title")).font(font::TITLE).color(p.text))
+            step.child(heading(text(t!("register.title")).font(font::TITLE).color(p.text), 1))
                 .child(labelled(t!("sign_in.username"), username, p))
                 .child(labelled(t!("sign_in.password"), password, p))
                 .child(labelled(t!("password.confirm"), confirm, p))
@@ -275,7 +280,7 @@ fn register_step(s: &State, server: &Homeserver, running: bool, asked: Option<&A
                 .key("registration-token")
                 .on_edit(|s: &mut State| &mut s.sign_in.token)
                 .on_submit(|s: &mut State, _| s.submit_registration_token());
-            step.child(text(t!("register.token_title")).font(font::TITLE).color(p.text))
+            step.child(heading(text(t!("register.token_title")).font(font::TITLE).color(p.text), 1))
                 .child(muted(&tf!("register.token_hint", server = server.display_name()), p))
                 .child(labelled(t!("register.token"), field, p))
                 .child(
@@ -291,7 +296,7 @@ fn register_step(s: &State, server: &Homeserver, running: bool, asked: Option<&A
                 .label(t!("register.email"))
                 .on_edit(|s: &mut State| &mut s.sign_in.email)
                 .on_submit(|s: &mut State, _| s.submit_registration_email());
-            step.child(text(t!("register.email_title")).font(font::TITLE).color(p.text))
+            step.child(heading(text(t!("register.email_title")).font(font::TITLE).color(p.text), 1))
                 .child(muted(&tf!("register.email_hint", server = server.display_name()), p))
                 .child(labelled(t!("register.email"), field, p))
                 .child(
@@ -303,15 +308,12 @@ fn register_step(s: &State, server: &Homeserver, running: bool, asked: Option<&A
         }
         Some(RegistrationStep::EmailSent { address, unconfirmed }) => {
             let mut sent = step
-                .child(text(t!("register.email_sent_title")).font(font::TITLE).color(p.text))
+                .child(heading(text(t!("register.email_sent_title")).font(font::TITLE).color(p.text), 1))
                 .child(muted(&tf!("register.email_sent", address = address), p));
             if *unconfirmed {
                 sent = sent.child(
-                    text(tf!("register.email_unconfirmed", server = server.display_name()))
-                        .key("registration-email-unconfirmed")
-                        .font(font::BODY)
-                        .color(p.danger)
-                        .wrap(),
+                    problem(&tf!("register.email_unconfirmed", server = server.display_name()), p)
+                        .key("registration-email-unconfirmed"),
                 );
             }
             sent.child(
@@ -325,14 +327,14 @@ fn register_step(s: &State, server: &Homeserver, running: bool, asked: Option<&A
             let list = policies.iter().enumerate().fold(col().w_full().gap(6.0), |list, (index, policy)| {
                 let url = policy.url.clone();
                 list.child(
-                    row().gap(8.0).center_y().child(icon(&icons::EXTERNAL, 16.0).color(p.accent)).child(
-                        link(&policy.name, p.accent)
+                    row().gap(8.0).center_y().child(icon(&icons::EXTERNAL, 16.0).color(p.accent_text)).child(
+                        link(&policy.name, p.accent_text)
                             .key(format!("policy-{index}"))
                             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_link(&url, tx)),
                     ),
                 )
             });
-            step.child(text(t!("register.terms_title")).font(font::TITLE).color(p.text))
+            step.child(heading(text(t!("register.terms_title")).font(font::TITLE).color(p.text), 1))
                 .child(muted(&tf!("register.terms_hint", server = server.display_name()), p))
                 .child(list)
                 .child(
@@ -343,7 +345,7 @@ fn register_step(s: &State, server: &Homeserver, running: bool, asked: Option<&A
                 )
         }
         Some(RegistrationStep::Browser { .. }) => step
-            .child(text(t!("sign_in.browser_title")).font(font::TITLE).color(p.text))
+            .child(heading(text(t!("sign_in.browser_title")).font(font::TITLE).color(p.text), 1))
             .child(muted(&tf!("register.browser_stage", server = server.display_name()), p))
             .child(
                 button(t!("common.continue"), ButtonKind::Primary, !answered, p)
@@ -366,7 +368,7 @@ fn qr_step(flow: &QrLogin, p: &Palette) -> El {
     let mut step = col()
         .w_full()
         .gap(14.0)
-        .child(text(t!("sign_in.qr_title")).font(font::TITLE).color(p.text))
+        .child(heading(text(t!("sign_in.qr_title")).font(font::TITLE).color(p.text), 1))
         .child(qr_login_steps(flow, QrSide::SigningIn, p));
     if let Some(action) = qr_login_action(flow, QrSide::SigningIn, p) {
         step = step.child(action.w_full());
@@ -388,12 +390,19 @@ fn muted(message: &str, p: &Palette) -> El {
 
 /// A quiet link to the other sign-in method.
 fn alternative(label: &str, key: &str, action: fn(&mut State), p: &Palette) -> El {
-    row().w_full().center().child(link(label, p.accent).key(key.to_owned()).on_press(action))
+    row().w_full().center().child(link(label, p.accent_text).key(key.to_owned()).on_press(action))
 }
 
 /// Text that acts as a button: a pointer, focus, and the button role.
 fn link(label: &str, color: rune::Color) -> El {
-    text(label.to_owned()).font(font::BODY).color(color).role("button").cursor(rune::Cursor::Pointer).focusable(true)
+    text(label.to_owned())
+        .font(font::BODY)
+        .color(color)
+        // No smaller a target than 24 points (WCAG 2.2, 2.5.8).
+        .py(1.0)
+        .role("button")
+        .cursor(rune::Cursor::Pointer)
+        .focusable(true)
 }
 
 /// Sign-in and restoration wait until the keychain is available.
@@ -421,8 +430,8 @@ pub(super) fn storage_problem(problem: &matrix_core::secrets::StoreProblem, p: &
             row()
                 .center_y()
                 .gap(10.0)
-                .child(icon(&icons::ALERT, 20.0).color(p.danger))
-                .child(text(t!("secrets.title")).font(font::HEADER).color(p.text).wrap().grow(1.0)),
+                .child(icon(&icons::ALERT, 20.0).color(p.danger_text))
+                .child(heading(text(t!("secrets.title")).font(font::HEADER).color(p.text), 1).wrap().grow(1.0)),
         )
         .child(text(message).font(font::BODY).color(p.text).wrap())
         .child(

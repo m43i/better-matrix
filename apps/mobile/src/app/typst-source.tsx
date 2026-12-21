@@ -40,7 +40,9 @@ export default function TypstSourceScreen() {
       style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
     >
-      <Text style={[font.header, { color: palette.text }]}>{t('typst.source')}</Text>
+      <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
+        {t('typst.source')}
+      </Text>
       <ListSection>
         <ListRow
           testID="typst-source-copy"

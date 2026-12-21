@@ -156,11 +156,11 @@ export default function AccountScreen() {
   const recovery = (() => {
     switch (security.recovery) {
       case 'Enabled':
-        return { icon: 'key' as const, color: palette.success, text: t('recovery.enabled') };
+        return { icon: 'key' as const, color: palette.successText, text: t('recovery.enabled') };
       case 'Disabled':
-        return { icon: 'key' as const, color: palette.warning, text: t('recovery.disabled') };
+        return { icon: 'key' as const, color: palette.warningText, text: t('recovery.disabled') };
       case 'Incomplete':
-        return { icon: 'key' as const, color: palette.warning, text: t('recovery.incomplete') };
+        return { icon: 'key' as const, color: palette.warningText, text: t('recovery.incomplete') };
       case 'Unknown':
         return { icon: 'key' as const, color: palette.textMuted, text: t('recovery.unknown') };
     }

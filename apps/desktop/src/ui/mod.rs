@@ -1,6 +1,7 @@
 //! The view: one function from [`State`] to elements, composed from the screens below, which
 //! are composed from [`components`]. Popovers draw last, at the root, over everything.
 
+pub mod a11y;
 mod account_dialogs;
 mod account_menu;
 mod admin;
@@ -171,7 +172,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 .gap(12.0)
                 .center_y()
                 .fill(p.danger.alpha(0.18))
-                .child(rune::icon(&icons::ALERT, 16.0).color(p.danger))
+                .child(rune::icon(&icons::ALERT, 16.0).color(p.danger_text))
                 .child(text(message).font(font::BODY_STRONG).color(p.text).grow(1.0).wrap()),
         );
     }
@@ -427,7 +428,7 @@ fn restoring(p: &Palette) -> El {
         .center()
         .gap(12.0)
         .child(rune::icon(&icons::LOGO, 72.0).color(p.text))
-        .child(text(t!("restoring.title")).font(font::HEADER).color(p.text))
+        .child(components::heading(text(t!("restoring.title")).font(font::HEADER).color(p.text), 1))
         .child(text(t!("restoring.hint")).font(font::BODY).color(p.text_muted))
 }
 
@@ -436,6 +437,8 @@ fn restoring(p: &Palette) -> El {
 /// [`El::on_escape`]: a dialog's own Escape comes first, and a held Escape closes only one layer).
 fn scrim() -> El {
     el().key("scrim")
+        // Escape closes the popover for the keyboard: to a screen reader this is no control.
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -456,14 +459,18 @@ fn unverified_bar(p: &Palette) -> El {
         .gap(12.0)
         .center_y()
         .fill(p.warning.alpha(0.18))
+        .role("region")
+        .label(t!("account.banner"))
         .child(rune::icon(&icons::LOCK, 16.0).color(p.warning))
         .child(text(t!("account.banner")).font(font::BODY).color(p.text).grow(1.0).wrap())
         .child(
             text(t!("account.banner_action"))
                 .key("unverified-verify")
                 .font(font::BODY_STRONG)
-                .color(p.accent)
+                .color(p.on_tint(p.accent, 0.18))
+                .py(4.0)
                 .role("button")
+                .focusable(true)
                 .cursor(rune::Cursor::Pointer)
                 .on_press(State::open_account_settings),
         )

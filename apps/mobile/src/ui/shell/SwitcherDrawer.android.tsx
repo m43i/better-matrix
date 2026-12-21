@@ -148,7 +148,6 @@ function ScopeRow({
       accessibilityLabel={
         scope.unread > 0 ? `${name}, ${tp('mobile.shell.unread_count', scope.unread)}` : name
       }
-      accessibilityHint={space === null ? undefined : t('mobile.shell.room_hint')}
       onPress={onPress}
       onLongPress={space === null ? undefined : () => onOptions(routes.spaceMenu(account, space))}
       delayLongPress={350}

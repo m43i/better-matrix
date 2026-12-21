@@ -25,7 +25,9 @@ export function FilterLine<T extends string>({ filter }: { filter: HeaderFilterP
         onPress={() => filter.onChange(filter.all)}
         style={styles.clear}
       >
-        <Text style={[font.section, { color: palette.accent }]}>{t('mobile.shell.show_all')}</Text>
+        <Text style={[font.section, { color: palette.accentText }]}>
+          {t('mobile.shell.show_all')}
+        </Text>
       </Touchable>
     </View>
   );

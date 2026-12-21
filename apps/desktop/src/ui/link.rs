@@ -78,7 +78,7 @@ pub fn link_dialog(s: &State, link: &LinkDialog, p: &Palette) -> El {
 
 /// "Open as" and the signed-in accounts, the dialog's own picked.
 fn accounts(s: &State, link: &LinkDialog, p: &Palette) -> El {
-    let mut chips = row().w_full().gap(6.0).wrap();
+    let mut chips = row().w_full().gap(6.0).wrap().role("radiogroup").label(t!("link.as")).focus_group();
     for account in s.accounts.iter() {
         let id = account.summary.id.clone();
         let picked = id == link.account;
@@ -94,7 +94,10 @@ fn accounts(s: &State, link: &LinkDialog, p: &Palette) -> El {
                 .border(1.0, if picked { p.accent } else { p.divider })
                 .fill(if picked { p.accent.alpha(0.12) } else { p.bg })
                 .role("radio")
-                .label(s.settings.person_name(&account.summary.display_name))
+                .checked(picked)
+                .focusable(true)
+                .focus_selected(picked)
+                .description(s.settings.person_name(&account.summary.display_name))
                 .help(id.to_string())
                 .cursor(rune::Cursor::Pointer)
                 .child(account_avatar(&account.summary, &s.media, 20.0))
@@ -102,7 +105,11 @@ fn accounts(s: &State, link: &LinkDialog, p: &Palette) -> El {
                 .on_press(crate::state::navigate(move |s| s.choose_link_account(&id))),
         );
     }
-    col().w_full().gap(6.0).child(text(t!("link.as")).font(font::SECTION).color(p.text_muted)).child(chips)
+    col()
+        .w_full()
+        .gap(6.0)
+        .child(text(t!("link.as")).font(font::SECTION).color(p.text_muted).a11y_hidden())
+        .child(chips)
 }
 
 fn title_of(preview: &RoomPreview) -> String {

@@ -35,6 +35,8 @@ pub fn picker(s: &State, target: ComposerTarget, p: &Palette) -> El {
             .hover(p.hover.alpha(p.hover.a * 2.0))
             .role("tab")
             .checked(on)
+            .focusable(true)
+            .focus_selected(on)
             .label(label.to_owned())
             .cursor(rune::Cursor::Pointer)
             .child(text(label.to_owned()).font(font::BODY_STRONG).color(if on { p.text } else { p.text_muted }))
@@ -47,8 +49,16 @@ pub fn picker(s: &State, target: ComposerTarget, p: &Palette) -> El {
         .pb(4.0)
         .gap(4.0)
         .center_y()
-        .child(tab_button(PickerTab::Stickers, t!("picker.stickers"), "picker-tab-stickers"))
-        .child(tab_button(PickerTab::Gifs, t!("picker.gifs"), "picker-tab-gifs"))
+        .child(
+            row()
+                .gap(4.0)
+                .role("tablist")
+                .label(t!("composer.stickers_gifs"))
+                .focus_group()
+                .focus_group_axis(rune::FocusGroupAxis::Horizontal)
+                .child(tab_button(PickerTab::Stickers, t!("picker.stickers"), "picker-tab-stickers"))
+                .child(tab_button(PickerTab::Gifs, t!("picker.gifs"), "picker-tab-gifs")),
+        )
         .child(el().grow(1.0));
     if tab == PickerTab::Stickers {
         header = header.child(
@@ -179,7 +189,9 @@ fn gifs(s: &State, target: ComposerTarget, p: &Palette) -> El {
         content = content.child(text(t!("picker.searching")).font(font::META).color(p.text_muted).px(4.0));
     } else if let Some(error) = &found.error {
         content = content
-            .child(text(crate::i18n::tf!("picker.gif_error", error = error)).font(font::META).color(p.danger).wrap())
+            .child(
+                text(crate::i18n::tf!("picker.gif_error", error = error)).font(font::META).color(p.danger_text).wrap(),
+            )
             .child(
                 row()
                     .gap(8.0)

@@ -56,7 +56,10 @@ export function PermissionSheet({
           testID="widget-permissions"
         >
           <ScrollView contentContainerStyle={styles.body}>
-            <Text style={[font.header, styles.title, { color: palette.text }]}>
+            <Text
+              accessibilityRole="header"
+              style={[font.header, styles.title, { color: palette.text }]}
+            >
               {t('mobile.widgets.permissions_title', { widget: ask.widget })}
             </Text>
             {ask.context ? (

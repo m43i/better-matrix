@@ -5,8 +5,8 @@ use std::borrow::Cow;
 use rune::{Color, El, ScrollSpec, TextEdit, col, el, icon, row, text};
 
 use super::components::{
-    ButtonKind, account_avatar, button, choice_row, field_input, icon_button, labelled, select_button, select_menu,
-    select_option, status_line, switch_row,
+    ButtonKind, account_avatar, button, choice_row, field_input, heading, icon_button, labelled, select_button,
+    select_menu, select_option, status_line, switch_row,
 };
 use super::icons;
 use super::room_menu::{mode_id, modes};
@@ -41,7 +41,7 @@ pub fn settings(s: &State, section: SettingsSection, window: [f32; 2], look: &Sy
         .gap(2.0)
         .fill(p.sidebar_bg)
         .border_sides([0.0, 1.0, 0.0, 0.0], p.divider)
-        .child(text(t!("settings.title")).font(font::WORKSPACE).color(p.sidebar_text).px(10.0).py(10.0))
+        .child(heading(text(t!("settings.title")).font(font::WORKSPACE).color(p.sidebar_text), 1).px(10.0).py(10.0))
         .child(nav_heading(t!("settings.preferences_group"), p))
         .children(SettingsSection::PREFERENCES.map(|item| nav_item(item, section, p)))
         .child(nav_heading(t!("settings.account_group"), p).mt(12.0))
@@ -69,7 +69,7 @@ pub fn settings(s: &State, section: SettingsSection, window: [f32; 2], look: &Sy
         .center_y()
         .fill(p.surface)
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .child(text(section.label()).font(font::WORKSPACE).color(p.text).grow(1.0).min_w(0.0).truncate())
+        .child(heading(text(section.label()).font(font::WORKSPACE).color(p.text), 2).grow(1.0).min_w(0.0).truncate())
         .child(
             icon_button(&icons::CLOSE, t!("settings.close"), false, p.text_muted, p)
                 .key("settings-close")
@@ -159,7 +159,7 @@ fn card(frame: El, p: &Palette) -> El {
 }
 
 fn setting_icon(glyph: &'static rune::Icon, p: &Palette) -> El {
-    el().size(32.0, 32.0).radius(8.0).fill(p.accent.alpha(0.11)).center().child(icon(glyph, 17.0).color(p.accent))
+    el().size(32.0, 32.0).radius(8.0).fill(p.accent.alpha(0.11)).center().child(icon(glyph, 17.0).color(p.accent_text))
 }
 
 /// A titled setting with controls below its explanation.
@@ -171,7 +171,7 @@ fn setting_card(glyph: &'static rune::Icon, title: &str, hint: &str, controls: E
                     .grow(1.0)
                     .min_w(0.0)
                     .gap(4.0)
-                    .child(text(title.to_owned()).font(font::HEADER).color(p.text).wrap())
+                    .child(heading(text(title.to_owned()).font(font::HEADER).color(p.text), 3).wrap())
                     .child(text(hint.to_owned()).font(font::META).color(p.text_muted).wrap()),
             ),
         )
@@ -189,7 +189,7 @@ const BORDER: f32 = 1.0;
 /// The app's name and version, and the third-party software it is built from: a count until
 /// asked for, then every component with its version and license.
 fn info(s: &State, p: &Palette) -> El {
-    let app = row().gap(14.0).center_y().child(icon(&icons::LOGO, 48.0).color(p.accent)).child(
+    let app = row().gap(14.0).center_y().child(icon(&icons::LOGO, 48.0).color(p.accent_text)).child(
         col().gap(2.0).child(text(t!("app.name")).font(font::WORKSPACE).color(p.text)).child(
             text(tf!("info.version", version = env!("CARGO_PKG_VERSION")))
                 .key("app-version")
@@ -569,7 +569,6 @@ fn safety(s: &State, p: &Palette) -> El {
                     .role("button")
                     .cursor(rune::Cursor::Pointer)
                     .focusable(true)
-                    .label(invite.name.clone())
                     .child(super::room_discovery::invitation_picture(s, account, invite, 28.0))
                     .child(titles)
                     .child(icon(&icons::CHEVRON_RIGHT, 18.0).color(p.text_muted))
@@ -869,7 +868,8 @@ fn device_options(s: &State, kind: matrix_core::DeviceKind, p: &Palette) -> Vec<
 
 /// The dimmed layer behind any modal; a press on it closes the modal when `closes`.
 pub fn backdrop(closes: bool) -> El {
-    let backdrop = el().key("modal-backdrop").absolute(0.0, 0.0).w_full().h_full().fill(Color::BLACK.alpha(0.45));
+    let backdrop =
+        el().key("modal-backdrop").a11y_hidden().absolute(0.0, 0.0).w_full().h_full().fill(Color::BLACK.alpha(0.45));
     if closes { backdrop.on_press(State::close_modal) } else { backdrop }
 }
 
@@ -1106,7 +1106,7 @@ fn contact_section(
     };
     let mut section = col().w_full().gap(12.0).child(list).child(adding);
     if let Some(error) = &form.error {
-        section = section.child(text(error.clone()).font(font::BODY).color(p.danger).wrap());
+        section = section.child(super::components::problem(error, p));
     }
     section
 }
@@ -1296,12 +1296,12 @@ fn session_card(session: &Session, p: &Palette) -> El {
     }
     let mut badges = row().gap(6.0);
     if session.current {
-        badges = badges.child(badge_chip(t!("sessions.this"), p.accent));
+        badges = badges.child(badge_chip(t!("sessions.this"), p.accent, p));
     }
     badges = badges.child(if session.verified {
-        badge_chip(t!("sessions.verified"), p.success)
+        badge_chip(t!("sessions.verified"), p.success, p)
     } else {
-        badge_chip(t!("sessions.unverified"), p.warning)
+        badge_chip(t!("sessions.unverified"), p.warning, p)
     });
     let (id, rename_name) = (session.device_id.clone(), name.clone());
     let mut actions = row().gap(4.0).child(
@@ -1337,12 +1337,13 @@ fn session_card(session: &Session, p: &Palette) -> El {
         .child(actions)
 }
 
-fn badge_chip(label: &str, color: Color) -> El {
+fn badge_chip(label: &str, color: Color, p: &Palette) -> El {
+    const TINT: f32 = 0.15;
     el().px(8.0)
         .py(2.0)
         .radius(10.0)
-        .fill(color.alpha(0.15))
-        .child(text(label.to_owned()).font(font::BADGE).color(color))
+        .fill(color.alpha(TINT))
+        .child(text(label.to_owned()).font(font::BADGE).color(p.on_tint(color, TINT)))
 }
 
 fn now_ms() -> u64 {

@@ -3,9 +3,9 @@
 // and commands with what they take and do. Tapping one completes the word.
 
 import type { AccountId } from '@better-matrix/matrix-native/types';
-import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Picture } from '../Picture';
 import { t } from '../../i18n';
 import { AS_SET, mentionName, personName } from '../../state/names';
 import { useStore } from '../../state/react';
@@ -151,7 +151,9 @@ export function PackPicture({
 
   return (
     <View style={{ width: size, height: size }}>
-      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" /> : null}
+      {uri ? (
+        <Picture source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" />
+      ) : null}
     </View>
   );
 }

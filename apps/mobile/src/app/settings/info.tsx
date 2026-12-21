@@ -21,7 +21,12 @@ export default function InfoScreen() {
     <SettingsPage title={t('settings.info')} testID="info">
       <View style={styles.app}>
         <Logo size={64} color={palette.accent} />
-        <Text style={[font.workspace, { color: palette.text, fontSize: 22 }]}>{t('app.name')}</Text>
+        <Text
+          accessibilityRole="header"
+          style={[font.workspace, { color: palette.text, fontSize: 22 }]}
+        >
+          {t('app.name')}
+        </Text>
         <Text testID="app-version" style={[font.body, { color: palette.textMuted }]}>
           {t('info.version', { version })}
         </Text>

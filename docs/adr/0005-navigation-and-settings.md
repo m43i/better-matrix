@@ -592,7 +592,7 @@ Date: 2026-11-22
     decides which of the system's light or dark accent shows, so the colour-mode cards show it
     too. When the system asks for more contrast (`Cx::system_increased_contrast`), every theme
     draws its muted text, a bubble's time and its dividers closer to the text
-    (`Colors::with_more_contrast`). Reduced transparency needs nothing of the app: Rune drops the
+    (`Colors::with_more_contrast`). What every theme's colours are held to is in ADR 0014. Reduced transparency needs nothing of the app: Rune drops the
     rail's backdrop blur itself. Text selection keeps Rune's highlight in the text's colour:
     Rune has no tree-wide selection colour, and `Cx::selection_color` would have to be set on
     every field and selectable text.

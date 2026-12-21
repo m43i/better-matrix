@@ -25,6 +25,7 @@ import type {
 import { type NotificationAction, SystemNotifications } from '../../modules/system-notifications';
 import { t } from '../i18n';
 import { routes } from '../routes';
+import { announce } from '../ui/a11y';
 import { AVATAR_SIZE } from '../ui/media';
 import { roomOnScreen } from '../state/focus';
 import type { NameFormat } from '../state/names';
@@ -54,6 +55,7 @@ import {
   ringingOf,
   ringingOfPush,
   shouldPresent,
+  spokenMessage,
   SyncAlerts,
   type NotificationTarget,
   tapRoute,
@@ -590,8 +592,12 @@ export function installNotifications(store: Store): void {
     } else if (event.type === 'Notification') {
       const n = event.data;
 
-      if (!shouldPresent(AppState.currentState === 'active', roomOnScreen(n.account, n.room_id)))
+      if (!shouldPresent(AppState.currentState === 'active', roomOnScreen(n.account, n.room_id))) {
+        announce(spokenMessage(n, nameFormat()));
+
         return;
+      }
+
       const pushed = n.account in store.getState().pushers;
 
       if (leftToPush(Platform.OS === 'ios', AppState.currentState === 'active', pushed)) return;

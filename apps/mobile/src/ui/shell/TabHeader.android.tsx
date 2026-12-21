@@ -50,6 +50,7 @@ function Title({ title }: { title: string }) {
 
   return (
     <Text
+      accessibilityRole="header"
       style={[font.workspace, styles.title, { color: palette.text }]}
       numberOfLines={1}
       maxFontSizeMultiplier={MAX_SCALE}

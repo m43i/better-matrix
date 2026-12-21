@@ -77,7 +77,9 @@ export default function NewPollScreen() {
           />
         </View>
         <View style={styles.block}>
-          <Text style={[font.section, { color: palette.text }]}>{t('poll.answers')}</Text>
+          <Text accessibilityRole="header" style={[font.section, { color: palette.text }]}>
+            {t('poll.answers')}
+          </Text>
           {form.answers.map((answer, index) => (
             // Answers have no identity but their place; a removed one shifts the rest up.
             <View key={index} style={styles.answer}>

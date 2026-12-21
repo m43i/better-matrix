@@ -6,6 +6,8 @@ use std::cell::RefCell;
 use matrix_core::QrImage;
 use rune::{Color, El, el};
 
+use crate::i18n::t;
+
 /// Modules of light margin around a code, as the QR standard asks.
 const QUIET_ZONE: u32 = 4;
 
@@ -24,6 +26,7 @@ pub fn qr_code(key: &str, code: &QrImage, side: f32) -> El {
         .radius(8.0)
         .fill(Color::WHITE)
         .role("img")
+        .label(t!("a11y.qr_code"))
         .child(el().w_full().h_full().pixels(&pixels(code, side)))
 }
 

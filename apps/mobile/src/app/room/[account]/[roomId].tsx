@@ -78,6 +78,7 @@ export default function RoomScreen() {
                   size={28}
                 />
                 <Text
+                  accessibilityRole="header"
                   style={[font.header, styles.titleText, { color: palette.text }]}
                   numberOfLines={1}
                 >

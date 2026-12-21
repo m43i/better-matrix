@@ -19,5 +19,7 @@
   "mobile.conversation.edit_history_failed": "Impossible de charger l’historique : {{error}}",
   "mobile.conversation.edit_history_hint": "Afficher les versions précédentes du message",
   "mobile.conversation.jump_failed": "Impossible de trouver le message : {{error}}",
-  "mobile.conversation.custom_emoji": "Émoji personnalisé {{code}}"
+  "mobile.conversation.custom_emoji": "Émoji personnalisé {{code}}",
+  "mobile.conversation.go_to_quoted": "Aller au message auquel il répond",
+  "mobile.conversation.open_preview": "Ouvrir l’aperçu"
 }

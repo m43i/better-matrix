@@ -1,6 +1,6 @@
 import type { AccountId } from '@better-matrix/matrix-native/types';
-import { Image } from 'expo-image';
 
+import { Picture } from '../Picture';
 import { useStore } from '../../state/react';
 import { reactionPicture } from '../../state/selectors';
 import { Icon } from '../icons';
@@ -24,7 +24,7 @@ export function ReactionImage({
   const uri = useMedia(account, media, AVATAR_SIZE);
 
   return uri ? (
-    <Image source={{ uri }} style={{ width: 18, height: 18 }} contentFit="contain" />
+    <Picture source={{ uri }} style={{ width: 18, height: 18 }} contentFit="contain" />
   ) : (
     <Icon name="image" size={18} color={palette.textMuted} />
   );

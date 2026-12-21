@@ -6,8 +6,8 @@ use matrix_core::{HistoryVisibility, JoinRule, Permission, RoomSetting, RoomSett
 use rune::{Color, El, ScrollSpec, col, el, icon, row, text};
 
 use super::components::{
-    ButtonKind, button, choice_row, closable_dialog, dialog, field_input, icon_button, labelled, media_avatar,
-    pick_row, select_button, select_menu, select_option, setting_group, switch_row,
+    ButtonKind, button, choice_row, closable_dialog, dialog, field_input, heading, icon_button, labelled_group,
+    media_avatar, pick_row, select_button, select_menu, select_option, setting_group, switch_row,
 };
 use super::icons;
 use super::theme::{Palette, font};
@@ -121,13 +121,13 @@ fn room_form(account: &AccountData, form: &RoomForm, fields: &RoomFields, p: &Pa
         |s, rule| s.set_room_form_rule(rule),
         p,
     );
-    content = content.child(labelled(t!("create.who_can_join"), choices, p).mt(6.0));
+    content = content.child(labelled_group(t!("create.who_can_join"), choices, p).mt(6.0));
     if fields.join_rule == JoinRule::Public {
         let server = server_of(account.summary.id.as_str());
         let input =
             field(&fields.address, t!("create.address_placeholder"), RoomFormField::Address, "room-form-address");
         content = content
-            .child(labelled(t!("create.address"), address_field(server, "room-form-address", input, p), p))
+            .child(labelled_group(t!("create.address"), address_field(server, "room-form-address", input, p), p))
             .child(
                 switch_row(t!("create.publish"), Some(t!("create.publish_hint")), fields.published, p)
                     .key("room-form-publish")
@@ -183,7 +183,7 @@ fn room_settings(s: &State, dialog: &RoomSettingsDialog, window: [f32; 2], p: &P
         .gap(2.0)
         .fill(p.surface.mix(p.bg, 0.5))
         .border_sides([0.0, 1.0, 0.0, 0.0], p.divider)
-        .child(text(t!("room_settings.title")).font(font::HEADER).color(p.text).px(10.0).pt(8.0))
+        .child(heading(text(t!("room_settings.title")).font(font::HEADER).color(p.text), 1).px(10.0).pt(8.0))
         .child(text(name).font(font::META).color(p.text_muted).px(10.0).pb(8.0).truncate());
     for section in &sections {
         let (section, selected) = (*section, *section == dialog.section);
@@ -210,7 +210,7 @@ fn room_settings(s: &State, dialog: &RoomSettingsDialog, window: [f32; 2], p: &P
                 .cursor(rune::Cursor::Pointer)
                 .checked(selected)
                 .focusable(true)
-                .child(icon(glyph, 18.0).color(if selected { p.accent } else { p.text_muted }))
+                .child(icon(glyph, 18.0).color(if selected { p.accent_text } else { p.text_muted }))
                 .child(text(section.label()).font(if selected { font::BODY_STRONG } else { font::BODY }).color(p.text))
                 .on_press(move |s: &mut State| s.show_room_settings_section(section)),
         );
@@ -233,7 +233,7 @@ fn room_settings(s: &State, dialog: &RoomSettingsDialog, window: [f32; 2], p: &P
         .px(24.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .child(text(title).font(font::HEADER).color(p.text).grow(1.0))
+        .child(heading(text(title).font(font::HEADER).color(p.text), 2).grow(1.0))
         .child(
             icon_button(&icons::CLOSE, t!("common.close"), false, p.text_muted, p)
                 .key("room-settings-close")
@@ -712,11 +712,12 @@ fn space_rooms(s: &State, account: &AccountData, space_id: &str, p: &Palette) ->
         let joined = account.room(child).is_some() || account.space(child).is_some();
         let move_button = |glyph, label: &str, key: String, by: isize, enabled: bool| {
             let id = child.clone();
-            let button = icon_button(glyph, label, false, p.text_muted, p).key(key);
+            let button =
+                icon_button(glyph, label, false, p.text_muted, p).key(key).description(child_name(s, account, child));
             if enabled {
                 button.on_press(move |s: &mut State| s.move_space_room(&id, by))
             } else {
-                button.opacity(0.3).focusable(false)
+                button.opacity(0.3).focusable(false).disabled(true)
             }
         };
         let id = child.clone();
@@ -755,6 +756,7 @@ fn space_rooms(s: &State, account: &AccountData, space_id: &str, p: &Palette) ->
                 .child(
                     icon_button(&icons::CLOSE, t!("space_rooms.remove"), false, p.text_muted, p)
                         .key(format!("space-room-remove-{child}"))
+                        .description(child_name(s, account, child))
                         .on_press(move |s: &mut State| s.remove_space_room(&id)),
                 ),
         );
@@ -785,6 +787,7 @@ fn space_rooms(s: &State, account: &AccountData, space_id: &str, p: &Palette) ->
                 .child(
                     button(t!("space_rooms.add"), ButtonKind::Secondary, true, p)
                         .key(format!("space-room-add-{}", room.room_id))
+                        .description(super::room::display_name(room, &s.settings))
                         .on_press(move |s: &mut State| s.add_space_room(&id)),
                 ),
         );
@@ -905,7 +908,7 @@ pub fn successor_banner(s: &State, room: &RoomSummary, p: &Palette) -> Option<El
         .fill(p.accent.alpha(0.08))
         .border(1.0, p.accent.alpha(0.4))
         .role("status")
-        .child(icon(&icons::UPDATE, 22.0).color(p.accent))
+        .child(icon(&icons::UPDATE, 22.0).color(p.accent_text))
         .child(words)
         .child(go);
     Some(col().w_full().px(20.0).pt(8.0).pb(20.0).child(banner))

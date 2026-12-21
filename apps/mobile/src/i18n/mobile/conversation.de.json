@@ -19,5 +19,7 @@
   "mobile.conversation.edit_history_failed": "Der Verlauf konnte nicht geladen werden: {{error}}",
   "mobile.conversation.edit_history_hint": "Frühere Fassungen der Nachricht zeigen",
   "mobile.conversation.jump_failed": "Die Nachricht wurde nicht gefunden: {{error}}",
-  "mobile.conversation.custom_emoji": "Eigenes Emoji {{code}}"
+  "mobile.conversation.custom_emoji": "Eigenes Emoji {{code}}",
+  "mobile.conversation.go_to_quoted": "Zur beantworteten Nachricht",
+  "mobile.conversation.open_preview": "Vorschau öffnen"
 }

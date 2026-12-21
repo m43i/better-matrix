@@ -94,7 +94,7 @@ export function CallCardView({ card, latest }: { card: Card; latest: boolean }) 
           onPress={join}
           accessibilityRole="button"
           accessibilityHint={t('call.join_hint')}
-          style={[styles.join, { backgroundColor: palette.success }]}
+          style={[styles.join, { backgroundColor: palette.successFill }]}
         >
           <Icon name="call" size={16} color={palette.onAccent} />
           <Text style={[font.bodyStrong, { color: palette.onAccent }]}>{t('call.join')}</Text>
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    height: 34,
+    minHeight: 34,
     borderRadius: 17,
   },
 });

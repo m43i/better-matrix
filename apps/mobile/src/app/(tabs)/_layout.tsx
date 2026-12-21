@@ -26,8 +26,11 @@ export default function TabsLayout() {
         backgroundColor={palette.bg}
         indicatorColor={palette.sidebarSelected}
         iconColor={{ default: palette.textMuted, selected: palette.accent }}
-        labelStyle={{ default: { color: palette.textMuted }, selected: { color: palette.accent } }}
-        badgeBackgroundColor={palette.mention}
+        labelStyle={{
+          default: { color: palette.textMuted },
+          selected: { color: palette.accentText },
+        }}
+        badgeBackgroundColor={palette.mentionFill}
         labelVisibilityMode="labeled"
       >
         <NativeTabs.Trigger name="(home)">

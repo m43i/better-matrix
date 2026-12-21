@@ -8,7 +8,7 @@ use std::rc::Rc;
 use matrix_core::{RoomKind, RoomSummary, TimelineKey};
 use rune::{Cx, El, col, el, icon, row, text};
 
-use super::components::icon_button;
+use super::components::{heading, icon_button};
 use super::composer::composer;
 use super::icons;
 use super::message_text::Look;
@@ -36,6 +36,8 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
     let cx = Context::new(s, account, room, &key);
     let mut main = col()
         .key("room")
+        .role("main")
+        .label(display_name(room, &s.settings))
         .grow(1.0)
         .h_full()
         .min_w(0.0)
@@ -119,6 +121,19 @@ pub fn room_pane(s: &State, account: &AccountData, p: &Palette, ui: &mut Cx<Stat
         Some(SidePanel::Widgets) => Some(super::developer::widgets(s, account, room, p)),
         None => s.active_thread().map(|root| thread_panel(s, account, room, root, p, ui)),
     };
+    // A landmark of its own beside the conversation, which F6 reaches.
+    let title = match &s.side {
+        Some(SidePanel::Info) => t!("room.info"),
+        Some(SidePanel::Person(_)) => t!("person.title"),
+        Some(SidePanel::Members) => t!("members.title"),
+        Some(SidePanel::Threads) => t!("info.threads"),
+        Some(SidePanel::Pins) => t!("info.pins"),
+        Some(SidePanel::Log) => t!("info.log"),
+        Some(SidePanel::Files) => t!("info.files"),
+        Some(SidePanel::Widgets) => t!("widgets.title"),
+        None => t!("thread.title"),
+    };
+    let panel = panel.map(|panel| panel.role("complementary").label(title));
     pane.children(panel.zip(layout.right).map(|(panel, (which, size))| super::panes::resizable(panel, which, size, p)))
 }
 
@@ -143,10 +158,9 @@ fn unread_thread(s: &State, account: &AccountData, room: &RoomSummary, p: &Palet
             .hover(p.hover)
             .role("button")
             .focusable(true)
-            .label(format!("{title}, {preview}"))
             .cursor(rune::Cursor::Pointer)
-            .child(icon(&icons::THREAD, 17.0).color(p.accent))
-            .child(text(title).font(font::BODY_STRONG).color(p.accent))
+            .child(icon(&icons::THREAD, 17.0).color(p.accent_text))
+            .child(text(title).font(font::BODY_STRONG).color(p.accent_text))
             .child(
                 super::overview::with_kind(kind, text(preview).font(font::BODY).color(p.text).truncate(), p).grow(1.0),
             )
@@ -177,25 +191,33 @@ fn newest_button(s: &State, p: &Palette) -> Option<El> {
         .cursor(rune::Cursor::Pointer)
         .child(icon(&icons::CLOSE, 14.0).color(p.on_accent))
         .on_press(|s: &mut State| s.newest_jump.dismiss());
-    let pill = row()
+    let jump = row()
         .key(NEWEST)
-        .h(36.0)
+        .h_full()
         .pl(14.0)
-        .pr(6.0)
+        .pr(8.0)
         .gap(8.0)
         .center_y()
         .radius(8.0)
-        .fill(p.accent)
-        .hover(p.accent.alpha(0.9))
-        .shadow(4.0, 16.0, rune::Color::BLACK.alpha(0.25))
+        .hover(p.on_accent.alpha(0.1))
         .role("button")
         .focusable(true)
         .label(label)
         .cursor(rune::Cursor::Pointer)
         .child(icon(&icons::ARROW_DOWN, 16.0).color(p.on_accent))
         .child(text(label).font(font::BODY_STRONG).color(p.on_accent))
-        .child(hide)
         .on_press(|s: &mut State, tx: &mut rune::Tx| s.jump_to_newest(tx));
+    // Two buttons side by side on one pill: a button inside another can't be told apart from it
+    // by a screen reader.
+    let pill = row()
+        .h(36.0)
+        .pr(6.0)
+        .center_y()
+        .radius(8.0)
+        .fill(p.accent_fill)
+        .shadow(4.0, 16.0, rune::Color::BLACK.alpha(0.25))
+        .child(jump)
+        .child(hide);
     Some(row().pin(Some(0.0), Some(8.0), Some(0.0), None).center().child(pill))
 }
 
@@ -233,8 +255,9 @@ pub fn display_name(room: &RoomSummary, settings: &Settings) -> String {
 /// members, its pinned messages when it has any, and its info at the right.
 fn header(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette, layout: &PaneLayout) -> El {
     let info_open = s.side == Some(SidePanel::Info);
-    let name =
-        text(display_name(room, &s.settings)).key("room-name").font(font::HEADER).color(p.text).shrink().truncate();
+    let name = heading(text(display_name(room, &s.settings)).key("room-name").font(font::HEADER).color(p.text), 1)
+        .shrink()
+        .truncate();
     // A direct chat says what its person shows: their dot, then "Away · 🌴 On vacation".
     let shown = super::sidebar::dm_partner(room).and_then(|id| account.presence.get(id));
     let presence = shown.and_then(|shown| {

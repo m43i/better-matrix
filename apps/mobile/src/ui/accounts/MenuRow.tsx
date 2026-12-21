@@ -58,7 +58,7 @@ export function MenuRow({
           )}
         </View>
         <View style={styles.words}>
-          <Text style={[font.bodyStrong, { color: danger ? palette.danger : palette.text }]}>
+          <Text style={[font.bodyStrong, { color: danger ? palette.dangerText : palette.text }]}>
             {title}
           </Text>
           {subtitle ? (

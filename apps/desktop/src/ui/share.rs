@@ -26,6 +26,7 @@ pub fn address_chip(key: &str, shared: &Shared, address: &str, locked: bool, p: 
         .min_w(0.0)
         .px(8.0)
         .py(3.0)
+        .min_h(24.0)
         .gap(6.0)
         .center_y()
         .radius(6.0)
@@ -33,7 +34,6 @@ pub fn address_chip(key: &str, shared: &Shared, address: &str, locked: bool, p: 
         .role("button")
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .label(format!("{what}: {address}"))
         .help(what.to_owned())
         .children(locked.then(|| icon(&icons::LOCK, 13.0).color(p.text_muted)))
         .child(
@@ -74,7 +74,7 @@ pub fn menu(shared: &Shared, anchor: &str, p: &Palette) -> El {
                 .key("share-show-code")
                 .on_press(move |s: &mut State| s.show_share_code(&by_code)),
         );
-    super::components::popover(panel, anchor.to_owned(), Side::Bottom, Align::End, 6.0)
+    super::components::popover_menu(panel, t!("share.title"), anchor.to_owned(), Side::Bottom, Align::End, 6.0)
 }
 
 /// The link as a QR code for a phone to scan, the address under it, and a button copying the link.

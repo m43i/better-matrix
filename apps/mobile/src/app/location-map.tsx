@@ -307,7 +307,10 @@ function PeopleCard({
       testID="location-people"
     >
       {pins.length > 1 && (
-        <Text style={[font.section, styles.cardTitle, { color: palette.textMuted }]}>
+        <Text
+          accessibilityRole="header"
+          style={[font.section, styles.cardTitle, { color: palette.textMuted }]}
+        >
           {t('location.on_map')}
         </Text>
       )}

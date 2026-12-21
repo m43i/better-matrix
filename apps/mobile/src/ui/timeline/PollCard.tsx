@@ -5,7 +5,7 @@
 import type { AccountId, Message, Poll, TimelineKey } from '@better-matrix/matrix-native/types';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { t } from '../../i18n';
+import { t, tp } from '../../i18n';
 import { endPoll, vote } from '../../state/actions/timeline';
 import { isLocal, pollShowsResults, pollStatus, pollWinners } from '../../state/messages';
 import { useAppStore } from '../../state/react';
@@ -52,7 +52,12 @@ export function PollCard({ message, poll }: { message: Message; poll: Poll }) {
     <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.divider }]}>
       <View style={styles.title}>
         <Icon name="poll" size={18} color={palette.accent} />
-        <Text style={[font.bodyStrong, styles.grow, { color: palette.text }]}>{poll.question}</Text>
+        <Text
+          accessibilityRole="header"
+          style={[font.bodyStrong, styles.grow, { color: palette.text }]}
+        >
+          {poll.question}
+        </Text>
       </View>
       {poll.answers.map((answer) => {
         const won = winners.has(answer.id);
@@ -65,7 +70,9 @@ export function PollCard({ message, poll }: { message: Message; poll: Poll }) {
             onPress={() => vote(store, account, timelineKey, message.event_id, poll, answer.id)}
             accessibilityRole={multiple ? 'checkbox' : 'radio'}
             accessibilityState={{ checked: answer.mine, disabled: !votable }}
-            accessibilityLabel={answer.text}
+            accessibilityLabel={
+              results ? `${answer.text}, ${tp('a11y.votes', answer.votes)}` : answer.text
+            }
             android_ripple={{ color: palette.hover }}
             style={[styles.answer, { borderColor: answer.mine ? palette.accent : palette.divider }]}
           >
@@ -116,7 +123,7 @@ export function PollCard({ message, poll }: { message: Message; poll: Poll }) {
             accessibilityRole="button"
             hitSlop={8}
           >
-            <Text style={[font.meta, { color: palette.accent }]}>{t('poll.end')}</Text>
+            <Text style={[font.meta, { color: palette.accentText }]}>{t('poll.end')}</Text>
           </Pressable>
         ) : null}
       </View>

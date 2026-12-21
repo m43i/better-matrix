@@ -4,11 +4,11 @@
 use matrix_core::{Person, RoomSummary};
 use rune::{ChromeInsets, Color, El, ScrollSpec, col, el, icon, row, text, text_input};
 
-use super::components::{ButtonKind, button, closable_dialog, media_avatar};
+use super::components::{ButtonKind, button, closable_dialog, field_input, media_avatar};
 use super::icons;
 use super::room::display_name;
 use super::search::highlighted;
-use super::theme::{Palette, font};
+use super::theme::{Palette, font, legible, over};
 use crate::i18n::{t, tf};
 use crate::state::{AccountData, MediaCache, State};
 
@@ -33,13 +33,17 @@ const SAVED_SPAN: f32 = 30.0 + 8.0;
 pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInsets) -> El {
     let placeholder = tf!("search.placeholder", account = s.settings.person_name(&account.summary.display_name));
     let pill_palette = *p;
+    // The field's own ground is lighter than the bar the sidebar's quiet text is made for.
+    let quiet = legible(p.sidebar_text_muted, &[over(p.sidebar_hover, p.rail_bg)]);
     let field = if s.popover == Some(crate::state::Popover::Search) {
-        text_input(&s.search.field, font::BODY)
+        let input = text_input(&s.search.field, font::BODY)
             .key(SEARCH)
             .single_line()
-            .placeholder(placeholder, p.sidebar_text_muted)
+            .label(placeholder.clone())
+            .placeholder(placeholder, quiet)
             .color(p.sidebar_text)
             .grow(1.0)
+            .min_h(24.0)
             .on_edit(|s: &mut State| &mut s.search.field)
             .on_input_key(State::search_input_key)
             .pill_style(move |id| super::search::limit_pill(id, &pill_palette))
@@ -51,7 +55,13 @@ pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInse
                 }
                 let typed = s.search.query();
                 crate::state::navigate_now(s, tx, |s| s.open_typed_link(&typed));
-            })
+            });
+        match super::search::picked_limit(s) {
+            Some((list, option)) => {
+                input.auto_complete(rune::AutoComplete::List).expanded(true).controls(list).active_descendant(option)
+            }
+            None => input,
+        }
     } else {
         // The closed search is a button: text fields consume their own pointer presses.
         let empty = s.search.field.text.trim().is_empty();
@@ -62,19 +72,16 @@ pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInse
             .h_full()
             .center_y()
             .role("button")
-            .label(placeholder.clone())
+            .label(label.to_owned())
+            .shortcut_hint(crate::state::Shortcut::Search.label())
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
-            .child(
-                text(label.to_owned())
-                    .font(font::BODY)
-                    .color(if empty { p.sidebar_text_muted } else { p.sidebar_text })
-                    .truncate(),
-            )
+            .child(text(label.to_owned()).font(font::BODY).color(if empty { quiet } else { p.sidebar_text }).truncate())
             .on_press(State::open_search)
     };
     let search = row()
         .key(SEARCH_ANCHOR)
+        .role("search")
         .on_press(State::open_search)
         .grow(1.0)
         .min_w(0.0)
@@ -86,14 +93,15 @@ pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInse
         .radius(8.0)
         .fill(p.sidebar_hover)
         .border(1.0, p.sidebar_divider)
-        .child(icon(&icons::SEARCH, 16.0).color(p.sidebar_text_muted))
+        .child(icon(&icons::SEARCH, 16.0).color(quiet))
         .children(super::search::active_filter(s, p))
         .child(field)
-        .child(text(crate::state::Shortcut::Search.label()).font(font::META).color(p.sidebar_text_muted));
+        .child(text(crate::state::Shortcut::Search.label()).font(font::META).color(quiet).a11y_hidden());
     // Keep search centered. The spacer already clears part of the left inset.
     let padding = 16.0 + (chrome.leading - SAVED_SPAN).max(chrome.trailing);
     row()
         .key("top-bar")
+        .role("banner")
         .w_full()
         .h(TOP_BAR_HEIGHT)
         .px(padding)
@@ -174,6 +182,8 @@ pub fn members_button(s: &State, account: &AccountData, room: &RoomSummary, p: &
         .hover(p.hover.alpha(p.hover.a * 2.0))
         .role("button")
         .cursor(rune::Cursor::Pointer)
+        .focusable(true)
+        .expanded(open)
         .label(tf!("members.count", count = count))
         .child(faces)
         .child(text(count.to_string()).font(font::BODY_STRONG).color(p.text))
@@ -185,17 +195,8 @@ pub fn invite_dialog(s: &State, account: &AccountData, room_id: &str, invited: &
     let room = account.room(room_id);
     let title =
         tf!("invite.title", room = room.map_or_else(|| room_id.to_owned(), |room| display_name(room, &s.settings)));
-    let field = text_input(&s.invite_search.field, font::BODY)
+    let field = field_input(&s.invite_search.field, t!("invite.placeholder"), p)
         .key("invite-search")
-        .single_line()
-        .placeholder(t!("invite.placeholder"), p.text_muted)
-        .color(p.text)
-        .w_full()
-        .px(12.0)
-        .py(10.0)
-        .radius(8.0)
-        .fill(p.bg)
-        .border(1.0, p.divider)
         .on_edit(|s: &mut State| &mut s.invite_search.field);
     let members = account.members.get(room_id);
     let is_member =
@@ -214,6 +215,7 @@ pub fn invite_dialog(s: &State, account: &AccountData, room_id: &str, invited: &
             Some(status) => text(status).font(font::META).color(p.text_muted),
             None => button(t!("invite.invite"), ButtonKind::Secondary, true, p)
                 .key(format!("invite-{id}"))
+                .label(format!("{}, {}", t!("invite.invite"), s.settings.person_name(&person.name)))
                 .on_press(move |s: &mut State| s.invite(&id)),
         };
         list = list.child(
@@ -225,6 +227,10 @@ pub fn invite_dialog(s: &State, account: &AccountData, room_id: &str, invited: &
                 &s.invite_search.query(),
                 &s.settings.person_name(&person.name),
             )
+            // The button in it is what is pressed.
+            .role("listitem")
+            .focusable(false)
+            .cursor(rune::Cursor::Default)
             .child(trailing),
         );
     }

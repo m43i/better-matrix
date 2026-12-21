@@ -3,11 +3,12 @@
 // file.
 
 import type { Attachment, Message } from '@better-matrix/matrix-native/types';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { Picture } from '../Picture';
+import { offersMore } from '../a11y';
 import { t } from '../../i18n';
 import { attachmentPreview, previewSize } from '../../state/messages';
 import { useAppStore } from '../../state/react';
@@ -108,12 +109,13 @@ function ImageAttachment({ message, attachment }: { message: Message; attachment
       onPress={open}
       onLongPress={() => openActions(message)}
       delayLongPress={350}
+      {...offersMore(() => openActions(message))}
       accessibilityRole="imagebutton"
       accessibilityLabel={attachment.name}
       style={[styles.media, { alignSelf: side }]}
     >
       {uri ? (
-        <Image
+        <Picture
           source={{ uri }}
           style={[size, styles.rounded]}
           contentFit="cover"
@@ -179,16 +181,16 @@ function StickerAttachment({ message, attachment }: { message: Message; attachme
       testID={`sticker-${message.event_id}`}
       onLongPress={() => openActions(message)}
       delayLongPress={350}
+      {...offersMore(() => openActions(message))}
       accessibilityRole="image"
       accessibilityLabel={attachment.name}
       style={[styles.media, size, { alignSelf: side }]}
     >
       {uri ? (
-        <Image
+        <Picture
           source={{ uri }}
           style={size}
           contentFit="contain"
-          autoplay
           transition={120}
           recyclingKey={uri}
         />
@@ -224,6 +226,7 @@ function VideoAttachment({ message, attachment }: { message: Message; attachment
       onPress={open}
       onLongPress={() => openActions(message)}
       delayLongPress={350}
+      {...offersMore(() => openActions(message))}
       accessibilityRole="button"
       accessibilityLabel={`${t('mobile.conversation.play_video')}: ${attachment.name}`}
       style={[styles.media, { alignSelf: side }]}
@@ -237,7 +240,7 @@ function VideoAttachment({ message, attachment }: { message: Message; attachment
         ]}
       >
         {poster ? (
-          <Image
+          <Picture
             source={{ uri: poster }}
             style={[StyleSheet.absoluteFill, styles.rounded]}
             contentFit="cover"
@@ -296,14 +299,9 @@ function Card({
       onLongPress={onLongPress}
       delayLongPress={350}
       disabled={busy}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={attachment.name}
-      accessibilityActions={
-        onLongPress ? [{ name: 'longpress', label: t('actions.more') }] : undefined
-      }
-      onAccessibilityAction={(event) => {
-        if (event.nativeEvent.actionName === 'longpress') onLongPress?.();
-      }}
+      {...(onLongPress ? offersMore(onLongPress) : null)}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityState={{ busy }}
       android_ripple={{ color: palette.hover }}
       style={style}
     >

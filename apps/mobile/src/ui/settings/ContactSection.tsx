@@ -192,7 +192,7 @@ export function ContactSection({
               </>
             )}
             {form.error ? (
-              <Text style={[font.body, { color: palette.danger }]}>{form.error}</Text>
+              <Text style={[font.body, { color: palette.dangerText }]}>{form.error}</Text>
             ) : null}
           </View>
         </>

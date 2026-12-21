@@ -109,6 +109,13 @@ export function messageBody(n: Notification, format: NameFormat = AS_SET): strin
   return emoji ? `${emoji} ${words}` : words;
 }
 
+/** What a screen reader says of a message arriving in the conversation on screen: by whom, too. */
+export function spokenMessage(n: Notification, format: NameFormat = AS_SET): string {
+  const sender = personName(n.sender_name, format);
+
+  return t(kindWords(n.kind, n.body)?.by ?? 'overview.preview', { sender, body: n.body });
+}
+
 /**
  * A one-to-one direct chat names its sender. Group conversations use the room and sender.
  */

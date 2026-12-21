@@ -96,7 +96,10 @@ export default function EditHistoryScreen() {
           contentContainerStyle={styles.content}
           ItemSeparatorComponent={() => <Divider inset={16} />}
           ListHeaderComponent={
-            <Text style={[font.header, styles.title, { color: palette.text }]}>
+            <Text
+              accessibilityRole="header"
+              style={[font.header, styles.title, { color: palette.text }]}
+            >
               {t('mobile.conversation.edit_history')}
             </Text>
           }

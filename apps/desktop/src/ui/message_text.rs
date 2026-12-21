@@ -337,6 +337,7 @@ fn markdown(
             .key(key.to_owned())
             .w_full()
             .cursor(Cursor::Text)
+            .role("presentation")
             .on_press(|_: &mut State| {})
             // The renderer makes the document a selection group; a joined one leaves it to the
             // group around it, which copies as this one does.
@@ -484,7 +485,7 @@ fn markdown_style(color: Color, p: &Palette) -> rune_kit::MarkdownStyle {
     rune_kit::MarkdownStyle::neutral(p.dark)
         .text(color)
         .muted(p.text_muted)
-        .link(p.accent)
+        .link(p.accent_text)
         .link_underline(p.accent.alpha(0.65))
         .inline_code_bg(p.surface)
         // The card around each block draws its outline and corners.
@@ -519,9 +520,9 @@ fn mention_is_mine(url: &str, me: &str) -> Option<bool> {
 
 fn mention_style(mine: bool, p: &Palette) -> PillStyle {
     if mine {
-        PillStyle::new().bg(p.accent).fg(p.on_accent)
+        PillStyle::new().bg(p.accent_fill).fg(p.on_accent)
     } else {
-        PillStyle::new().bg(p.accent.alpha(0.14)).fg(p.accent)
+        PillStyle::new().bg(p.accent.alpha(0.14)).fg(p.accent_text)
     }
 }
 
@@ -614,7 +615,7 @@ impl EmojiPicture {
     /// The inline box moves with the text. Only a secondary press on its pixels
     /// opens the preview. The rest of the line keeps the message's menu.
     fn element(&self, timeline: Option<&matrix_core::TimelineKey>, label: &str, at: usize) -> El {
-        let picture = el().pixels_fit(self.image.pixels(), rune::SurfaceFit::Fit);
+        let picture = el().pixels_fit(self.image.pixels(), rune::SurfaceFit::Fit).role("img").label(label.to_owned());
         let Some(key) = timeline.cloned() else { return picture };
         let (media, image, name) = (self.media.clone(), self.image.clone(), label.to_owned());
         picture.key(format!("inline-emoji-{at}-{label}")).on_secondary_press(move |s: &mut State, _, _| {
@@ -781,7 +782,7 @@ fn inline(
                         pills.push((start..end, mention_style(false, p)));
                         continue;
                     }
-                    span.color(p.accent).underline(p.accent.alpha(0.65))
+                    span.color(p.accent_text).underline(p.accent.alpha(0.65))
                 }
                 Mark::Strike => {
                     strikes.push((start, end, None));
@@ -841,6 +842,8 @@ fn inline(
         .pills(pills)
         .selectable(true)
         .cursor(Cursor::Text)
+        // Takes a press so the message under it doesn't, but is still text to read.
+        .role("text")
         .on_press(|_: &mut State| {})
         .on_link(|s: &mut State, url, tx| s.open_link(url, tx));
     for (range, mut picture) in emoji {

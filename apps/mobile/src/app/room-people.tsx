@@ -159,10 +159,11 @@ function RoomPeople({ account, roomId }: InRoomProps) {
             case 'heading':
               return (
                 <Text
+                  accessibilityRole="header"
                   style={[
                     font.section,
                     styles.heading,
-                    { color: Platform.OS === 'android' ? palette.accent : palette.textMuted },
+                    { color: Platform.OS === 'android' ? palette.accentText : palette.textMuted },
                   ]}
                 >
                   {Platform.OS === 'android' ? item.title : item.title.toUpperCase()}

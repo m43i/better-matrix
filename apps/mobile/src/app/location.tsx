@@ -182,7 +182,7 @@ export default function LocationScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Text style={[font.header, { color: palette.text }]}>
+      <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
         {t('mobile.composer.location_title')}
       </Text>
       <View style={[styles.preview, { borderColor: palette.divider }]} testID="location-preview">
@@ -284,7 +284,7 @@ export default function LocationScreen() {
         {search.type === 'searching' ? <ActivityIndicator color={palette.textMuted} /> : null}
       </View>
       {search.type === 'failed' ? (
-        <Text style={[font.meta, { color: palette.danger }]}>
+        <Text style={[font.meta, { color: palette.dangerText }]}>
           {t('mobile.composer.location_search_failed', { error: search.error })}
         </Text>
       ) : null}
@@ -354,7 +354,9 @@ function LiveChoices({
 
   return (
     <View style={styles.live} testID="location-live">
-      <Text style={[font.section, { color: palette.textMuted }]}>{t('location.share_live')}</Text>
+      <Text accessibilityRole="header" style={[font.section, { color: palette.textMuted }]}>
+        {t('location.share_live')}
+      </Text>
       <View
         style={[styles.liveChoices, { borderColor: palette.divider, opacity: inactive ? 0.5 : 1 }]}
         pointerEvents={inactive ? 'none' : 'auto'}

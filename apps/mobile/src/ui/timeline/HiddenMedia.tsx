@@ -5,6 +5,7 @@
 import type { Message } from '@better-matrix/matrix-native/types';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
+import { offersMore } from '../a11y';
 import { t } from '../../i18n';
 import { revealMedia } from '../../state/actions/safety';
 import { useAppStore, useStore } from '../../state/react';
@@ -56,7 +57,7 @@ export function HiddenMedia({
   const iconSize = Math.min(24, Math.min(width, height) - 8);
 
   const show = (
-    <Text style={[font.bodyStrong, { color: palette.accent }]} numberOfLines={1}>
+    <Text style={[font.bodyStrong, { color: palette.accentText }]} numberOfLines={1}>
       {t('safety.show_media')}
     </Text>
   );
@@ -67,6 +68,7 @@ export function HiddenMedia({
       onPress={onShow}
       onLongPress={onLongPress}
       delayLongPress={350}
+      {...(onLongPress ? offersMore(onLongPress) : null)}
       accessibilityRole="button"
       accessibilityLabel={`${label}. ${t('safety.show_media')}`}
       style={[

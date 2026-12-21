@@ -340,7 +340,10 @@ export function EmojiPicker({
             onViewableItemsChanged={onViewable}
             renderItem={({ item }) =>
               item.type === 'header' ? (
-                <Text style={[font.section, styles.header, { color: palette.textMuted }]}>
+                <Text
+                  accessibilityRole="header"
+                  style={[font.section, styles.header, { color: palette.textMuted }]}
+                >
                   {item.title}
                 </Text>
               ) : (

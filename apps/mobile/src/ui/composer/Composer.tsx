@@ -22,6 +22,7 @@ import {
   type TextInputInstance,
   type TextInputSelectionChangeEvent,
   View,
+  useWindowDimensions,
 } from 'react-native';
 
 import {
@@ -122,6 +123,8 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
   const roomId = timelineKey.room_id;
   const thread = timelineKey.thread;
 
+  // The field grows with the user's text size, which would else be cut off in it.
+  const scale = Math.max(useWindowDimensions().fontScale, 1);
   const field = useRef<TextInputInstance>(null);
   const [text, setText] = useState(state.draft);
   /** The draft as this view last wrote or took it: anything else in the store came from elsewhere. */
@@ -478,16 +481,20 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
         ? {
             icon: 'mic' as const,
             label: t('mobile.composer.release_to_send'),
-            background: palette.danger,
+            background: palette.dangerFill,
           }
-        : { icon: 'send' as const, label: t('composer.voice_send'), background: palette.accent };
+        : {
+            icon: 'send' as const,
+            label: t('composer.voice_send'),
+            background: palette.accentFill,
+          };
     }
 
     if (sendable || editing) {
       return {
         icon: editing ? ('check' as const) : ('send' as const),
         label: editing ? t('common.save') : t('composer.send'),
-        background: palette.accent,
+        background: palette.accentFill,
       };
     }
 
@@ -536,7 +543,7 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
             style={[
               font.meta,
               styles.scheduledText,
-              { color: failed > 0 ? palette.danger : palette.accent },
+              { color: failed > 0 ? palette.dangerText : palette.accentText },
             ]}
           >
             {failed > 0
@@ -693,8 +700,8 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
                 style={[
                   font.body,
                   styles.input,
-                  { color: palette.text, maxHeight: focused ? FIELD_MAX : FIELD_MIN },
-                  text === '' ? { height: FIELD_MIN } : null,
+                  { color: palette.text, maxHeight: (focused ? FIELD_MAX : FIELD_MIN) * scale },
+                  text === '' ? { height: FIELD_MIN * scale } : null,
                 ]}
               >
                 {segments.map((part, index) =>
@@ -705,7 +712,7 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
                   ) : part.pill === 'pill' ? (
                     <Text
                       key={index}
-                      style={{ color: palette.accent, backgroundColor: `${palette.accent}1f` }}
+                      style={{ color: palette.accentText, backgroundColor: `${palette.accent}1f` }}
                     >
                       {part.text}
                     </Text>

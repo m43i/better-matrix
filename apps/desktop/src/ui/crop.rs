@@ -38,7 +38,7 @@ pub fn dialog_for(s: &State, p: &Palette) -> Option<El> {
         .gap(12.0)
         .child(frame)
         .child(zoom_buttons(bounds.filter(|_| !crop.busy()), p))
-        .children(problem.map(|problem| text(problem).key("crop-problem").font(font::META).color(p.danger).wrap()))
+        .children(problem.map(|problem| super::components::problem(&problem, p).key("crop-problem").font(font::META)))
         .child(text(hint).font(font::META).color(p.text_muted).wrap());
     let mut buttons = vec![
         button(t!("common.cancel"), ButtonKind::Secondary, true, p).key("crop-cancel").on_press(State::close_modal),

@@ -94,7 +94,7 @@ export function CreateFab() {
                   accessibilityRole="button"
                   onPress={() => go(createHref(choice, account))}
                   android_ripple={{ color: palette.hover, foreground: true }}
-                  style={[styles.item, { backgroundColor: palette.accent }]}
+                  style={[styles.item, { backgroundColor: palette.accentFill }]}
                 >
                   <Icon name={CREATE_ITEMS[choice].icon} size={22} color={palette.onAccent} />
                   <Text style={[font.bodyStrong, { color: palette.onAccent }]}>
@@ -105,7 +105,7 @@ export function CreateFab() {
             ))}
           </View>
         ) : null}
-        <Animated.View style={[styles.fab, fab, { backgroundColor: palette.accent }]}>
+        <Animated.View style={[styles.fab, fab, { backgroundColor: palette.accentFill }]}>
           <Pressable
             testID="create-fab"
             accessibilityRole="button"
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    height: 56,
+    minHeight: 56,
     paddingHorizontal: 20,
     borderRadius: 28,
     overflow: 'hidden',

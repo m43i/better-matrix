@@ -129,6 +129,18 @@ Activity page in the main pane. On phones, Activity has its own tab. An entry is
 looks at the feed or reads that far in its room. `Activity` in code; see
 [ADR 0006](adr/0006-timelines.md).
 
+**Landmark**
+: A part of the desktop's window a screen reader can jump to, as F6 does: the top bar, its
+search, the rail, the sidebar, the conversation and the side panel. See [ADR 0014](adr/0014-accessibility.md).
+
+**Focus group**
+: Controls that are one stop for Tab and moved through with the arrow keys: the chats, the
+messages, the composer's tools. See [ADR 0014](adr/0014-accessibility.md).
+
+**Accessibility audit**
+: The test that goes through every demo scene for what a screen reader, a keyboard or weak
+eyesight would trip over: Rune's audit on the desktop, `src/test/audit.ts` on phones.
+
 **Navigation**
 : The screen, account, scope and room currently shown (`Nav`, with `Location` as a snapshot).
 Changing destination lands it at once through `navigate`; threads and side panels belong to

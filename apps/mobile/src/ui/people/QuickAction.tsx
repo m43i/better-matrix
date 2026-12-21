@@ -24,7 +24,7 @@ export function QuickAction({
   testID: string;
 }) {
   const palette = usePalette();
-  const color = danger ? palette.danger : active ? palette.accent : palette.text;
+  const color = danger ? palette.dangerText : active ? palette.accentText : palette.text;
 
   return (
     <Pressable

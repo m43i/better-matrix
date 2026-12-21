@@ -88,7 +88,7 @@ export const ActivityRow = memo(function ActivityRow({
         </View>
       </View>
       <View style={styles.end}>
-        <Text style={[font.meta, { color: fresh ? palette.accent : palette.textMuted }]}>
+        <Text style={[font.meta, { color: fresh ? palette.accentText : palette.textMuted }]}>
           {listTime(entry.timestamp_ms, now)}
         </Text>
         {fresh ? <View style={[styles.dot, { backgroundColor: palette.accent }]} /> : null}

@@ -18,6 +18,7 @@ import {
   replyTargetOf,
   ringingOfPush,
   shouldPresent,
+  spokenMessage,
   SyncAlerts,
   tapRoute,
   targetOf,
@@ -533,5 +534,15 @@ describe('genericIn', () => {
   it("a reply's Not sent notification should stay, its words the only copy", () => {
     const notSent = { identifier: 'n', data: { account: ADA, roomId: '!r', eventId: '' } };
     expect(genericIn([notSent], [`${ADA}|!r`])).toEqual([]);
+  });
+});
+
+describe('spokenMessage', () => {
+  it('a message arriving on screen should be said with its sender', () => {
+    expect(spokenMessage(notification())).toBe('Grace: hi');
+  });
+
+  it('a picture without a caption should be said as one', () => {
+    expect(spokenMessage(notification({ kind: 'Image', body: '' }))).toBe('Grace sent an image');
   });
 });

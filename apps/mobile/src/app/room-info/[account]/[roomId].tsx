@@ -87,7 +87,11 @@ export default function RoomInfoScreen() {
       <Stack.Screen options={{ title: t('info.title') }} />
       <View style={styles.head}>
         <Avatar account={account} id={avatarId(room)} name={name} media={room.avatar} size={84} />
-        <Text style={[font.title, styles.center, { color: palette.text }]} selectable>
+        <Text
+          accessibilityRole="header"
+          style={[font.title, styles.center, { color: palette.text }]}
+          selectable
+        >
           {name}
         </Text>
         {shared ? <AddressChip testID="info-address" shared={shared} /> : null}

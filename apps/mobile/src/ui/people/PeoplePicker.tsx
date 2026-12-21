@@ -64,7 +64,10 @@ export function PeoplePicker({
           <>
             {top}
             {!typing && people.length > 0 ? (
-              <Text style={[styles.section, font.section, { color: palette.textMuted }]}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.section, font.section, { color: palette.textMuted }]}
+              >
                 {t('create.suggested')}
               </Text>
             ) : null}

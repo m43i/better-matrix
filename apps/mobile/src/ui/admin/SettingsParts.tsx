@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
-import { pathOf } from '../../engine/boot';
+import { pathOf } from '../../engine/paths';
 import { t } from '../../i18n';
 import {
   addressToAdd,
@@ -33,11 +33,14 @@ function send(change: PartProps['change'], setting: RoomSetting): void {
 /** A text setting with its Save button, on while the text differs from the room's. */
 function TextSetting({
   which,
+  label,
   current,
   change,
   testID,
 }: {
   which: 'Name' | 'Topic';
+  /** What a screen reader calls the field, whose words are its section's title. */
+  label: string;
   current: string | null;
   change: PartProps['change'];
   testID: string;
@@ -90,6 +93,7 @@ function TextSetting({
       <View style={styles.field}>
         <TextField
           testID={testID}
+          accessibilityLabel={label}
           value={text}
           onChangeText={type}
           multiline={which === 'Topic'}
@@ -148,6 +152,7 @@ export function GeneralPart({
         <ListSection title={t('mobile.admin.name')}>
           <TextSetting
             which="Name"
+            label={t('mobile.admin.name')}
             current={confirmed.name}
             change={change}
             testID="settings-name"
@@ -158,6 +163,7 @@ export function GeneralPart({
         <ListSection title={t('mobile.admin.topic')}>
           <TextSetting
             which="Topic"
+            label={t('mobile.admin.topic')}
             current={confirmed.topic}
             change={change}
             testID="settings-topic"

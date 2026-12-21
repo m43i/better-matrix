@@ -30,7 +30,7 @@ export function SearchHighlight({
       {runs.map((run) => (
         <Text
           key={run.start}
-          style={run.matched ? { color: palette.accent, fontWeight: '700' } : undefined}
+          style={run.matched ? { color: palette.accentText, fontWeight: '700' } : undefined}
         >
           {run.text}
         </Text>

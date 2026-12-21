@@ -47,7 +47,7 @@ export function UnreadThread({
       >
         <Icon name="threadFilled" size={20} color={palette.accent} />
         <View style={styles.summary}>
-          <Text style={[font.section, { color: palette.accent }]}>{title}</Text>
+          <Text style={[font.section, { color: palette.accentText }]}>{title}</Text>
           <View style={styles.preview}>
             <KindIcon kind={kindOf(unread.preview.content)} color={palette.text} />
             <Text style={[font.meta, styles.words, { color: palette.text }]} numberOfLines={1}>

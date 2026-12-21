@@ -33,7 +33,7 @@ export function SectionHeader({
         testID={`section-${id}`}
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
-        accessibilityLabel={title}
+        accessibilityLabel={collapsed && count > 0 ? `${title}, ${t('a11y.unread')}` : title}
         accessibilityHint={collapsed ? t('sections.expand') : t('sections.collapse')}
         onPress={onToggle}
         onLongPress={onMenu}

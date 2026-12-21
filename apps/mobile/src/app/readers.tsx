@@ -45,7 +45,10 @@ export default function ReadersScreen() {
       contentContainerStyle={{ paddingBottom: 24 }}
       ItemSeparatorComponent={() => <Divider inset={68} />}
       ListHeaderComponent={
-        <Text style={[font.header, styles.title, { color: palette.text }]}>
+        <Text
+          accessibilityRole="header"
+          style={[font.header, styles.title, { color: palette.text }]}
+        >
           {tp('message.seen_by', readers.length)}
         </Text>
       }

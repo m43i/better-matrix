@@ -13,7 +13,7 @@ use crate::state::{AccountData, Call, CallLayout, CallTile, Corner, Popover, Sel
 /// The size of a face on a voice call's stage.
 const FACE: f32 = 96.0;
 /// The size of the self-view's corner that resizes it.
-const RESIZE_CORNER: f32 = 20.0;
+const RESIZE_CORNER: f32 = 24.0;
 /// The narrowest video tile with room for its person's name.
 const NAMED_TILE: f32 = 120.0;
 /// The size of a round control button.
@@ -28,7 +28,7 @@ pub fn header_buttons(s: &State, room: &RoomSummary, p: &Palette) -> Vec<El> {
         let mut buttons = Vec::new();
         if call.chat {
             buttons.push(
-                pill(&icons::CALL, t!("call.show_stage"), p.success, p)
+                pill(&icons::CALL, t!("call.show_stage"), p.success_fill)
                     .key("call-back")
                     .on_press(State::toggle_call_chat),
             );
@@ -40,7 +40,7 @@ pub fn header_buttons(s: &State, room: &RoomSummary, p: &Palette) -> Vec<El> {
     } else if !room.call.participants.is_empty() {
         let label = tf!("call.people", count = room.call.participants.len());
         Some(
-            pill(&icons::CALL, t!("call.join"), p.success, p)
+            pill(&icons::CALL, t!("call.join"), p.success_fill)
                 .key("call-join")
                 .help(label)
                 .on_press(|s: &mut State| s.start_call(false)),
@@ -112,11 +112,18 @@ pub fn video_options_menu(s: &State, p: &Palette) -> El {
                 .on_press(move |s: &mut State| s.choose_video_option(&option)),
         );
     }
-    super::components::popover(panel, VIDEO_OPTIONS, rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover_menu(
+        panel,
+        t!("call.video_options"),
+        VIDEO_OPTIONS,
+        rune::Side::Bottom,
+        rune::Align::End,
+        6.0,
+    )
 }
 
 /// A rounded button with an icon and a label, filled with `color`.
-pub fn pill(glyph: &'static rune::Icon, label: &str, color: Color, p: &Palette) -> El {
+pub fn pill(glyph: &'static rune::Icon, label: &str, color: Color) -> El {
     row()
         .h(32.0)
         .px(12.0)
@@ -128,8 +135,8 @@ pub fn pill(glyph: &'static rune::Icon, label: &str, color: Color, p: &Palette) 
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
         .label(label.to_owned())
-        .child(icon(glyph, 16.0).color(p.on_accent))
-        .child(text(label.to_owned()).font(font::BODY_STRONG).color(p.on_accent))
+        .child(icon(glyph, 16.0).color(Color::WHITE))
+        .child(text(label.to_owned()).font(font::BODY_STRONG).color(Color::WHITE))
 }
 
 /// The stage of the call in the room shown: the glow, everyone in the call, the controls.
@@ -349,7 +356,8 @@ pub fn layout_menu(call: &Call, p: &Palette) -> El {
         (CallLayout::Focus(None), t!("call.layout_focus"), "call-layout-focus"),
     ] {
         let active = std::mem::discriminant(&call.layout) == std::mem::discriminant(&layout);
-        let mark = el().size(28.0, 28.0).center().children(active.then(|| icon(&icons::CHECK, 16.0).color(p.accent)));
+        let mark =
+            el().size(28.0, 28.0).center().children(active.then(|| icon(&icons::CHECK, 16.0).color(p.accent_text)));
         panel = panel.child(
             menu_row(mark, label, None, None, p)
                 .key(key)
@@ -359,7 +367,7 @@ pub fn layout_menu(call: &Call, p: &Palette) -> El {
                 .on_press(move |s: &mut State| s.set_call_layout(layout.clone())),
         );
     }
-    super::components::popover(panel, "call-layout", rune::Side::Bottom, rune::Align::End, 6.0)
+    super::components::popover_menu(panel, t!("call.layout"), "call-layout", rune::Side::Bottom, rune::Align::End, 6.0)
 }
 
 /// The sidebar toggle belongs next to the room name, where the sidebar ends.
@@ -474,7 +482,8 @@ fn video_tile(
         .clip_rounded(14.0)
         .role("button")
         .focusable(true)
-        .label(tf!("call.focus_on", name = name))
+        .label(name.clone())
+        .description(tf!("call.focus_on", name = name))
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut State| s.set_call_layout(CallLayout::Focus(Some(focus.clone()))));
     let pixels = call.video_id(key).and_then(|id| call.videos.get(&id)).filter(|pixels| pixels.size() != (0, 0));
@@ -570,6 +579,8 @@ fn controls(call: &Call, p: &Palette) -> El {
     };
     let mut bar = row()
         .key("call-controls")
+        .role("toolbar")
+        .label(t!("a11y.call_controls"))
         .gap(8.0)
         .padding(8.0)
         .mb(12.0)
@@ -599,7 +610,7 @@ fn controls(call: &Call, p: &Palette) -> El {
     if info.via == CallVia::Rtc {
         let sharing = info.screen.is_some();
         let label = if sharing { t!("call.stop_share") } else { t!("call.share") };
-        let (fill, color) = if sharing { (p.accent, p.on_accent) } else { (p.surface, p.text) };
+        let (fill, color) = if sharing { (p.accent_fill, p.on_accent) } else { (p.surface, p.text) };
         bar = bar
             .child(button(&icons::SCREEN_SHARE, label, fill, color).key("call-screen").on_press(State::toggle_screen));
     }
@@ -615,7 +626,7 @@ fn controls(call: &Call, p: &Palette) -> El {
             .on_press(State::toggle_call_chat),
         )
         .child(
-            button(&icons::HANG_UP, t!("call.hang_up"), p.danger, Color::WHITE)
+            button(&icons::HANG_UP, t!("call.hang_up"), p.danger_fill, Color::WHITE)
                 .key("call-hang-up")
                 .on_press(State::hang_up),
         );
@@ -624,7 +635,9 @@ fn controls(call: &Call, p: &Palette) -> El {
 
 /// A control with a chevron beside it that opens the devices of its kind.
 fn with_devices(button: El, kind: DeviceKind, size: f32, p: &Palette) -> El {
-    let chevron = chevron_button(&devices_key(kind), t!("call.devices"), &icons::CHEVRON_UP, size, p)
+    let device = if kind == DeviceKind::Camera { t!("settings.camera") } else { t!("settings.microphone") };
+    let label = format!("{} · {device}", t!("call.devices"));
+    let chevron = chevron_button(&devices_key(kind), &label, &icons::CHEVRON_UP, size, p)
         .on_press(move |s: &mut State| s.open_call_devices(kind));
     row().gap(2.0).center_y().child(button).child(chevron)
 }
@@ -633,7 +646,7 @@ fn with_devices(button: El, kind: DeviceKind, size: f32, p: &Palette) -> El {
 /// The caller adds its press.
 fn chevron_button(key: &str, label: &str, glyph: &'static rune::Icon, height: f32, p: &Palette) -> El {
     el().key(key.to_owned())
-        .size(20.0, height)
+        .size(24.0, height)
         .radius(10.0)
         .center()
         .hover(p.hover.alpha(p.hover.a * 2.0))
@@ -673,11 +686,14 @@ pub fn device_menu(s: &State, kind: DeviceKind, p: &Palette) -> El {
             .map(|device| device.name.clone())
             .collect();
         let picked = s.settings.devices.get(kind);
-        let check =
-            |on: bool| el().size(28.0, 28.0).center().children(on.then(|| icon(&icons::CHECK, 16.0).color(p.accent)));
+        let check = |on: bool| {
+            el().size(28.0, 28.0).center().children(on.then(|| icon(&icons::CHECK, 16.0).color(p.accent_text)))
+        };
         panel = panel.child(
             menu_row(check(picked.is_none()), t!("settings.system_default"), None, None, p)
                 .key(format!("call-device-{kind:?}-default"))
+                .role("menuitemradio")
+                .checked(picked.is_none())
                 .on_press(move |s: &mut State| s.choose_device(kind, None)),
         );
         for name in names {
@@ -685,11 +701,20 @@ pub fn device_menu(s: &State, kind: DeviceKind, p: &Palette) -> El {
             panel = panel.child(
                 menu_row(check(picked == Some(name.as_str())), &name, None, None, p)
                     .key(format!("call-device-{kind:?}-{name}"))
+                    .role("menuitemradio")
+                    .checked(picked == Some(name.as_str()))
                     .on_press(move |s: &mut State| s.choose_device(kind, Some(chosen.clone()))),
             );
         }
     }
-    super::components::popover(panel, devices_key(kind), rune::Side::Top, rune::Align::Center, 8.0)
+    super::components::popover_menu(
+        panel,
+        t!("call.devices"),
+        devices_key(kind),
+        rune::Side::Top,
+        rune::Align::Center,
+        8.0,
+    )
 }
 
 fn control(glyph: &'static rune::Icon, label: &str, fill: Color, color: Color, p: &Palette) -> El {
@@ -728,7 +753,8 @@ pub fn call_bar(s: &State, p: &Palette) -> Option<El> {
             .border_sides([1.0, 0.0, 0.0, 0.0], p.sidebar_divider)
             .role("button")
             .cursor(rune::Cursor::Pointer)
-            .label(t!("call.return").to_owned())
+            .focusable(true)
+            .description(t!("call.return"))
             .on_press(crate::state::navigate(State::open_call))
             .child(el().size(8.0, 8.0).radius(4.0).fill(p.success))
             .child(
@@ -750,7 +776,7 @@ pub fn call_bar(s: &State, p: &Palette) -> Option<El> {
                 .on_press(State::toggle_microphone),
             )
             .child(
-                icon_button(&icons::HANG_UP, t!("call.hang_up"), false, p.danger, p)
+                icon_button(&icons::HANG_UP, t!("call.hang_up"), false, p.danger_text, p)
                     .key("call-bar-hang-up")
                     .on_press(State::hang_up),
             ),
@@ -779,13 +805,13 @@ fn ring_card(s: &State, ring: &IncomingCall, p: &Palette) -> El {
     let (account, room_id) = (ring.account.clone(), ring.room_id.clone());
     let answer = {
         let (account, room_id) = (account.clone(), room_id.clone());
-        control(&icons::CALL, t!("call.answer"), p.success, Color::WHITE, p)
+        control(&icons::CALL, t!("call.answer"), p.success_fill, Color::WHITE, p)
             .key(format!("ring-answer-{}-{}", ring.account, ring.room_id))
             .on_press(crate::state::navigate(move |s| s.answer_call(&account, &room_id, false)))
     };
     let decline = {
         let (account, room_id) = (account.clone(), room_id.clone());
-        control(&icons::HANG_UP, t!("call.decline"), p.danger, Color::WHITE, p)
+        control(&icons::HANG_UP, t!("call.decline"), p.danger_fill, Color::WHITE, p)
             .key(format!("ring-decline-{}-{}", ring.account, ring.room_id))
             .on_press(move |s: &mut State| s.decline_call(&account, &room_id))
     };
@@ -793,7 +819,7 @@ fn ring_card(s: &State, ring: &IncomingCall, p: &Palette) -> El {
     if ring.video {
         let (account, room_id) = (account, room_id);
         buttons = buttons.child(
-            control(&icons::VIDEO, t!("call.answer_video"), p.success, Color::WHITE, p)
+            control(&icons::VIDEO, t!("call.answer_video"), p.success_fill, Color::WHITE, p)
                 .key(format!("ring-answer-video-{}-{}", ring.account, ring.room_id))
                 .on_press(crate::state::navigate(move |s| s.answer_call(&account, &room_id, true))),
         );
@@ -811,7 +837,7 @@ fn ring_card(s: &State, ring: &IncomingCall, p: &Palette) -> El {
         .border(1.0, p.divider)
         .shadow(6.0, 28.0, Color::BLACK.alpha(0.35))
         .role("alert")
-        .label(caller.name.clone())
+        .label(format!("{}, {kind}", caller.name))
         .child(speaking_ring(media_avatar(&caller.id, &caller.name, caller.avatar.as_ref(), &s.media, 44.0), p))
         .child(
             col()

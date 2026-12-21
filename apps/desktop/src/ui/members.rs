@@ -12,8 +12,8 @@ use matrix_core::{
 use rune::{Align, El, ScrollSpec, Side, col, el, icon, row, text, text_input};
 
 use super::components::{
-    ButtonKind, Tone, button, divider, icon_button, media_avatar, menu_action, menu_icon, menu_row, popover_panel,
-    submenu_row, with_presence,
+    ButtonKind, Tone, button, divider, heading, icon_button, meaning, media_avatar, menu_action, menu_icon, menu_row,
+    popover_panel, submenu_row, with_presence,
 };
 use super::icons;
 use super::theme::{Palette, font};
@@ -98,7 +98,7 @@ pub fn panel(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette) 
         .gap(8.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .child(text(t!("members.title")).font(font::HEADER).color(p.text).grow(1.0))
+        .child(heading(text(t!("members.title")).font(font::HEADER).color(p.text), 2).grow(1.0))
         .child(
             icon_button(&icons::CLOSE, t!("members.close"), false, p.text_muted, p)
                 .key("members-close")
@@ -107,7 +107,9 @@ pub fn panel(s: &State, account: &AccountData, room: &RoomSummary, p: &Palette) 
     let field = text_input(&s.member_search, font::BODY)
         .key("member-search")
         .single_line()
+        .label(t!("members.search"))
         .placeholder(t!("members.search"), p.text_muted)
+        .py(1.0)
         .color(p.text)
         .grow(1.0)
         .on_edit(|s: &mut State| &mut s.member_search);
@@ -483,7 +485,9 @@ fn member_row(member: &RoomMember, shown: Option<&PersonPresence>, me: bool, s: 
         .child(face)
         .child(who);
     if member.verified {
-        entry = entry.child(icon(&icons::VERIFIED, 18.0).color(p.success).help(t!("members.verified").to_owned()));
+        entry = entry.child(
+            meaning(icon(&icons::VERIFIED, 18.0).color(p.success), t!("members.verified")).help(t!("members.verified")),
+        );
     }
     if let Some(label) = role_label(member.role) {
         entry = entry.child(text(label).font(font::META).color(p.text_muted));
@@ -497,7 +501,7 @@ fn member_row(member: &RoomMember, shown: Option<&PersonPresence>, me: bool, s: 
         .role("button")
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .label(s.settings.person_name(&person.name))
+        .has_popup(rune::HasPopup::Menu)
         .on_press(move |s: &mut State| s.toggle_member_menu(&id))
 }
 
@@ -637,7 +641,14 @@ pub fn menu(
                 .on_press(move |s: &mut State| s.ask_to_ignore(&id, &name)),
         );
     }
-    let mut panels = vec![super::components::popover(panel, anchor.to_owned(), Side::Left, Align::Start, 6.0)];
+    let mut panels = vec![super::components::popover_menu(
+        panel,
+        &s.settings.person_name(&person.name),
+        anchor.to_owned(),
+        Side::Left,
+        Align::Start,
+        6.0,
+    )];
     match submenu {
         Some(MemberSubmenu::Invite) => panels.push(invite_menu(s, account, &room.room_id, user_id, p)),
         Some(MemberSubmenu::Role) => {
@@ -665,21 +676,24 @@ fn invite_menu(s: &State, account: &AccountData, current: &str, user_id: &str, p
         .key("member-invite-menu")
         .w(260.0)
         .child(col().w_full().max_h(320.0).scroll(ScrollSpec { stick_bottom: false }).child(list));
-    super::components::popover(panel, INVITE_ROW, Side::Left, Align::Start, 6.0)
+    super::components::popover_menu(panel, t!("members.invite_to"), INVITE_ROW, Side::Left, Align::Start, 6.0)
 }
 
 /// The roles the user may give, the member's own checked, and a level of the user's choosing.
 fn role_menu(member: &RoomMember, roles: &[MemberRole], custom: bool, p: &Palette) -> El {
     let mut panel = popover_panel(p).key("member-role-menu").w(220.0);
     let check =
-        |on: bool| el().size(28.0, 28.0).center().children(on.then(|| icon(&icons::CHECK, 16.0).color(p.accent)));
+        |on: bool| el().size(28.0, 28.0).center().children(on.then(|| icon(&icons::CHECK, 16.0).color(p.accent_text)));
     let all = [MemberRole::Admin, MemberRole::Moderator, MemberRole::Member];
     for role in all.into_iter().filter(|role| *role == member.role || roles.contains(role)) {
         let label = role_label(role).unwrap_or(t!("members.member"));
         let id = member.person.id.clone();
         // Checked by the exact level: a custom level matches no role.
         let held = role.level() == member.level;
-        let mut entry = menu_row(check(held), label, None, None, p).key(format!("member-role-{role:?}"));
+        let mut entry = menu_row(check(held), label, None, None, p)
+            .key(format!("member-role-{role:?}"))
+            .role("menuitemradio")
+            .checked(held);
         // Only a role the user may give: a member's shown role may lie above what they may set.
         if !held && roles.contains(&role) {
             entry = entry.on_press(move |s: &mut State| s.moderate(&id, Moderation::Role(role)));
@@ -698,8 +712,10 @@ fn role_menu(member: &RoomMember, roles: &[MemberRole], custom: bool, p: &Palett
         panel = panel.child(divider(p)).child(
             menu_row(check(own), &label, None, None, p)
                 .key("member-role-custom")
+                .role("menuitemradio")
+                .checked(own)
                 .on_press(move |s: &mut State| s.open_member_level(&id)),
         );
     }
-    super::components::popover(panel, ROLE_ROW, Side::Left, Align::Start, 6.0)
+    super::components::popover_menu(panel, t!("members.role"), ROLE_ROW, Side::Left, Align::Start, 6.0)
 }

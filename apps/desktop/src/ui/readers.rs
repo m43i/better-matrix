@@ -74,6 +74,9 @@ pub fn indicator(
         .center_y()
         .px(4.0)
         .py(PAD_Y)
+        // A target of 24 points that keeps its message's height.
+        .min_h(24.0)
+        .my(-1.0)
         .radius(5.0)
         .hover(p.hover)
         .role("button")
@@ -83,7 +86,7 @@ pub fn indicator(
         .help(label)
         .child(stack);
     if let Some(more) = message.read_receipts.len().checked_sub(faces).filter(|more| *more > 0) {
-        button = button.child(text(overflow(more)).font(font::META).color(p.text_muted));
+        button = button.child(text(overflow(more)).font(font::META).color(p.text_muted).a11y_hidden());
     }
     button.on_press(move |s: &mut State| s.toggle_message_people(&target, &event_id, MessagePeople::Readers))
 }
@@ -177,7 +180,6 @@ pub fn panels(
                     .role("button")
                     .cursor(Cursor::Pointer)
                     .focusable(true)
-                    .label(name.as_ref())
                     .help(person.id.clone())
                     .child(media_avatar(&person.id, &name, person.avatar.as_ref(), &s.media, 32.0).radius(16.0))
                     .child(details)

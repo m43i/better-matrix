@@ -432,5 +432,5 @@ fn a_pasted_link_should_draw_in_the_themes_accent() {
             _ => None,
         })
         .expect("the link drawn in the field");
-    assert_eq!(link, ui::theme::palette(true).accent);
+    assert_eq!(link, ui::theme::palette(true).accent_text);
 }

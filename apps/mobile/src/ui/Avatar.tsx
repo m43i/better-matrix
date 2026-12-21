@@ -2,9 +2,11 @@
 // rounded square, as the desktop's `components::avatar`.
 
 import type { AccountId, MediaRef } from '@better-matrix/matrix-native/types';
-import { Image, type ImageTransition } from 'expo-image';
+import type { ImageTransition } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Picture } from './Picture';
+import { t } from '../i18n';
 import { identityColor } from '../theme/palette';
 import { initials } from './initials';
 import { AVATAR_SIZE, useMedia } from './media';
@@ -41,7 +43,7 @@ export function Avatar({
   return (
     <View style={{ width: size, height: size }}>
       {uri ? (
-        <Image
+        <Picture
           source={{ uri }}
           // A recycled row shows no one else's face while its own loads, and a face already
           // in memory shows at once rather than fading in again as rows scroll back.
@@ -59,6 +61,7 @@ export function Avatar({
           <Text
             style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.4 }}
             allowFontScaling={false}
+            aria-hidden
           >
             {initials(name)}
           </Text>
@@ -66,6 +69,8 @@ export function Avatar({
       )}
       {presence === 'Online' || presence === 'Away' ? (
         <View
+          // The row the picture stands in reads it with its own words.
+          accessibilityLabel={t(presence === 'Online' ? 'presence.online' : 'presence.away')}
           style={[
             styles.presence,
             {

@@ -26,7 +26,8 @@ pub fn account_menu(s: &State, window: [f32; 2], p: &Palette, now: u64) -> El {
         if s.status_draft.as_ref() == Some(&account.summary.id) {
             let editor = panel.w(360.0).child(status_message(s, account, p, now));
             let editor = editor.max_h((window[1] - 16.0).max(100.0)).scroll(rune::ScrollSpec { stick_bottom: false });
-            return super::components::popover(editor, ACCOUNT_BUTTON, Side::Right, Align::End, 10.0);
+            return super::components::popover(editor, ACCOUNT_BUTTON, Side::Right, Align::End, 10.0)
+                .label(t!("status_message.set"));
         }
         panel = panel.child(status_message(s, account, p, now)).child(divider(p));
         panel = status_rows(panel, &account.summary.id, account.status, p).child(divider(p));
@@ -36,7 +37,7 @@ pub fn account_menu(s: &State, window: [f32; 2], p: &Palette, now: u64) -> El {
         let id = account.summary.id.clone();
         let active = s.nav.account.as_ref() == Some(&id);
         let trailing = if active {
-            Some(icon(&icons::CHECK, 18.0).color(p.accent))
+            Some(icon(&icons::CHECK, 18.0).color(p.accent_text))
         } else if account.has_unread(&Scope::Home) {
             Some(el().size(8.0, 8.0).radius(4.0).fill(p.mention))
         } else {
@@ -91,7 +92,7 @@ pub fn account_menu(s: &State, window: [f32; 2], p: &Palette, now: u64) -> El {
         );
     }
     let panel = panel.max_h((window[1] - 16.0).max(100.0)).scroll(rune::ScrollSpec { stick_bottom: false });
-    super::components::popover(panel, ACCOUNT_BUTTON, Side::Right, Align::End, 10.0)
+    super::components::popover(panel, ACCOUNT_BUTTON, Side::Right, Align::End, 10.0).label(t!("accounts.heading"))
 }
 
 /// The status message of the account on screen: the one set (pressed, it is written again; ×
@@ -150,6 +151,7 @@ fn status_message(s: &State, account: &AccountData, p: &Palette, now: u64) -> El
         .single_line()
         .placeholder(t!("status_message.placeholder"), p.text_muted)
         .label(t!("status_message.set"))
+        .py(1.0)
         .color(p.text)
         .grow(1.0)
         .min_w(0.0)
@@ -185,7 +187,7 @@ fn status_message(s: &State, account: &AccountData, p: &Palette, now: u64) -> El
         &icons::CALENDAR,
         &expiry_label,
         picking,
-        if choice == StatusExpiry::Never { p.text_muted } else { p.accent },
+        if choice == StatusExpiry::Never { p.text_muted } else { p.accent_text },
         p,
     )
     .key("status-expiry")
@@ -321,7 +323,7 @@ fn status_rows(mut panel: El, id: &AccountId, current: Status, p: &Palette) -> E
         (Status::Hidden, "hidden", t!("status.hidden"), Some(t!("status.hidden_hint"))),
     ] {
         let dot = el().size(28.0, 28.0).center().child(status_dot(status, 12.0, p.surface, p));
-        let check = (status == current).then(|| icon(&icons::CHECK, 18.0).color(p.accent));
+        let check = (status == current).then(|| icon(&icons::CHECK, 18.0).color(p.accent_text));
         let id = id.clone();
         panel = panel.child(
             menu_row(dot, title, hint, check, p)

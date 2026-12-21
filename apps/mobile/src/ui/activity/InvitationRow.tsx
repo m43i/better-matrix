@@ -82,7 +82,7 @@ export const InvitationRow = memo(function InvitationRow({
         </View>
       </Touchable>
       {error ? (
-        <Text style={[font.meta, styles.error, { color: palette.danger }]}>{error}</Text>
+        <Text style={[font.meta, styles.error, { color: palette.dangerText }]}>{error}</Text>
       ) : null}
       <View style={styles.answers}>
         <Button

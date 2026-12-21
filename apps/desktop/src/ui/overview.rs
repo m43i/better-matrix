@@ -5,7 +5,9 @@ use std::rc::Rc;
 use matrix_core::{Activity, ActivityKind, Message, NotificationKind, RoomKind, RoomSummary};
 use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
 
-use super::components::{ButtonKind, account_avatar, badge, button, clock_time, icon_button, local_ms, media_avatar};
+use super::components::{
+    ButtonKind, account_avatar, badge, button, clock_time, heading, icon_button, local_ms, media_avatar,
+};
 use super::icons;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf, tp};
@@ -46,7 +48,7 @@ pub fn overview(s: &State, account: &AccountData, width: f32, sidebar_shown: boo
         .px(20.0)
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
-        .child(text(title).font(font::HEADER).color(p.text).truncate());
+        .child(heading(text(title).font(font::HEADER).color(p.text), 1).truncate());
 
     let mut hero = col()
         .w_full()
@@ -147,7 +149,7 @@ fn shortcut(key: &str, glyph: &'static Icon, title: &str, p: &Palette) -> El {
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
         .label(title.to_owned())
-        .child(icon(glyph, 16.0).color(p.accent))
+        .child(icon(glyph, 16.0).color(p.accent_text))
         .child(text(title.to_owned()).font(font::BODY_STRONG).color(p.text))
 }
 
@@ -167,8 +169,8 @@ fn section(glyph: &'static Icon, title: &str, count: u64, action: Option<El>, co
                 .gap(8.0)
                 .px(8.0)
                 .py(8.0)
-                .child(icon(glyph, 17.0).color(p.accent))
-                .child(text(title.to_owned()).font(font::HEADER).color(p.text).grow(1.0).min_w(0.0).wrap())
+                .child(icon(glyph, 17.0).color(p.accent_text))
+                .child(heading(text(title.to_owned()).font(font::HEADER).color(p.text), 3).grow(1.0).min_w(0.0).wrap())
                 .children((count > 0).then(|| {
                     text(count.to_string())
                         .font(font::BADGE)
@@ -196,7 +198,7 @@ fn empty_row(glyph: &'static Icon, title: &str, hint: &str, p: &Palette) -> El {
                 .radius(9.0)
                 .fill(p.accent.alpha(0.12))
                 .center()
-                .child(icon(glyph, 18.0).color(p.accent)),
+                .child(icon(glyph, 18.0).color(p.accent_text)),
         )
         .child(
             col()
@@ -219,7 +221,7 @@ fn room_card(
     p: &Palette,
 ) -> El {
     let mark = if room.note_to_self {
-        room_mark(icon(&icons::NOTE, 18.0).color(p.accent), p)
+        room_mark(icon(&icons::NOTE, 18.0).color(p.accent_text), p)
     } else if room.avatar.is_some() || room.kind == RoomKind::Direct {
         media_avatar(
             room.dm_users.first().unwrap_or(&room.room_id),
@@ -229,7 +231,7 @@ fn room_card(
             34.0,
         )
     } else {
-        room_mark(text("#").font(font::HEADER).color(p.accent), p)
+        room_mark(text("#").font(font::HEADER).color(p.accent_text), p)
     };
     let name = if room.note_to_self { t!("note_to_self.name").into() } else { s.settings.room_name(room) };
     let mut titles =
@@ -253,8 +255,7 @@ fn room_card(
     let counts = unread.then(|| badge(room.mentions, p)).flatten();
     let room_id = room.room_id.clone();
     pressable_row(format!("overview-{}{}", if unread { "unread-" } else { "recent-" }, room.room_id), p)
-        .label(name)
-        .child(mark)
+        .child(mark.a11y_hidden())
         .child(titles)
         .children(time)
         .children(counts)
@@ -296,7 +297,7 @@ fn pressable_row(key: String, p: &Palette) -> El {
 
 /// A card's row with a picture and a title above its detail.
 pub(super) fn card_row(key: String, title: String, picture: El, detail: El, p: &Palette) -> El {
-    pressable_row(key, p).label(title.clone()).child(picture).child(
+    pressable_row(key, p).child(picture.a11y_hidden()).child(
         col()
             .grow(1.0)
             .min_w(0.0)
@@ -405,7 +406,7 @@ pub fn activity_page(account: &AccountData, limit: usize, p: &Palette) -> El {
                 .help(t!("activity.back"))
                 .on_press(navigate(State::show_overview)),
         )
-        .child(text(t!("activity.title")).font(font::HEADER).color(p.text).grow(1.0).min_w(0.0).truncate())
+        .child(heading(text(t!("activity.title")).font(font::HEADER).color(p.text), 1).grow(1.0).min_w(0.0).truncate())
         .children(account.shown_activity().any(|entry| entry.unseen).then(|| see_all(p)));
     col().key("activity").grow(1.0).h_full().min_w(0.0).fill(p.bg).child(header).child(
         col()
@@ -452,14 +453,13 @@ fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette)
         _ => crate::state::message_text(entry.message, true, &name, &entry.body),
     };
     let when = super::components::when(entry.timestamp_ms);
-    let mut spoken = vec![title.clone(), words.clone(), when.clone()];
     let said = with_kind(entry.message, text(words).font(font::META).color(p.text_muted).truncate(), p);
     let detail = match &entry.kind {
         ActivityKind::Reaction { key } => {
             let custom = key.starts_with("mxc://");
-            spoken.insert(1, if custom { t!("emoji.image").to_owned() } else { key.clone() });
             let picture = if custom {
-                super::readers::reaction_picture(account, &entry.room_id, key, false, &s.media, p)
+                let picture = super::readers::reaction_picture(account, &entry.room_id, key, false, &s.media, p);
+                super::components::meaning(picture, t!("emoji.image"))
             } else {
                 text(key.clone()).font(font::BODY).color(p.text).max_w(120.0).truncate()
             };
@@ -478,11 +478,9 @@ fn activity_row(s: &State, account: &AccountData, entry: &Activity, p: &Palette)
     let mut entry_row = card_row(format!("activity-{}", entry.event_id), title, picture, detail, p)
         .child(text(when).font(font::META).color(p.text_muted));
     if entry.unseen {
-        spoken.push(t!("activity.unseen").to_owned());
-        entry_row = entry_row.child(el().size(8.0, 8.0).radius(4.0).fill(p.accent));
+        let dot = el().size(8.0, 8.0).radius(4.0).fill(p.accent);
+        entry_row = entry_row.child(super::components::meaning(dot, t!("activity.unseen")));
     }
-    spoken.retain(|part| !part.is_empty());
-    let entry_row = entry_row.label(spoken.join(", "));
     entry_row.on_press(crate::state::navigate(move |s| s.open_activity(&opened)))
 }
 

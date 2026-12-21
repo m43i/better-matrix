@@ -613,6 +613,41 @@ fn a_notification_for_the_room_being_read_should_be_skipped() {
     assert!(posted.lock().unwrap().posted.is_empty());
 }
 
+/// What a screen reader is told when `event` arrives.
+fn announced(s: &mut State, event: Event) -> Vec<String> {
+    let mut tx = Tx::default();
+    s.apply(event, &mut tx);
+    tx.requested().announcements().map(|(text, _)| text.to_owned()).collect()
+}
+
+#[test]
+fn a_message_in_the_room_being_read_should_be_told_to_a_screen_reader() {
+    let (mut s, _) = recording_state();
+    assert_eq!(announced(&mut s, Event::Notification(notification("!one:x"))), ["Grace: hi"]);
+}
+
+#[test]
+fn a_message_in_another_room_should_be_left_to_its_notification() {
+    let (mut s, _) = recording_state();
+    assert!(announced(&mut s, Event::Notification(notification("!two:x"))).is_empty());
+}
+
+#[test]
+fn a_message_that_two_accounts_hear_should_be_told_to_a_screen_reader_once() {
+    let (mut s, _) = recording_state();
+    let other = AccountId::new("@b:example.org");
+    with_rooms(&mut s, &other, &["!one:x"], Vec::new());
+    let heard = Notification { account: other, ..notification("!one:x") };
+    assert!(announced(&mut s, Event::Notification(heard)).is_empty());
+}
+
+#[test]
+fn a_message_that_comes_while_the_window_is_in_the_background_should_not_be_read_out() {
+    let (mut s, _) = recording_state();
+    s.window_focused = false;
+    assert!(announced(&mut s, Event::Notification(notification("!one:x"))).is_empty());
+}
+
 #[test]
 fn a_notification_for_the_room_being_read_should_be_skipped_for_another_account_in_it() {
     let (mut s, posted) = recording_state();

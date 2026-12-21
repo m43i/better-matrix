@@ -77,7 +77,11 @@ export default function ReactorsScreen() {
                 mine={reactors.includes(account)}
               />
             ) : null}
-            <Text style={[font.header, { color: palette.text, flexShrink: 1 }]} numberOfLines={1}>
+            <Text
+              accessibilityRole="header"
+              style={[font.header, { color: palette.text, flexShrink: 1 }]}
+              numberOfLines={1}
+            >
               {image ? '' : `${reaction}  `}
               {tp('message.reacted_by', reactors.length)}
             </Text>

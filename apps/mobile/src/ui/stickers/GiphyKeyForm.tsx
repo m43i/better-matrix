@@ -56,7 +56,10 @@ export function GiphyKeyForm({
     <View style={styles.form} testID="giphy-key-form">
       <View style={styles.heading}>
         <Icon name="key" size={32} color={palette.textMuted} />
-        <Text style={[font.header, styles.center, { color: palette.text }]}>
+        <Text
+          accessibilityRole="header"
+          style={[font.header, styles.center, { color: palette.text }]}
+        >
           {t('mobile.stickers.giphy_needed')}
         </Text>
         <Text style={[font.body, styles.center, { color: palette.textMuted }]}>

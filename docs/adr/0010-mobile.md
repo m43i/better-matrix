@@ -214,7 +214,7 @@ Date: 2026-11-16
   whole event batch before the next listener hears any of it. The store is the only listener in
   the app (the demo engine adds one), so nothing depends on listeners' interleaving.
 - **Design:** the desktop's palette roles (`ui/theme.rs`) as sRGB in `src/theme/palette.ts`,
-  its type scale and identity colours; icons are SF Symbols on iOS and Material Symbols on
+  its type scale and identity colours, and what makes them readable (ADR 0014); icons are SF Symbols on iOS and Material Symbols on
   Android through one name table (`src/ui/icons.tsx`) mirroring the desktop's icon set.
 - **Each platform's own conventions,** decided in the shared components so screens don't branch:
   - _Headers:_ buttons and the back arrow are drawn in the text colour on both platforms

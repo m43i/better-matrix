@@ -52,7 +52,9 @@ export default function EventSourceScreen() {
 
   const block = (label: string, json: string) => (
     <View style={styles.block}>
-      <Text style={[font.section, { color: palette.textMuted }]}>{label}</Text>
+      <Text accessibilityRole="header" style={[font.section, { color: palette.textMuted }]}>
+        {label}
+      </Text>
       <View
         style={[styles.code, { backgroundColor: palette.surface, borderColor: palette.divider }]}
       >
@@ -69,7 +71,9 @@ export default function EventSourceScreen() {
       style={{ backgroundColor: palette.sheet }}
       contentContainerStyle={styles.sheet}
     >
-      <Text style={[font.header, { color: palette.text }]}>{t('actions.view_source')}</Text>
+      <Text accessibilityRole="header" style={[font.header, { color: palette.text }]}>
+        {t('actions.view_source')}
+      </Text>
       <Text selectable style={[font.meta, { color: palette.textMuted, fontFamily: MONO }]}>
         {t('source.ids', { room: source.room_id, event: source.event_id })}
       </Text>

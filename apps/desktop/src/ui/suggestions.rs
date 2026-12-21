@@ -7,7 +7,7 @@ use rune::{Align, El, Side, col, el, row, text};
 
 use super::components::media_avatar;
 use super::composer::frame_key;
-use super::theme::{Palette, font};
+use super::theme::{ACCENT_TINT, Palette, font};
 use crate::i18n::t;
 use crate::state::{ComposerTarget, State, Suggestion, Trigger};
 
@@ -18,6 +18,23 @@ const MIN_WIDTH: f32 = 240.0;
 /// The lists for the composers on screen that have something to offer.
 pub fn lists(s: &State, p: &Palette) -> Vec<El> {
     [ComposerTarget::Room, ComposerTarget::Thread].into_iter().filter_map(|target| list(s, target, p)).collect()
+}
+
+/// The keys of `target`'s list and of the suggestion Tab or Enter takes, while it shows: the
+/// field keeps the keyboard, and says these for a screen reader.
+pub fn picked(s: &State, target: ComposerTarget) -> Option<(String, String)> {
+    let (query, found) = s.suggestions(target)?;
+    let picked = found.get(s.composer(target).suggest.selected(&query, found.len()))?;
+    let prefix = prefix(target);
+    Some((format!("{prefix}s"), format!("{prefix}-{}", picked.id())))
+}
+
+/// What the keys of `target`'s suggestions start with.
+fn prefix(target: ComposerTarget) -> &'static str {
+    match target {
+        ComposerTarget::Room => "suggestion",
+        ComposerTarget::Thread => "thread-suggestion",
+    }
 }
 
 fn list(s: &State, target: ComposerTarget, p: &Palette) -> Option<El> {
@@ -38,10 +55,7 @@ fn list(s: &State, target: ComposerTarget, p: &Palette) -> Option<El> {
         Trigger::Emoji => t!("suggest.emoji"),
         Trigger::Command => t!("suggest.commands"),
     };
-    let prefix = match target {
-        ComposerTarget::Room => "suggestion",
-        ComposerTarget::Thread => "thread-suggestion",
-    };
+    let prefix = prefix(target);
     // No wider than its composer, so it doesn't reach over the other pane's timeline, unless
     // the composer is too slim to read a name in.
     let width = rune::memo::layout_size(&frame_key(target)).map_or(WIDTH, |[frame, _]| frame.clamp(MIN_WIDTH, WIDTH));
@@ -59,7 +73,9 @@ fn list(s: &State, target: ComposerTarget, p: &Palette) -> Option<El> {
         .child(text(title).font(font::SECTION).color(p.text_muted).px(6.0).pt(2.0).pb(4.0));
     for (index, suggestion) in found.into_iter().enumerate() {
         let picked = index == selected;
-        let entry = entry(s, &suggestion, p)
+        let fill = p.accent.alpha(ACCENT_TINT);
+        let look = if picked { p.on(fill) } else { *p };
+        let entry = entry(s, &suggestion, &look)
             .key(format!("{prefix}-{}", suggestion.id()))
             .w_full()
             .h(36.0)
@@ -67,7 +83,7 @@ fn list(s: &State, target: ComposerTarget, p: &Palette) -> Option<El> {
             .gap(10.0)
             .center_y()
             .radius(6.0)
-            .fill(if picked { p.hover.alpha(p.hover.a * 3.0) } else { rune::Color::TRANSPARENT })
+            .fill(if picked { fill } else { rune::Color::TRANSPARENT })
             .hover(p.hover.alpha(p.hover.a * 2.0))
             .role("option")
             .checked(picked)

@@ -5,15 +5,17 @@
 // React Native `Modal` is a window of its own, which shows the notice itself (`ModalNotices`).
 
 import { type ReactNode, useEffect } from 'react';
-import { Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 
+import { t } from '../i18n';
 import { dismissNotice } from '../state/actions/core';
 import type { Notice as NoticeData } from '../state/types';
 import { useAppStore, useStore } from '../state/react';
 import { font } from '../theme/palette';
+import { announce } from './a11y';
 import { usePalette } from './theme';
 
 const SHOWN_MS = 5000;
@@ -23,9 +25,20 @@ export function Notices() {
   const notice = useStore((s) => s.notices[0]);
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => dismissNotice(store, notice.id), SHOWN_MS);
+    announce(notice.message);
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Android lets people ask for more time to read what goes by itself.
+    void AccessibilityInfo.getRecommendedTimeoutMillis(SHOWN_MS)
+      .catch(() => SHOWN_MS)
+      .then((shownFor) => {
+        if (live) timer = setTimeout(() => dismissNotice(store, notice.id), shownFor);
+      });
 
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [store, notice]);
 
   if (!notice) return null;
@@ -73,6 +86,7 @@ function Notice({ notice }: { notice: NoticeData }) {
     >
       <Pressable
         accessibilityRole="alert"
+        accessibilityHint={t('mobile.a11y.dismiss')}
         onPress={() => dismissNotice(store, notice.id)}
         style={[styles.notice, { backgroundColor: palette.dark ? palette.surface : '#262626' }]}
       >

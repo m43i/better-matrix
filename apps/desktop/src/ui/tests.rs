@@ -2707,12 +2707,12 @@ fn a_short_thread_should_page_independently_of_the_room() {
 }
 
 #[test]
-fn tab_should_continue_through_rooms_beyond_the_initial_sidebar_window() {
+fn the_arrow_keys_should_continue_through_rooms_beyond_the_initial_sidebar_window() {
     let mut rt = runtime(demo::stress);
     rt.update(|_, tx| tx.focus("room-!stress-0:example.org", true));
     rt.frame(1.0 / 60.0);
     for _ in 0..75 {
-        rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: rune::Mods::default() });
+        rt.key(rune::KeyEvent { key: rune::Key::Down, mods: rune::Mods::default() });
         rt.frame(1.0 / 60.0);
     }
     let focus = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
@@ -4202,7 +4202,7 @@ fn in_classic_rows_the_toolbar_should_sit_on_the_top_edge_at_the_contents_top_ri
     let name = element_rect(&rt, "msg-short-0-sender-name");
     let line = element_rect(&rt, "msg-short-0-meta");
     // The name sits a little below the top of its line.
-    let overlap = actions[1] + actions[3] - name[1];
+    let overlap = actions[1] + actions[3] - (name[1] + super::timeline::NAME_REACH);
     assert!((overlap - super::timeline::TOOLBAR_OVERLAP).abs() < 2.0, "{actions:?} reaches {overlap} over {name:?}");
     // Far past the name and time, not just after them.
     let gap = actions[0] - (line[0] + line[2]);
@@ -5639,7 +5639,7 @@ fn a_toolbar_shown_under_the_pointer_should_stay_as_it_moves_up_onto_it() {
 #[test]
 fn holding_one_toolbar_should_leave_keyboard_focus_in_another_messages() {
     let mut rt = runtime(|s| short_room(s, 3));
-    rt.update(|_, tx| tx.focus("react-$short-0", true));
+    rt.update(|_, tx| tx.focus("msg-short-0", true));
     rt.frame(1.0 / 60.0);
     let (x, y) = middle(&rt, "msg-short-2");
     rt.pointer_move(x, y);
@@ -5654,32 +5654,21 @@ fn holding_one_toolbar_should_leave_keyboard_focus_in_another_messages() {
     let (_, held) = rt.presented("actions-$short-2").expect("the toolbar under the pointer");
     assert!(held > 0.99, "the toolbar under the pointer hides: {held}");
     let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
-    assert_eq!(focused.as_deref(), Some("react-$short-0"), "keyboard focus stays where it was");
-    let (_, opacity) = rt.presented("actions-$short-0").expect("its toolbar");
-    assert!(opacity > 0.99, "the focused toolbar shows: {opacity}");
+    assert_eq!(focused.as_deref(), Some("msg-short-0"), "keyboard focus stays where it was");
 }
 
 #[test]
-fn tab_should_not_stop_in_a_toolbar_hidden_under_a_held_one() {
+fn tab_should_pass_the_messages_toolbars_by() {
+    // The keyboard has their actions in the menu of the message it is on.
     let mut rt = onto_a_continued_messages_more(crate::state::MessageLayout::Rows);
-    let mut reached = 0;
     for press in 0..40 {
         rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: rune::Mods::default() });
         rt.frame(1.0 / 60.0);
         let Some(focused) = rt.elements().into_iter().find(|e| e.focused) else { continue };
         let Some(key) = focused.key.as_deref() else { continue };
-        if key.starts_with("react-")
-            || key.starts_with("reply-")
-            || key.starts_with("thread-")
-            || key.starts_with("more-")
-        {
-            let id = key.split_once('-').map_or("", |(_, id)| id);
-            let (_, opacity) = rt.presented(&format!("actions-{id}")).expect("its toolbar");
-            assert!(opacity > 0.99, "Tab {press} focused {key} in a hidden toolbar: {opacity}");
-            reached += 1;
-        }
+        let tool = ["react-", "reply-", "thread-$", "more-"].iter().any(|tool| key.starts_with(tool));
+        assert!(!tool, "Tab {press} focused {key}");
     }
-    assert!(reached > 0, "Tab should reach the held toolbar's buttons");
 }
 
 #[test]

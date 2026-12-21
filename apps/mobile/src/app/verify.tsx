@@ -162,7 +162,10 @@ export default function VerifyScreen() {
                 : palette.accent
           }
         />
-        <Text style={[font.title, { color: palette.text, textAlign: 'center' }]}>
+        <Text
+          accessibilityRole="header"
+          style={[font.title, { color: palette.text, textAlign: 'center' }]}
+        >
           {t(view.title, { name })}
         </Text>
         <Text

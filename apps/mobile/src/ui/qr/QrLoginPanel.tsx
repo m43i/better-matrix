@@ -162,7 +162,7 @@ export function QrLoginPanel({
           <Icon name="alert" size={36} color={palette.warning} />
           <Text
             testID="qr-login-error"
-            style={[font.body, styles.center, { color: palette.danger }]}
+            style={[font.body, styles.center, { color: palette.dangerText }]}
           >
             {view.error || t('mobile.accounts.qr_failed')}
           </Text>

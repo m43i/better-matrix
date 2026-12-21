@@ -5,7 +5,7 @@ import { usePersonName } from '../displayNames';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
-import { font, identityColor } from '../../theme/palette';
+import { font, nameColor } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { IconButton, Touchable } from '../components';
 import type { IconName } from '../icons';
@@ -47,7 +47,11 @@ export function PreviewRow({
         onPress={onOpen}
         disabled={message.body === null}
         accessibilityRole="button"
-        accessibilityLabel={sender ? `${sender}: ${body}` : body}
+        accessibilityLabel={[
+          sender ? t('a11y.said', { name: sender, text: body }) : body,
+          ...(place ? [place] : []),
+          ...(message.timestamp_ms !== null ? [when(message.timestamp_ms)] : []),
+        ].join(', ')}
         accessibilityHint={t('message.open')}
         style={styles.row}
       >
@@ -61,7 +65,7 @@ export function PreviewRow({
           {sender || place ? (
             <Text numberOfLines={1}>
               {sender ? (
-                <Text style={[font.bodyStrong, { color: identityColor(message.sender_id) }]}>
+                <Text style={[font.bodyStrong, { color: nameColor(message.sender_id, palette) }]}>
                   {sender}
                 </Text>
               ) : null}

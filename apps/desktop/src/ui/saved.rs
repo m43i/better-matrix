@@ -100,13 +100,9 @@ fn messages(s: &State, list: &SavedList, account: &AccountData, p: &Palette) -> 
     let mut column = col().w_full();
     if let Some(error) = &account.saved_error {
         let failed = tf!("saved.failed", error = error);
-        column = column.child(
-            col().w_full().py(8.0).gap(8.0).child(text(failed).font(font::BODY).color(p.danger).wrap()).child(
-                button(t!("saved.retry"), ButtonKind::Secondary, true, p)
-                    .key("saved-retry")
-                    .on_press(State::retry_saved),
-            ),
-        );
+        column = column.child(col().w_full().py(8.0).gap(8.0).child(super::components::problem(&failed, p)).child(
+            button(t!("saved.retry"), ButtonKind::Secondary, true, p).key("saved-retry").on_press(State::retry_saved),
+        ));
     }
     let shown = list.shown(account, crate::state::now_ms());
     match &account.saved {
@@ -198,7 +194,7 @@ fn entry(s: &State, owner: &matrix_core::AccountId, account: &AccountData, saved
             (owner.clone(), saved.room_id.clone(), message.thread.clone(), message.event_id.clone());
         entry = entry
             .role("button")
-            .label(t!("message.open"))
+            .description(t!("message.open"))
             .focusable(true)
             .cursor(rune::Cursor::Pointer)
             .hover(p.hover)
