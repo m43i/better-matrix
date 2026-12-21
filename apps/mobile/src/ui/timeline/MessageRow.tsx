@@ -571,11 +571,14 @@ function useService(sender: string): boolean {
   );
 }
 
+/** Says so beside the sender's name; a screen reader hears it from the message. */
 function ServiceLabel({ sender }: { sender: string }) {
   const palette = usePalette();
 
   return useService(sender) ? (
-    <Text style={[font.meta, { color: palette.textMuted }]}>{t('widgets.service')}</Text>
+    <Text aria-hidden style={[font.meta, { color: palette.textMuted }]}>
+      {t('widgets.service')}
+    </Text>
   ) : null;
 }
 
