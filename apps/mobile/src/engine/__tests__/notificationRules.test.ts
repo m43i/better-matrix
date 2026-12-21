@@ -17,6 +17,7 @@ import {
   replyOf,
   replyTargetOf,
   ringingOfPush,
+  shouldAnnounce,
   shouldPresent,
   spokenMessage,
   SyncAlerts,
@@ -56,6 +57,32 @@ describe('shouldPresent', () => {
 
   it('a notification should show while the app is in the background', () => {
     expect(shouldPresent(false, true)).toBe(true);
+  });
+});
+
+describe('shouldAnnounce', () => {
+  const live = new SyncAlerts(false, 1_000);
+  const signedIn = apply(initialState(), { type: 'AccountAdded', data: summary(ADA) }).accounts[0];
+
+  it('a message on screen should be read out', () => {
+    expect(shouldAnnounce(notification(), signedIn, true, live)).toBe(true);
+  });
+
+  it('a message whose timeline is not on screen should not be read out', () => {
+    expect(shouldAnnounce(notification(), signedIn, false, live)).toBe(false);
+  });
+
+  it('what arrived while the app was away should not be read out', () => {
+    expect(shouldAnnounce(notification({ sent_ms: 999 }), signedIn, true, live)).toBe(false);
+  });
+
+  it('a message from someone whose ignore is being saved should not be read out', () => {
+    const ignoring = signedIn && {
+      ...signedIn,
+      safety: { ...signedIn.safety, ignored: ['@grace:example.org'] },
+    };
+
+    expect(shouldAnnounce(notification(), ignoring, true, live)).toBe(false);
   });
 });
 

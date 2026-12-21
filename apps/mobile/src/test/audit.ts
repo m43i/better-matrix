@@ -32,7 +32,8 @@ function isControl(node: TestInstance): boolean {
   const { props } = node;
 
   return (
-    props.accessible !== false &&
+    // Android stops at whatever takes focus, `accessible` or not.
+    (props.accessible !== false || props.focusable === true) &&
     (props.onClick instanceof Function ||
       props.onAccessibilityTap instanceof Function ||
       (node.type === 'Text' && props.onPress instanceof Function))
@@ -51,10 +52,15 @@ export function audit(root: TestInstance): string[] {
     if (!(node instanceof Object) || hidden(node)) return;
     const called = `${node.type} ${node.props.testID ?? ''} "${nameOf(node).slice(0, 60)}"`;
 
+    const { props } = node;
+
     if (isControl(node)) {
       if (nameOf(node).trim() === '') found.add(`${called} has no name`);
 
       if (node.type !== 'TextInput' && !role(node)) found.add(`${called} has no role`);
+
+      if (props.accessibilityState?.busy !== undefined && !props.accessibilityLabel)
+        found.add(`${called} is called only "busy" on Android while it is`);
 
       if (inside)
         found.add(

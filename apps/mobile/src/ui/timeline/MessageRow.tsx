@@ -14,7 +14,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
 import { messageText } from '../../state/lists';
-import { cardLink, isLocal, marksMention, messageActions, prepare } from '../../state/messages';
+import { answerable, cardLink, isLocal, marksMention, prepare } from '../../state/messages';
 import { routes } from '../../routes';
 import { startReply } from '../../state/composer';
 import { useAppStore, useStore } from '../../state/react';
@@ -60,20 +60,16 @@ function useSpokenMessage(message: Message, sender: string, shown: ReturnType<ty
   const { account, timelineKey, thread, openActions, scrollTo } = useTimelineContext();
   const quoted = usePersonName(message.reply_to?.sender_name ?? '');
   const speaker = { sender, quoted, account, pinned: usePinned(message.event_id) };
-  const can = messageActions(message, account, thread !== null);
+  const answers = answerable(message);
   const answered = message.reply_to?.event_id;
 
   const actions = {
-    ...(can.reply
+    ...(answers
       ? {
           reply: {
             label: t('actions.reply'),
             run: () => startReply(store, account, timelineKey, message),
           },
-        }
-      : null),
-    ...(can.react
-      ? {
           react: {
             label: t('actions.react'),
             run: () =>
@@ -87,7 +83,7 @@ function useSpokenMessage(message: Message, sender: string, shown: ReturnType<ty
           },
         }
       : null),
-    ...(can.thread
+    ...(answers && thread === null
       ? {
           thread: {
             label: t('actions.thread'),
@@ -248,7 +244,10 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
           <Said message={message} latestCall={latestCall} shown={shown} asOne={whole !== null} />
         </View>
         <Hanging message={message} />
-        {continues ? statusLine : null}
+        {continues && statusLine ? (
+          // Said and offered by the message where it is one control.
+          <View aria-hidden={whole !== null}>{statusLine}</View>
+        ) : null}
         <ReadLine message={message} />
       </View>
       <ReadersCell message={message} />

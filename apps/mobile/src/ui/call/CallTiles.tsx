@@ -278,6 +278,8 @@ function VideoTile({
   const face = Math.min(Math.max(Math.min(w, h) * 0.4, 24), bleed ? 128 : 72);
 
   const focus = t('call.focus_on', { name: tile.name });
+  // Over the chat a tile opens the call instead (`CompactCall`).
+  const hint = compact ? t('call.show_stage') : focus;
 
   return (
     // The fit button stands beside the tile, over it: a screen reader reaches no control that is
@@ -287,7 +289,7 @@ function VideoTile({
         testID={`call-${tile.key}`}
         accessibilityRole={onPress ? 'button' : 'text'}
         accessibilityLabel={tile.muted ? `${tile.name}, ${t('call.muted')}` : tile.name}
-        accessibilityHint={onPress && !onLongPress ? focus : undefined}
+        accessibilityHint={onPress && !onLongPress ? hint : undefined}
         accessibilityState={{ selected: pinned }}
         {...(onLongPress ? offers({ longpress: { label: focus, run: onLongPress } }) : null)}
         disabled={!onPress && !onLongPress}

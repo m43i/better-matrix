@@ -236,6 +236,25 @@ export interface MessageActions {
   saveSticker: boolean;
 }
 
+/** The site a link leads to; empty for one that is no address. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Whether a message can be reacted to, answered and kept: the server has it, and it says
+ * something. A call's card takes no reactions: the timeline keeps none on it.
+ */
+export function answerable(message: Message): boolean {
+  const { type } = message.content;
+
+  return !isLocal(message) && type !== 'Call' && type !== 'Redacted' && type !== 'Undecryptable';
+}
+
 export function messageActions(
   message: Message,
   account: AccountId,
@@ -245,10 +264,7 @@ export function messageActions(
   const own = message.sender_id === account;
   const content = message.content;
   const sent = !isLocal(message);
-
-  const readable =
-    content.type !== 'Call' && content.type !== 'Redacted' && content.type !== 'Undecryptable';
-
+  const answers = answerable(message);
   const text = messageText(message);
   const hasText = text !== null && text.trim() !== '';
 
@@ -257,13 +273,12 @@ export function messageActions(
       sent &&
       (content.type === 'Text' || content.type === 'Notice' || content.type === 'Attachment'),
     link: sent && content.type !== 'Call',
-    pin: sent && readable && canPin,
-    save: sent && readable,
+    pin: answers && canPin,
+    save: answers,
     translate: (content.type === 'Text' || content.type === 'Notice') && hasText,
-    // A call's card takes no reactions: the timeline keeps none on it.
-    react: sent && readable,
-    reply: sent && readable,
-    thread: sent && readable && !inThread,
+    react: answers,
+    reply: answers,
+    thread: answers && !inThread,
     copy:
       (content.type === 'Text' ||
         content.type === 'Notice' ||

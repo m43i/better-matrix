@@ -111,7 +111,8 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      // Always one: with a state and no label, Android would call it by the state alone ("busy").
+      accessibilityLabel={label ?? title}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}

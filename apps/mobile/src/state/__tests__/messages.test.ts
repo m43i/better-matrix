@@ -7,6 +7,7 @@ import {
   callStatus,
   cardLink,
   isEncryptedMedia,
+  hostOf,
   messageActions,
   mxcMedia,
   forwardSections,
@@ -142,6 +143,16 @@ describe('messageText', () => {
 
   it('should have nothing to copy of a deleted message', () => {
     expect(messageText(withContent('$m', { type: 'Redacted' }))).toBeNull();
+  });
+});
+
+describe('hostOf', () => {
+  it('a link should be named by its site', () => {
+    expect(hostOf('https://example.org/a.gif')).toBe('example.org');
+  });
+
+  it('a link that is no address should have no site', () => {
+    expect(hostOf('https://example.org:bad/a.gif')).toBe('');
   });
 });
 

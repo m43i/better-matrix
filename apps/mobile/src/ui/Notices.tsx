@@ -23,6 +23,7 @@ const SHOWN_MS = 5000;
 export function Notices() {
   const store = useAppStore();
   const notice = useStore((s) => s.notices[0]);
+  // Said and timed here alone, however many windows show the notice (`ModalNotices`).
   useEffect(() => {
     if (!notice) return;
     announce(notice.message);
@@ -41,13 +42,17 @@ export function Notices() {
     };
   }, [store, notice]);
 
-  if (!notice) return null;
+  return <ShownNotice />;
+}
 
-  return (
+function ShownNotice() {
+  const notice = useStore((s) => s.notices[0]);
+
+  return notice ? (
     <Above>
       <Notice key={notice.id} notice={notice} />
     </Above>
-  );
+  ) : null;
 }
 
 /**
@@ -55,7 +60,7 @@ export function Notices() {
  * the root's notice, so it shows the notice too. On iOS the root's overlay is already above it.
  */
 export function ModalNotices() {
-  return Platform.OS === 'android' ? <Notices /> : null;
+  return Platform.OS === 'android' ? <ShownNotice /> : null;
 }
 
 /**

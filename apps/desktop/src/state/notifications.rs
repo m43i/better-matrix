@@ -130,6 +130,9 @@ pub(super) fn message_toast_id(account: &AccountId, room_id: &str) -> String {
     format!("message-{account}-{room_id}")
 }
 
+/// How long after it was sent a message is still announced as it arrives.
+const ANNOUNCED_WITHIN_MS: u64 = 60_000;
+
 /// What each conversation's notification shows: its newest messages since the user last read or
 /// looked at it, up to [`Conversations::SHOWN`].
 #[derive(Debug, Default)]
@@ -370,10 +373,19 @@ impl State {
 
     /// Tells a screen reader of a message that arrived in a conversation a window in front shows:
     /// the words stand on screen, where only sighted people notice them. Another account in the
-    /// room hears the same message, so only the one it is open through says it.
+    /// room hears the same message, so only the one it is open through says it. Not said: what
+    /// ignored people send, and a backlog (a laptop waking), which would be read out for minutes.
     fn announce_message(&self, notification: &Notification, tx: &mut Tx) {
-        let room = TimelineKey::room(&notification.room_id);
-        if self.focused_on(&notification.account, &room) {
+        let timeline = match &notification.thread_root {
+            Some(root) => TimelineKey::thread(&notification.room_id, root),
+            None => TimelineKey::room(&notification.room_id),
+        };
+        let ignored =
+            self.accounts.get(&notification.account).is_some_and(|data| data.ignores(&notification.sender_id));
+        // Without a time it is taken for new, as it was just heard of.
+        let fresh =
+            notification.sent_ms == 0 || super::now_ms().saturating_sub(notification.sent_ms) < ANNOUNCED_WITHIN_MS;
+        if fresh && !ignored && self.focused_on(&notification.account, &timeline) {
             let sender = self.settings.person_name(&notification.sender_name);
             // Never one to one: the conversation may have been left meanwhile, so it says by whom.
             tx.announce(message_line(notification.kind, false, &sender, &notification.body), LiveRegion::Polite);

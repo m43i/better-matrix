@@ -301,6 +301,8 @@ function Card({
       disabled={busy}
       {...(onLongPress ? offersMore(onLongPress) : null)}
       accessibilityRole={onPress ? 'button' : 'text'}
+      // With a state and no label, Android would call it by the state alone ("busy").
+      accessibilityLabel={sub ? `${attachment.name}, ${sub}` : attachment.name}
       accessibilityState={{ busy }}
       android_ripple={{ color: palette.hover }}
       style={style}

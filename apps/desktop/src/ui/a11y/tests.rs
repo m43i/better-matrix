@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use matrix_core::{AccountId, EntryKind, Event, Message, MessageContent, TimelineDiff, TimelineEntry, TimelineKey};
 use rune::{A11yAuditOptions, A11yAuditRule, A11yIssue, Env, Key, KeyEvent, Mods, Runtime};
 
 use super::said::{Said, everything, name, said};
@@ -160,6 +161,54 @@ fn the_arrow_keys_should_go_from_message_to_message_and_escape_back_to_writing()
     assert_eq!(focused(&rt), composer_field(ComposerTarget::Room));
 }
 
+/// Whether focus is on something a message holds, not on the message.
+fn inside_a_message(rt: &Runtime<State>) -> bool {
+    let path =
+        rt.elements().into_iter().find(|element| element.focused).map(|element| element.path).unwrap_or_default();
+    path.rsplit('/').skip(1).any(|part| part.starts_with("msg-") || part.starts_with("thread-msg-"))
+}
+
+#[test]
+fn tab_should_pass_by_what_messages_hold_in_every_scene() {
+    let mut found = Vec::new();
+    for (name, scene) in crate::spec().scenes {
+        let mut rt = shown(*scene);
+        let Some(message) = everything(&rt).into_iter().find(|said| said.role == "list-item" && said.focusable) else {
+            continue;
+        };
+        focus(&mut rt, &message.key);
+        for shift in [false, true] {
+            rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift, ..Mods::default() } });
+            settle(&mut rt);
+            if inside_a_message(&rt) {
+                found.push(format!("{name}, {}: {}\n", if shift { "Shift+Tab" } else { "Tab" }, focused(&rt)));
+            }
+        }
+    }
+    assert!(found.is_empty(), "\n{}", found.concat());
+}
+
+#[test]
+fn tab_should_go_from_the_messages_to_the_composer_and_shift_tab_back_to_the_newest() {
+    let mut rt = shown(room);
+    focus(&mut rt, GREETING);
+    press_key(&mut rt, Key::Tab);
+    assert!(!focused(&rt).starts_with("msg-"), "{}", focused(&rt));
+    rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert!(focused(&rt).starts_with("msg-"), "{}", focused(&rt));
+}
+
+#[test]
+fn a_message_stepped_out_of_should_be_one_stop_again() {
+    let mut rt = shown(room);
+    focus(&mut rt, GREETING);
+    press_key(&mut rt, Key::Right);
+    assert!(inside_a_message(&rt), "{}", focused(&rt));
+    press_key(&mut rt, Key::Escape);
+    assert_eq!(rt.state.stepped_into, None);
+}
+
 #[test]
 fn right_should_step_into_a_message_and_left_back_out() {
     let mut rt = shown(room);
@@ -192,6 +241,52 @@ fn a_message_menu_should_start_on_its_first_action_and_give_focus_back() {
     assert!(said(&rt, &focused(&rt)).is_some_and(|said| said.role.starts_with("menu-item")), "{}", focused(&rt));
     press_key(&mut rt, Key::Escape);
     assert_eq!(focused(&rt), GREETING);
+}
+
+#[test]
+fn a_reaction_picker_closed_without_a_pick_should_give_focus_back_to_its_message() {
+    let mut rt = shown(room);
+    focus(&mut rt, GREETING);
+    press_key(&mut rt, Key::ContextMenu);
+    focus(&mut rt, "message-react");
+    press_key(&mut rt, Key::Enter);
+    assert!(matches!(rt.state.popover, Some(Popover::Emoji(_))), "{:?}", rt.state.popover);
+    press_key(&mut rt, Key::Escape);
+    assert_eq!((rt.state.popover.is_none(), focused(&rt).as_str()), (true, GREETING));
+}
+
+#[test]
+fn a_sender_without_their_name_beside_them_should_be_reachable_at_their_picture() {
+    let mut rt = shown(|s| {
+        demo::seed(s);
+        s.settings.message_layout = crate::state::MessageLayout::Bubbles;
+        s.select_room("!dm-grace:example.org");
+    });
+    settle(&mut rt);
+    let faces: Vec<_> = everything(&rt).into_iter().filter(|said| said.key.ends_with("-sender-face")).collect();
+    assert!(!faces.is_empty() && faces.iter().all(|face| face.name == "Grace Hopper" && face.focusable), "{faces:?}");
+}
+
+#[test]
+fn a_deleted_message_should_offer_no_reaction_or_reply() {
+    let rt = shown(|s| {
+        room(s);
+        let deleted = Message {
+            event_id: "$deleted".into(),
+            sender_id: "@grace:example.org".into(),
+            sender_name: "Grace Hopper".into(),
+            content: MessageContent::Redacted,
+            ..Message::default()
+        };
+        let entry = TimelineEntry { id: "deleted".into(), kind: EntryKind::Message(Box::new(deleted)) };
+        let event = Event::TimelineChanged {
+            account: AccountId::new(demo::ADA),
+            key: TimelineKey::room(demo::DEMO_THREAD.0),
+            diffs: vec![TimelineDiff::Reset(vec![entry])],
+        };
+        s.apply(event, &mut rune::Tx::default());
+    });
+    assert_eq!(said(&rt, "msg-deleted").expect("the message").actions, ["Show menu", "Reply in thread"]);
 }
 
 #[test]

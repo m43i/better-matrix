@@ -12,14 +12,17 @@ export function setFocused(account: AccountId, key: TimelineKey): void {
 
 /** Clears the focus, if it is still `key`'s (a newer screen may have taken it). */
 export function clearFocused(account: AccountId, key: TimelineKey): void {
-  if (
-    focused &&
+  if (timelineOnScreen(account, key)) focused = null;
+}
+
+/** Whether `key` of `account` itself is on screen: a room without its threads, or one thread. */
+export function timelineOnScreen(account: AccountId, key: TimelineKey): boolean {
+  return (
+    focused !== null &&
     focused.account === account &&
     focused.key.room_id === key.room_id &&
     focused.key.thread === key.thread
-  ) {
-    focused = null;
-  }
+  );
 }
 
 /** Whether `roomId` of `account` is on screen (its room or one of its threads). */

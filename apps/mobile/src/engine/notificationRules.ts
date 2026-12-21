@@ -19,6 +19,7 @@ import type {
 import { t } from '../i18n';
 import { KIND_EMOJI, kindWords, wordsAlone } from '../state/kinds';
 import { AS_SET, type NameFormat, personName } from '../state/names';
+import { hides } from '../state/selectors';
 import type { AccountData, State } from '../state/types';
 
 /** Whether to show a notification: not while its room is on screen in the foreground. */
@@ -45,6 +46,20 @@ export class SyncAlerts {
   shouldPost(sentMs: number, quiet: boolean): boolean {
     return quiet || !(sentMs > 0 && sentMs < this.liveSince);
   }
+}
+
+/**
+ * Whether a screen reader is told of a message that shows on screen (`onScreen`, its own
+ * timeline) rather than in a notification: not of what `data`'s user ignores, nor of a backlog
+ * the app catches up on.
+ */
+export function shouldAnnounce(
+  n: Notification,
+  data: AccountData | undefined,
+  onScreen: boolean,
+  alerts: SyncAlerts,
+): boolean {
+  return onScreen && alerts.shouldPost(n.sent_ms, false) && !(data && hides(data, n.sender_id));
 }
 
 /** Where a tapped notification leads, kept in its data. */

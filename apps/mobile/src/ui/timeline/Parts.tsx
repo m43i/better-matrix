@@ -19,6 +19,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { t, tp } from '../../i18n';
 import { gifUnplayable, wantGif, wantLinkPreview } from '../../state/actions/core';
 import { react } from '../../state/actions/timeline';
+import { hostOf } from '../../state/messages';
 import { useAppStore, useStore } from '../../state/react';
 import { Lru } from '../../state/lru';
 import { previewKey } from '../../state/reducer';
@@ -48,6 +49,9 @@ export function QuoteBlock({ quote, reachable }: { quote: Quote; reachable: bool
     <Pressable
       onPress={() => scrollTo(quote.event_id)}
       accessible={reachable}
+      // Android goes by these too: a focusable view is a stop, `accessible` or not.
+      focusable={reachable}
+      importantForAccessibility={reachable ? 'auto' : 'no'}
       accessibilityRole="button"
       style={styles.quote}
     >
@@ -460,7 +464,7 @@ export function LinkedGif({ url, message }: { url: string; message: Message }) {
       onLongPress={() => openActions(message)}
       {...offersMore(() => openActions(message))}
       accessibilityRole="imagebutton"
-      accessibilityLabel={`${t('mobile.conversation.gif')}, ${new URL(url).hostname}`}
+      accessibilityLabel={[t('mobile.conversation.gif'), hostOf(url)].filter(Boolean).join(', ')}
       style={[styles.gif, { alignSelf: side }]}
     >
       {path?.endsWith('.mp4') ? (

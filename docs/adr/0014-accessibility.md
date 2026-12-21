@@ -29,11 +29,14 @@ Both apps:
 - **One message is one stop.** It says who, when, what, whom it answers and its marks, and offers
   what its menu does as actions. A spoiler's words stay unsaid until shown.
 - **News is announced, once and politely:** notices, a field's error, and a message arriving in
-  the conversation on screen. Other conversations' messages are the notifications' business.
-- **Colour in words reads.** The palettes' signal colours (accent, danger, mention, success,
-  warning) have two more roles, worked out from the chosen one by `legible`: `*_text`, 4.5:1 on
-  every pane and on the colour's own tint, and `*_fill`, 4.5:1 under white. The plain colour is
-  for lines, tints and icons. It is worked out, not picked, so a user's own theme and the
+  the timeline on screen (a room, or one thread). Other timelines' messages are the
+  notifications' business. What ignored people send isn't said, nor a backlog that arrives as the
+  computer wakes or the app comes back.
+- **Colour in words reads.** A signal colour (accent, danger, mention, success, warning) that
+  words are written in has a `*_text` role, 4.5:1 on what they stand on, and one that white words
+  stand on a `*_fill` role, 4.5:1 under white; both are worked out from the chosen colour by
+  `legible`. `accent_text` also reads on the accent's tint; other words on a tint of their colour
+  take `Palette::on_tint` on the desktop. The plain colour is for lines, tints and icons. It is worked out, not picked, so a user's own theme and the
   system's accent hold to it too. People's colours (`identity_color`, lightness 0.535 in both
   apps) carry white initials; a name in that colour is made legible where it stands.
 - **The system's wishes are followed:** more contrast, larger text and less motion, which also
@@ -47,7 +50,9 @@ Desktop:
 - **Tab goes from part to part, the arrow keys go through it.** The chats, the messages and the
   composer's tools are each one stop (Rune's focus groups). In the messages, Right steps into a
   message's controls and Left back out, Escape returns to the composer, and the menu key opens
-  the menu of what has focus. A menu starts on its first item and gives focus back.
+  the menu of what has focus. What a message holds is in the Tab order only while stepped into
+  (`State::stepped_into`), or Tab would stop at every name, link and reaction on the way. A menu
+  starts on its first item and gives focus back.
 - **Rune's own words** (its menus, fields and roles) come from the catalogs: `Language::apply`
   sets them (`rune::set_labels`, `rune.*` keys) with the locale.
 - Shared builders in `ui/components.rs` (`opens_menu`, `meaning`, `described`, `heading`,
@@ -64,6 +69,9 @@ Phones:
   one stop without hiding those (`holdsControls`), so its sender's picture (or a bubble's time)
   stands for it and the words are read on their own. A tile's or bar's buttons are laid over or
   beside it, not in it.
+- **Android has its own rules for what is a stop and what it is called.** A view that takes focus
+  is one even with `accessible={false}`, so one that isn't also has `focusable={false}`; and a
+  control with a busy state needs a label, or it is called by the state alone.
 - **`paletteFor`** picks among dark and light, each with more contrast when iOS's Increase
   Contrast or Android's high contrast text is on.
 - **`Picture`** draws every picture but the full-screen preview's, whose animation the user

@@ -82,6 +82,8 @@ pub struct Context<'a> {
     pub settings: &'a crate::state::Settings,
     /// The code block whose copy button says it copied.
     pub copied_code: Option<&'a str>,
+    /// The key of the message row the keyboard stepped into ([`State::stepped_into`]).
+    pub stepped_into: Option<&'a str>,
 }
 
 impl<'a> Context<'a> {
@@ -114,6 +116,7 @@ impl<'a> Context<'a> {
             layout: s.settings.message_layout,
             settings: &s.settings,
             copied_code: s.copied_code(),
+            stepped_into: s.stepped_into.as_deref(),
         }
     }
 
@@ -312,6 +315,15 @@ fn row_key(key: &TimelineKey, entry_id: &str) -> String {
         None => format!("msg-{entry_id}"),
         Some(_) => format!("thread-msg-{entry_id}"),
     }
+}
+
+/// The element key of the row that shows the message `event_id` in `timeline`, that of `key`.
+pub(super) fn row_of(timeline: &RoomTimeline, key: &TimelineKey, event_id: &str) -> Option<String> {
+    timeline
+        .entries
+        .iter()
+        .find(|entry| matches!(&entry.kind, EntryView::Message(item) if item.message.event_id == event_id))
+        .map(|entry| row_key(key, &entry.id))
 }
 
 /// One row of a timeline, planned before any is built: rows are built only when the virtual
@@ -1094,7 +1106,6 @@ fn edit_history_opener(cx: &Context<'_>, message: &Message, el: El) -> El {
         .my(-EDITED_REACH)
         .key(cx.key(&format!("edited-{}", message.event_id)))
         .role("button")
-        .focus_group_item(false)
         .help(t!("message.edit_history"))
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
@@ -1145,8 +1156,7 @@ fn sender_face(cx: &Context<'_>, key: &str, message: &Message, p: &Palette) -> E
         Some(words) => face.help(words),
         None => face,
     };
-    // Its name says and does the same, once for a screen reader.
-    opens_person(face, cx, message).a11y_hidden()
+    opens_person(face, cx, message)
 }
 
 /// The column at a room message's right for who has read it, filled or not and as tall as the
@@ -1193,9 +1203,8 @@ fn spoken(cx: &Context<'_>, message: &Message) -> String {
         words.push_str(", ");
         words.push_str(word);
     };
-    if let Some(quote) = &message.reply_to {
-        let name = cx.settings.person_name(quote.sender_name.as_deref().unwrap_or_default());
-        also(&tf!("a11y.in_reply_to", name = name));
+    if let Some(name) = message.reply_to.as_ref().and_then(|quote| quote.sender_name.as_deref()) {
+        also(&tf!("a11y.in_reply_to", name = cx.settings.person_name(name)));
     }
     if message.highlighted && message.sender_id != cx.account.as_str() {
         also(t!("a11y.mentions_you"));
@@ -1220,10 +1229,17 @@ fn spoken(cx: &Context<'_>, message: &Message) -> String {
 /// steps into what it holds (its sender, links, files, reactions) and Left comes back. A press
 /// leaves focus where it is, in the composer.
 fn message_item(row: El, key: &str, cx: &Context<'_>, message: &Message) -> El {
-    let (inside, back) = (key.to_owned(), key.to_owned());
-    row.role("listitem").label(spoken(cx, message)).focusable(true).keyboard_focus_only().on_key(
-        move |_: &mut State, key, tx| match key.key {
+    // Tab passes by what a message holds, or it would stop at every name, link and reaction on
+    // the way through the conversation.
+    let row = if cx.stepped_into == Some(key) { row } else { out_of_tab_order(row) };
+    let (inside, back, left) = (key.to_owned(), key.to_owned(), key.to_owned());
+    row.role("listitem")
+        .label(spoken(cx, message))
+        .focusable(true)
+        .keyboard_focus_only()
+        .chain_on_key(move |s: &mut State, key, tx| match key.key {
             rune::Key::Right if key.mods == rune::Mods::default() => {
+                s.stepped_into = Some(inside.clone());
                 tx.focus_next_in(inside.clone(), true);
                 true
             }
@@ -1232,8 +1248,24 @@ fn message_item(row: El, key: &str, cx: &Context<'_>, message: &Message) -> El {
                 true
             }
             _ => false,
-        },
-    )
+        })
+        .on_focus_within_change(move |s: &mut State, within, _| {
+            if !within && s.stepped_into.as_ref() == Some(&left) {
+                s.stepped_into = None;
+            }
+        })
+}
+
+/// `el` with the controls in it left out of what Tab stops at; they can still take focus.
+fn out_of_tab_order(mut el: El) -> El {
+    el.children = std::mem::take(&mut el.children)
+        .into_iter()
+        .map(|child| {
+            let child = out_of_tab_order(child);
+            if child.cold.focus.enabled { child.tab_index(-1) } else { child }
+        })
+        .collect();
+    el
 }
 
 /// What every message row does, whatever its layout: the hover group its toolbar shows with,
@@ -1250,11 +1282,13 @@ fn message_actions(row: El, cx: &Context<'_>, message: &Message) -> El {
     });
     let target = if cx.in_thread() { ComposerTarget::Thread } else { ComposerTarget::Room };
     let (react_key, reacted, replied) = (cx.key.clone(), message.event_id.clone(), message.clone());
-    row = row
-        .a11y_action("react", t!("actions.react"), move |s: &mut State, _| {
-            s.open_emoji(EmojiFor::Reaction { key: react_key.clone(), event_id: reacted.clone() });
-        })
-        .a11y_action("reply", t!("actions.reply"), move |s: &mut State, tx| s.start_reply(target, &replied, tx));
+    if readable(message) {
+        row = row
+            .a11y_action("react", t!("actions.react"), move |s: &mut State, _| {
+                s.open_emoji(EmojiFor::Reaction { key: react_key.clone(), event_id: reacted.clone() });
+            })
+            .a11y_action("reply", t!("actions.reply"), move |s: &mut State, tx| s.start_reply(target, &replied, tx));
+    }
     if !cx.in_thread() {
         let (root, threaded) = (message.event_id.clone(), message.event_id.clone());
         row = row.cursor(rune::Cursor::Pointer).on_press(move |s: &mut State| s.open_thread(&root)).a11y_action(
@@ -1324,7 +1358,8 @@ fn classic_row(
     } else {
         content
     };
-    let gutter = if continues { el().w(AVATAR) } else { sender_face(cx, key, message, p) };
+    // The name beside it says and does the same, once for a screen reader.
+    let gutter = if continues { el().w(AVATAR) } else { sender_face(cx, key, message, p).a11y_hidden() };
     let mut row = row()
         .key(key.to_owned())
         .w_full()
@@ -1484,11 +1519,13 @@ fn bubble_row(cx: &Context<'_>, key: &str, item: &TimelineItem, continues: bool,
         .items_start()
         .opacity(if message.pending { 0.6 } else { 1.0 });
     if !own {
-        // Without the name, the picture is the keyboard's way to the person.
         row = row.child(if continues {
             el().w(AVATAR)
         } else {
-            sender_face(cx, key, message, p).focusable(!named).focus_group_item(false)
+            let face = sender_face(cx, key, message, p);
+            // Without the name, the picture is the keyboard's and a screen reader's way to the
+            // person.
+            if named { face.a11y_hidden() } else { face.focusable(true) }
         });
     }
     let row = row.child(column).children(readers_cell(cx, message, p));
@@ -1511,7 +1548,6 @@ fn opens_person(sender: El, cx: &Context<'_>, message: &Message) -> El {
     sender
         .role("button")
         .label(cx.settings.person_name(&message.sender_name))
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut State| s.show_side(crate::state::SidePanel::Person(person.clone())))
 }
@@ -1574,6 +1610,12 @@ fn toolbar_pins(cx: &Context<'_>, message: &Message, at: ToolbarAt, width: f32) 
     }
 }
 
+/// Whether `message` says something to react to, answer or keep: not once deleted, nor while its
+/// key is missing, and a call's card says how a call went.
+pub(super) fn readable(message: &Message) -> bool {
+    !matches!(message.content, MessageContent::Redacted | MessageContent::Undecryptable(_) | MessageContent::Call(_))
+}
+
 /// Whether `message` is the user's own text and can be edited (`State::start_edit`): its toolbar
 /// and its menu (`message_actions::menu`) offer Edit.
 pub(super) fn editable(message: &Message, own: &str) -> bool {
@@ -1590,10 +1632,7 @@ fn toolbar(cx: &Context<'_>, message: &Message, at: ToolbarAt, p: &Palette) -> E
     let (react, thread) = (!matches!(message.content, MessageContent::Call(_)), !cx.in_thread());
     let edit = editable(message, cx.account.as_str());
     // What can be read can be saved for later, as the menu offers it.
-    let save = !matches!(
-        message.content,
-        MessageContent::Redacted | MessageContent::Undecryptable(_) | MessageContent::Call(_)
-    );
+    let save = readable(message);
     let wanted = 2 + usize::from(react) + usize::from(thread) + usize::from(save) + usize::from(edit);
     let roomy = toolbar_width(wanted) <= cx.content_width;
     let (react, reply, thread, save, edit) = (roomy && react, roomy, roomy && thread, roomy && save, roomy && edit);
@@ -1696,18 +1735,20 @@ fn quote_block(cx: &Context<'_>, quote: &Quote, p: &Palette) -> El {
     let sender = cx.settings.person_name(quote.sender_name.as_deref().unwrap_or_default());
     let body = quote_text(quote);
     let (account, room_id, event_id) = (cx.account.clone(), cx.key.room_id.clone(), quote.event_id.clone());
-    row()
-        .key(cx.key(&format!("quote-{}", quote.event_id)))
+    let quoted = row().key(cx.key(&format!("quote-{}", quote.event_id)));
+    let quoted = if sender.is_empty() {
+        quoted.label(body.clone())
+    } else {
+        quoted.label(tf!("a11y.said", name = sender, text = body)).description(tf!("quote.jump", name = sender))
+    };
+    quoted
         .max_w(560.0)
         .gap(8.0)
         .radius(4.0)
         .hover(p.hover)
         .role("button")
-        .label(tf!("a11y.said", name = sender, text = body))
-        .description(tf!("quote.jump", name = sender))
         .focusable(true)
         .keyboard_focus_only()
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut State| s.jump_to_message(&account, &room_id, &event_id))
         .child(el().w(3.0).h_full().min_h(32.0).radius(2.0).fill(p.text_muted.alpha(0.5)))
@@ -1779,7 +1820,6 @@ fn reactions(cx: &Context<'_>, message: &Message, p: &Palette) -> El {
             .checked(reaction.mine)
             .focusable(true)
             .keyboard_focus_only()
-            .focus_group_item(false)
             .child(symbol.a11y_hidden())
             .child(
                 text(reaction.count.to_string())
@@ -1848,7 +1888,6 @@ fn thread_footer(root: &str, thread: &ThreadSummary, said: &Palette) -> El {
         .label(thread_label(thread))
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .focus_group_item(false)
         .child(lead)
         .child(count)
         .children(when)
@@ -1885,7 +1924,6 @@ fn thread_link(root: &str, thread: &ThreadSummary, cx: &Context<'_>, p: &Palette
         .label(thread_label(thread))
         .focusable(true)
         .keyboard_focus_only()
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer);
     if thread.unread {
         link = link.child(unread_dot(p));
@@ -2072,7 +2110,6 @@ fn call_card(cx: &Context<'_>, event_id: &str, card: &CallCard, latest_call: boo
         entry = entry.child(
             super::call::pill(&icons::CALL, t!("call.join"), p.success_fill)
                 .key(cx.key(&format!("call-card-join-{event_id}")))
-                .focus_group_item(false)
                 .on_press(move |s: &mut State| s.start_call(video)),
         );
     }
@@ -2168,7 +2205,6 @@ fn location_card(message: &Message, location: &matrix_core::Location, cx: &Conte
         .role("button")
         .label(super::location::title(location))
         .focusable(true)
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .child(map.a11y_hidden())
         .child(
@@ -2279,7 +2315,6 @@ fn link_card(
         .help(url.to_owned())
         .cursor(rune::Cursor::Pointer)
         .focusable(true)
-        .focus_group_item(false)
         .child(el().w(3.0).h_full().min_h(THUMB.min(40.0)).radius(1.5).fill(p.accent))
         .child(words)
         .children(beside);
@@ -2350,7 +2385,6 @@ fn image_preview(event_id: &str, attachment: &Attachment, cx: &Context<'_>, held
         })
         .focusable(true)
         .keyboard_focus_only()
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx))
         // Dragged out, the file goes to another app; a press without moving still opens it.
@@ -2373,7 +2407,6 @@ fn hidden_media(cx: &Context<'_>, event_id: &str, (w, h): (f32, f32), p: &Palett
     let (account, id) = (cx.account.clone(), event_id.to_owned());
     let show = button(t!("safety.show_media"), ButtonKind::Secondary, true, p)
         .key(cx.key(&format!("show-media-{event_id}")))
-        .focus_group_item(false)
         .on_press(move |s: &mut State| s.reveal_media(&account, &id));
     let mut inside = col().gap(8.0).items_center();
     // A short frame keeps only the button.
@@ -2467,7 +2500,6 @@ fn attachment_card(event_id: &str, attachment: &Attachment, cx: &Context<'_>, he
         return card
             .focusable(true)
             .keyboard_focus_only()
-            .focus_group_item(false)
             .cursor(rune::Cursor::Pointer)
             .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx))
             .drag_out(move |s: &State| s.drag_attachment(&account, &dragged));
@@ -2476,7 +2508,6 @@ fn attachment_card(event_id: &str, attachment: &Attachment, cx: &Context<'_>, he
     card.child(el().grow(1.0)).child(
         button(t!("safety.show_media"), ButtonKind::Secondary, true, p)
             .key(cx.key(&format!("show-media-{event_id}")))
-            .focus_group_item(false)
             .on_press(move |s: &mut State| s.reveal_media(&account, &id)),
     )
 }
@@ -2581,7 +2612,6 @@ fn audio_card(message: &Message, attachment: &Attachment, cx: &Context<'_>, p: &
     card.role("button")
         .focusable(true)
         .keyboard_focus_only()
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .on_press(move |s: &mut State, tx: &mut rune::Tx| s.open_attachment(&key, &id, &opened, tx))
 }
@@ -2640,7 +2670,6 @@ pub fn audio_player(event_id: &str, attachment: &Attachment, clips: &Clips<'_>, 
         .center()
         .role("button")
         .focusable(true)
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .label(if pausable { t!("audio.pause") } else { t!("audio.play") })
         .child(icon(if pausable { &icons::PAUSE } else { &icons::PLAY }, 18.0).color(p.on_accent))
@@ -2746,7 +2775,6 @@ fn waveform(
         .w(width + KNOB)
         .h(WAVE_HEIGHT)
         .role("slider")
-        .focus_group_item(false)
         .label(t!("audio.seek"))
         .range_value(f64::from(progress), 0.0, 1.0)
         .range_step(crate::state::AUDIO_STEP)
@@ -2789,7 +2817,6 @@ fn speed_button(event_id: &str, speed: PlaybackSpeed, p: &Palette) -> El {
         .hover(p.hover)
         .role("button")
         .focusable(true)
-        .focus_group_item(false)
         .cursor(rune::Cursor::Pointer)
         .label(tf!("audio.speed_label", rate = rate.clone()))
         .child(text(tf!("audio.speed", rate = rate)).font(font::META).color(p.text_muted).a11y_hidden())

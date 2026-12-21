@@ -357,6 +357,8 @@ function CardFace({
       delayLongPress={350}
       // For the finger: a screen reader reaches play, the waveform and the speed in it instead.
       accessible={false}
+      focusable={false}
+      importantForAccessibility="no"
       style={[
         styles.card,
         { alignSelf: side, backgroundColor: palette.surface, borderColor: palette.divider },

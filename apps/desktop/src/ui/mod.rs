@@ -238,7 +238,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 // In the account menu's place: the menu closes while the picker is open.
                 EmojiFor::StatusMessage => rail::ACCOUNT_BUTTON.to_owned(),
             };
-            vec![emoji::picker(s, chosen_for, anchor, &p)]
+            let picker = emoji::picker(s, chosen_for, anchor, &p);
+            // The toolbar it stands by is the pointer's: focus goes back to the message.
+            let message = match (chosen_for, account) {
+                (EmojiFor::Reaction { key, event_id }, Some(account)) => {
+                    account.timeline(key).and_then(|shown| timeline::row_of(shown, key, event_id))
+                }
+                _ => None,
+            };
+            vec![match message {
+                Some(row) => picker.focus_return(row),
+                None => picker,
+            }]
         }
         (Some(Popover::Stickers(target)), _) => vec![stickers::picker(s, *target, &p)],
         (Some(Popover::Schedule(target)), _) => vec![schedule::menu(*target, &p)],

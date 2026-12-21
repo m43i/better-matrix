@@ -649,6 +649,31 @@ fn a_message_that_comes_while_the_window_is_in_the_background_should_not_be_read
 }
 
 #[test]
+fn a_reply_in_a_thread_should_be_read_out_only_where_the_thread_is_open() {
+    let (mut s, _) = recording_state();
+    let reply = Notification { thread_root: Some("$root".into()), ..notification("!one:x") };
+    assert!(announced(&mut s, Event::Notification(reply.clone())).is_empty());
+    s.open_thread("$root");
+    assert_eq!(announced(&mut s, Event::Notification(reply)), ["Grace: hi"]);
+}
+
+#[test]
+fn a_message_from_someone_whose_ignore_is_being_saved_should_not_be_read_out() {
+    let (mut s, _) = recording_state();
+    let account = AccountId::new("@a:example.org");
+    let ignore = matrix_core::SafetyChange::Ignore { user_id: "@grace:example.org".into(), ignored: true };
+    s.set_safety(&account, ignore);
+    assert!(announced(&mut s, Event::Notification(notification("!one:x"))).is_empty());
+}
+
+#[test]
+fn a_backlog_should_not_be_read_out() {
+    let (mut s, _) = recording_state();
+    let old = Notification { sent_ms: now_ms() - 10 * 60_000, ..notification("!one:x") };
+    assert!(announced(&mut s, Event::Notification(old)).is_empty());
+}
+
+#[test]
 fn a_notification_for_the_room_being_read_should_be_skipped_for_another_account_in_it() {
     let (mut s, posted) = recording_state();
     let other = AccountId::new("@b:example.org");
