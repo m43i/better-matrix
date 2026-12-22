@@ -8,6 +8,7 @@ use rune::{A11yAuditOptions, A11yAuditRule, A11yIssue, Env, Key, KeyEvent, Mods,
 use super::said::{Said, everything, name, said};
 use crate::demo;
 use crate::state::{ComposerTarget, Popover, State, composer_field};
+use crate::ui::components::{clock_time, local_ms};
 
 const FRAME: f64 = 1.0 / 60.0;
 /// The first message of [`room`].
@@ -121,7 +122,9 @@ fn everything_that_takes_a_press_should_be_within_reach_of_the_keyboard() {
 fn a_message_should_say_who_said_what_and_when_and_offer_its_actions() {
     let rt = shown(room);
     let message = said(&rt, GREETING).expect("the message");
-    assert_eq!(message.name, "Grace Hopper, 10:12: Morning all! The staging homeserver is back up.");
+    // The first message came at 9:12 UTC, and shows in the reader's time.
+    let time = clock_time(local_ms(demo::DEMO_DAY_MS + (9 * 60 + 12) * 60_000));
+    assert_eq!(message.name, format!("Grace Hopper, {time}: Morning all! The staging homeserver is back up."));
     assert_eq!(message.actions, ["Show menu", "Add reaction", "Reply", "Reply in thread"]);
 }
 
