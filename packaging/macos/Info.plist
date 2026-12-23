@@ -12,6 +12,8 @@
   <string>better-matrix</string>
   <key>CFBundleIconFile</key>
   <string>better-matrix</string>
+  <key>CFBundleIconName</key>
+  <string>AppIcon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

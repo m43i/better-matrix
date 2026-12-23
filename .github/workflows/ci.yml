@@ -205,6 +205,9 @@ jobs:
           ditto -x -k dist/out/better-matrix-macos-arm64.zip dist/check
           codesign --verify --deep --strict 'dist/check/Better Matrix.app'
           test -f 'dist/check/Better Matrix.app/Contents/Resources/better-matrix.icns'
+          # The Liquid Glass icon, under the name Info.plist asks for.
+          assetutil --info 'dist/check/Better Matrix.app/Contents/Resources/Assets.car' > dist/assets.json
+          grep -q '"Name" : "AppIcon"' dist/assets.json
           test -f 'dist/check/Better Matrix.app/Contents/Info.plist'
           test -x 'dist/check/Better Matrix.app/Contents/MacOS/better-matrix'
           # The disk image: the signed app, Applications to drag it to, and the window's layout.

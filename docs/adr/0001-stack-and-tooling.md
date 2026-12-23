@@ -95,6 +95,12 @@ Date: 2026-11-14
     per side at 1024 px to match the size of macOS system icons. The executable embeds
     `packaging/macos/Standalone.plist` with just `CFBundleName` so AppKit shows “Better Matrix”
     in the menu bar on Cargo launches. The installed app keeps its full `Info.plist`.
+  - Apple's Liquid Glass icon is `packaging/icons/AppIcon.icon`, an Icon Composer document whose
+    layers (typing dots, bubble, glow) are the artwork of `apps/desktop/assets/icon.svg`: change
+    both together. `package.sh` compiles it with `actool` (Xcode 26 or newer) into the bundle's
+    `Assets.car`, which macOS 26 and later draw through `CFBundleIconName`; older versions keep
+    the `.icns`. The iOS app uses the same document (`ios.icon` in `apps/mobile/app.json`).
+    `actool` needs the document's name to match `--app-icon`.
 - **CI and releases** (`.github/`), kept to as little compute as gives confidence:
   - Hosted runners are pinned to current stable images: Ubuntu 26.04 for CI and release
     orchestration, macOS 26 arm64 and Windows Server 2025 for their release builds. Linux

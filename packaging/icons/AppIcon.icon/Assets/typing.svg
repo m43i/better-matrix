@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The three typing dots at the heart of the bubble. -->
+  <g fill="#ffffff">
+    <circle cx="436" cy="464" r="36"/>
+    <circle cx="512" cy="464" r="36"/>
+    <circle cx="588" cy="464" r="36"/>
+  </g>
+</svg>

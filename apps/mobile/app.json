@@ -8,7 +8,7 @@
     "scheme": ["bettermatrix", "org.example.bettermatrix", "matrix"],
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/icon.png",
+      "icon": "../../packaging/icons/AppIcon.icon",
       "bundleIdentifier": "chat.bettermatrix.mobile",
       "supportsTablet": true,
       "infoPlist": {

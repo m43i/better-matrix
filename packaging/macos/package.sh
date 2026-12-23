@@ -29,6 +29,18 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/better-matrix.icns"
 
+# macOS 26 and later draw the layered Liquid Glass icon (CFBundleIconName) from Assets.car;
+# older versions fall back to the .icns. Needs Xcode 26 or newer.
+assets=dist/assets
+rm -rf "$assets"
+mkdir -p "$assets"
+xcrun actool packaging/icons/AppIcon.icon --compile "$assets" --app-icon AppIcon \
+  --output-partial-info-plist "$assets/partial.plist" --output-format human-readable-text \
+  --errors --warnings --notices --platform macosx --target-device mac \
+  --minimum-deployment-target 26.0 --enable-on-demand-resources NO --development-region en
+# actool can succeed without compiling the icon: this copy then fails the build.
+cp "$assets/Assets.car" "$app/Contents/Resources/Assets.car"
+
 identity=-
 notarizing=false
 if [ -n "${MACOS_CERTIFICATE:-}" ]; then
