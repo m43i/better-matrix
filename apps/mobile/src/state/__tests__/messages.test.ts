@@ -107,6 +107,35 @@ describe('prepare', () => {
   });
 });
 
+describe('a captioned attachment', () => {
+  const captioned = (body: string, html: string | null) => ({
+    ...withContent('$m', {
+      type: 'Attachment',
+      data: {
+        kind: 'Image',
+        name: 'photo.png',
+        media: 'original',
+        thumbnail: null,
+        dimensions: null,
+        audio: null,
+        sticker: false,
+        size: null,
+      },
+    }),
+    caption: { body, html },
+  });
+
+  it('should show its caption with the formatting it was sent with', () => {
+    expect(prepare(captioned('**hi**', '<b>hi</b>')).blocks).toEqual(
+      prepare(text('**hi**', '<b>hi</b>')).blocks,
+    );
+  });
+
+  it('should not draw a caption of emoji large', () => {
+    expect(prepare(captioned('🎉', null))).toMatchObject({ emojiOnly: false, gif: null });
+  });
+});
+
 describe('messageText', () => {
   it('should copy formatted text as it reads', () => {
     expect(messageText(text('**hi**', '<b>hi</b>'))).toBe('hi');

@@ -637,9 +637,18 @@ function Body({
     case 'Location':
       return <LocationCard message={message} location={content.data} />;
 
-    case 'Attachment':
-      // Keyed by message: a recycled row starts its file's state afresh.
-      return <AttachmentView key={message.event_id} message={message} attachment={content.data} />;
+    case 'Attachment': {
+      const caption = prepare(message).blocks;
+
+      return (
+        <>
+          {/* Keyed by message: a recycled row starts its file's state afresh. */}
+          <AttachmentView key={message.event_id} message={message} attachment={content.data} />
+          {caption ? <RichText blocks={caption} owner={message.event_id} media={message} /> : null}
+        </>
+      );
+    }
+
     case 'Redacted':
     case 'Undecryptable':
       return (

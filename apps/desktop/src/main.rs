@@ -49,6 +49,7 @@ fn spec() -> AppSpec<State> {
             }),
             ("demo-attachment-preview", demo::attachment_preview),
             ("demo-attachment-downloaded", demo::attachment_downloaded),
+            ("demo-attachment-batch", demo::batch_messages),
             ("demo-preview-batch", demo::preview_batch),
             ("demo-preview-video", demo::preview_video),
             ("demo-preview-captions", demo::preview_captions),

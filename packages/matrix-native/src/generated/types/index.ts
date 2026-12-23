@@ -16,6 +16,7 @@ export type { CallInfo } from "./CallInfo";
 export type { CallParticipant } from "./CallParticipant";
 export type { CallPhase } from "./CallPhase";
 export type { CallVia } from "./CallVia";
+export type { Caption } from "./Caption";
 export type { Command } from "./Command";
 export type { ContactDetail } from "./ContactDetail";
 export type { ContactKind } from "./ContactKind";

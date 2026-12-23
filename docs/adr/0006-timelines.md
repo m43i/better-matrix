@@ -433,6 +433,9 @@ see who is typing there.
   fetched as sent (`Attachment::preview`), not a server thumbnail, so animated ones move. The
   message menu's "Add to my stickers" (on stickers and pictures) adds one to the user's pack.
   Sending them is in [0007](0007-composer-and-media.md).
+- **Captions:** the words sent with a file, image, video or audio clip (a `body` beside a
+  different `filename`) are `Message::caption` (`convert::caption`), drawn as message text below
+  the attachment. They get no link card, linked GIF or large emoji.
 - **Emotes** are their own content (`MessageContent::Emote`), drawn in italics after the
   sender's name ("* Ada waves"), formatting and pills kept.
 - **Locations** (`MessageContent::Location`): an avatar pin over the place's map. A live location card follows the latest

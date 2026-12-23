@@ -205,7 +205,21 @@ pub(crate) fn message(event: &EventTimelineItem, me: &UserId) -> Option<Message>
     } else {
         None
     };
-    Some(Message { content, typst_source, edited, editable, reactions, reply_to, thread, ..base_message(event, me) })
+    let caption = match kind {
+        MsgLikeKind::Message(message) => convert::caption(message.msgtype()),
+        _ => None,
+    };
+    Some(Message {
+        content,
+        typst_source,
+        caption,
+        edited,
+        editable,
+        reactions,
+        reply_to,
+        thread,
+        ..base_message(event, me)
+    })
 }
 
 /// What every message has: who sent it and when. Empty content, no reactions, no reply.
@@ -232,6 +246,7 @@ fn base_message(event: &EventTimelineItem, me: &UserId) -> Message {
         },
         content: MessageContent::Redacted,
         typst_source: None,
+        caption: None,
         edited: false,
         editable: false,
         pending: event.is_local_echo(),

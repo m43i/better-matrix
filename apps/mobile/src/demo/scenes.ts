@@ -592,6 +592,12 @@ export const scenes = {
     setup: general,
     routes: [routes.room(ADA, DESIGN), routes.preview(ADA, DESIGN, SCREENSHOT)],
   },
+  'attachment-batch': {
+    about: 'Attachments sent in a batch, the first picture with a caption',
+    setup: general,
+    events: batchEvents(),
+    routes: [routes.room(ADA, DESIGN)],
+  },
   'preview-gallery': {
     about: 'An image sent in a batch: the gallery’s strip of thumbnails along the bottom',
     setup: general,

@@ -622,6 +622,10 @@ other in an encrypted room (`ScheduledMessage`).
 : Going to one message from a link, a reply's quote, a pin or a search hit: its timeline opens
 (the room's, or its thread's) and history loads until it shows; it then **flashes** a moment.
 
+**Attachment caption**
+: The words a sender wrote with an attachment, in the same event, shown below it
+(`Message::caption`). Not a previewed video's **captions**, which come from a WebVTT file.
+
 **Attachment**
 : A file sent with a message: an image, video, audio clip or other file.
 

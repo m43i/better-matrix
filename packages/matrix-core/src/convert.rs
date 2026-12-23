@@ -16,7 +16,7 @@ use matrix_sdk_base::RoomDisplayName;
 
 use crate::Error;
 use crate::model::{
-    AccountId, Attachment, AttachmentKind, AudioDetails, HistoryVisibility, MediaRef, MediaSize, Message,
+    AccountId, Attachment, AttachmentKind, AudioDetails, Caption, HistoryVisibility, MediaRef, MediaSize, Message,
     MessageContent, Notification, NotificationMode, RoomKind, RoomPriority, RoomSummary, SpaceSummary,
 };
 
@@ -397,6 +397,7 @@ async fn message(room: &Room, event: &TimelineEvent) -> Option<Message> {
         sender_name: member.as_ref().map_or_else(|| event.sender.to_string(), |member| member.name().to_owned()),
         sender_avatar: member.as_ref().and_then(|member| member.avatar_url()).map(ToOwned::to_owned).and_then(avatar),
         content: content(&event.content.msgtype),
+        caption: caption(&event.content.msgtype),
         typst_source: matches!(event.content.msgtype, MessageType::Image(_))
             .then(|| crate::typst::source_from_event(raw))
             .flatten(),
@@ -455,23 +456,25 @@ pub(crate) async fn notification(
 /// message's caption, when it has one, a spoiler in it hidden as in text).
 pub(crate) fn notification_text(msgtype: &MessageType) -> (crate::model::NotificationKind, String) {
     let (kind, body) = crate::model::NotificationKind::of(&content(msgtype));
-    let caption = match msgtype {
-        MessageType::Image(c) => c.caption().map(|caption| (caption, c.formatted_caption())),
-        MessageType::Video(c) => c.caption().map(|caption| (caption, c.formatted_caption())),
-        MessageType::Audio(c) => c.caption().map(|caption| (caption, c.formatted_caption())),
-        MessageType::File(c) => c.caption().map(|caption| (caption, c.formatted_caption())),
-        _ => None,
-    };
-    match caption {
-        Some((caption, formatted)) if kind.is_media() => (
-            kind,
-            crate::html::shown_text(
-                caption,
-                formatted.filter(|f| f.format == MessageFormat::Html).map(|f| f.body.as_str()),
-            ),
-        ),
+    match caption(msgtype) {
+        Some(caption) if kind.is_media() => (kind, crate::html::shown_text(&caption.body, caption.html.as_deref())),
         _ => (kind, body),
     }
+}
+
+/// The words sent with a media message, if any.
+pub(crate) fn caption(msgtype: &MessageType) -> Option<Caption> {
+    let (body, formatted) = match msgtype {
+        MessageType::Image(c) => (c.caption()?, c.formatted_caption()),
+        MessageType::Video(c) => (c.caption()?, c.formatted_caption()),
+        MessageType::Audio(c) => (c.caption()?, c.formatted_caption()),
+        MessageType::File(c) => (c.caption()?, c.formatted_caption()),
+        _ => return None,
+    };
+    (!body.trim().is_empty()).then(|| Caption {
+        body: body.to_owned(),
+        html: formatted.filter(|f| f.format == MessageFormat::Html).map(|f| f.body.clone()),
+    })
 }
 
 /// The root of the thread a message (or sticker) is in, from its relation.
@@ -673,6 +676,28 @@ mod tests {
     use matrix_sdk::ruma::{OwnedMxcUri, uint};
 
     use super::*;
+
+    fn image(content: serde_json::Value) -> Option<Caption> {
+        let mut event = serde_json::json!({ "msgtype": "m.image", "url": "mxc://example.org/a" });
+        event.as_object_mut().unwrap().extend(content.as_object().unwrap().clone());
+        caption(&serde_json::from_value(event).unwrap())
+    }
+
+    #[test]
+    fn an_images_body_beside_its_filename_should_be_its_caption() {
+        let sent = image(serde_json::json!({
+            "body": "**Look**", "filename": "photo.jpg",
+            "format": "org.matrix.custom.html", "formatted_body": "<strong>Look</strong>"
+        }));
+        assert_eq!(sent, Some(Caption { body: "**Look**".into(), html: Some("<strong>Look</strong>".into()) }));
+    }
+
+    #[test]
+    fn an_images_body_that_names_its_file_should_be_no_caption() {
+        assert_eq!(image(serde_json::json!({ "body": "photo.jpg" })), None);
+        assert_eq!(image(serde_json::json!({ "body": "photo.jpg", "filename": "photo.jpg" })), None);
+        assert_eq!(image(serde_json::json!({ "body": " ", "filename": "photo.jpg" })), None);
+    }
 
     /// A message as the timeline gives it: its HTML sanitised as matrix-sdk-ui does.
     fn as_the_timeline_reads(content: serde_json::Value) -> MessageContent {

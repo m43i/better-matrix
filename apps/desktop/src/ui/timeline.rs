@@ -1032,18 +1032,17 @@ fn message_parts(
     let notice = matches!(message.content, MessageContent::Notice { .. });
     let body_start = inside.len();
     let body_width = if notice { (cx.content_width - NOTICE_RULE - NOTICE_PADDING).max(0.0) } else { cx.content_width };
+    // Words beside a picture. At the right, they hug, so they end where the picture does.
+    let caption = |plain: &str, rich: Option<&RichText>| {
+        let caption = text_body(message, plain, rich, cx, said);
+        if cx.on_right(message) { col().self_end().max_w(body_width).child(caption) } else { caption }
+    };
     // A GIF link shows as the GIF, below the rest of the message (if any) like an attachment.
     // Held back, it keeps its Show even when an earlier download failed: Show tries again.
     match item.gif.as_ref().filter(|gif| cx.show_gifs && (cx.hides(message) || !cx.gifs.has_failed(&gif.url))) {
         Some(gif) => {
             if let Some(rest) = &gif.rest {
-                let caption = text_body(message, &rest.plain, rest.rich.as_ref(), cx, said);
-                // At the right, the caption hugs its words, so they end where the GIF does.
-                inside.push(if cx.on_right(message) {
-                    col().self_end().max_w(body_width).child(caption)
-                } else {
-                    caption
-                });
+                inside.push(caption(&rest.plain, rest.rich.as_ref()));
             }
             inside.push(if cx.hides(message) {
                 hidden_media(cx, &message.event_id, gif_frame(None, body_width), said)
@@ -1051,7 +1050,12 @@ fn message_parts(
                 linked_gif(&gif.url, body_width, cx.gifs, said)
             });
         }
-        None => inside.push(message_body(item, cx, latest_call, said)),
+        None => {
+            inside.push(message_body(item, cx, latest_call, said));
+            if let Some(words) = &message.caption {
+                inside.push(caption(&words.body, item.rich.as_ref()));
+            }
+        }
     }
     if notice {
         let ruled = col()
@@ -1203,6 +1207,9 @@ fn spoken(cx: &Context<'_>, message: &Message) -> String {
         words.push_str(", ");
         words.push_str(word);
     };
+    if let Some(caption) = &message.caption {
+        also(&matrix_core::html::shown_text(&caption.body, caption.html.as_deref()));
+    }
     if let Some(name) = message.reply_to.as_ref().and_then(|quote| quote.sender_name.as_deref()) {
         also(&tf!("a11y.in_reply_to", name = cx.settings.person_name(name)));
     }

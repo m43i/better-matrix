@@ -652,6 +652,9 @@ pub struct Message {
     /// The original snippet, when the image was sent as a Typst message.
     #[cfg_attr(feature = "ffi", serde(default, skip_serializing_if = "Option::is_none"), ts(optional))]
     pub typst_source: Option<String>,
+    /// What the sender wrote with a file, image, video or audio clip.
+    #[cfg_attr(feature = "ffi", serde(default, skip_serializing_if = "Option::is_none"), ts(optional))]
+    pub caption: Option<Caption>,
     /// Edited since it was sent.
     pub edited: bool,
     /// The user's own plain text message, which they may edit (emotes, notices and files keep
@@ -686,6 +689,16 @@ pub struct Message {
     /// account's push rules decide.
     #[cfg_attr(feature = "ffi", serde(default))]
     pub highlighted: bool,
+}
+
+/// The words sent with an attachment, in the same event (the spec's media captions).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(serde::Serialize, serde::Deserialize, ts_rs::TS))]
+pub struct Caption {
+    /// The plain-text caption, never blank.
+    pub body: String,
+    /// The sender's untrusted Matrix HTML, as for text messages.
+    pub html: Option<String>,
 }
 
 /// A reader's latest position in a room timeline, as exposed by the SDK.

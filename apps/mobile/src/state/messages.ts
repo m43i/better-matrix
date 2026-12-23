@@ -27,7 +27,7 @@ import { Lru } from './lru';
 
 /** A text message ready to draw. */
 export interface Prepared {
-  /** The text as blocks; `null` for messages that aren't text. */
+  /** The text, or a file's caption, as blocks; `null` for messages without either. */
   blocks: Block[] | null;
   /** A GIF linked from the text, shown below the rest of it (`rest`, if any) in place of the link. */
   gif: { url: string; rest: Block[] | null } | null;
@@ -114,6 +114,12 @@ export function prepare(message: Message, sender = message.sender_name): Prepare
       };
       parsed.set(key, result);
     }
+  }
+
+  // A file's words are its caption: no GIF, card or large emoji, as the file itself shows.
+  if (message.content.type === 'Attachment' && message.caption) {
+    const { body, html } = message.caption;
+    result = { ...NOT_TEXT, blocks: parseText(body, html).blocks };
   }
 
   if (canMemo) prepared.set(message, result);

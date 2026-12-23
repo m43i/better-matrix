@@ -3740,6 +3740,21 @@ fn the_message_menu_should_offer_the_messages_source() {
 }
 
 #[test]
+fn a_captioned_picture_should_show_its_caption_below_it() {
+    for layout in [crate::state::MessageLayout::Rows, crate::state::MessageLayout::Bubbles] {
+        let rt = runtime(|s| {
+            demo::batch_messages(s);
+            s.settings.message_layout = layout;
+        });
+        let picture = rt.presented("image-better-matrix.png").expect("the picture").0;
+        let caption = rt.presented("rich-$batch-0").expect("the caption").0;
+        assert!(caption[1] >= picture[1] + picture[3], "{caption:?} is not below {picture:?}");
+        let row = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("msg-batch-0")).expect("the message");
+        assert!(row.label.expect("its label").contains("new icon"));
+    }
+}
+
+#[test]
 fn right_clicking_a_typst_image_should_let_the_user_copy_its_source() {
     for sender in [(demo::ADA, "Ada Lovelace"), (demo::GRACE, "Grace Hopper")] {
         let mut rt = runtime(|s| demo::typst_message(s, sender));

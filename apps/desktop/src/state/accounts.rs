@@ -775,7 +775,10 @@ impl TimelineItem {
                 (rich_body(body, html.as_deref()), gif, link)
             }
             MessageContent::Emote { body, html } => (rich_body(body, html.as_deref()), None, None),
-            _ => (None, None, None),
+            _ => {
+                let caption = message.caption.as_ref();
+                (caption.and_then(|caption| rich_body(&caption.body, caption.html.as_deref())), None, None)
+            }
         };
         let shown =
             || rich.iter().chain(gif.as_ref().and_then(|gif| gif.rest.as_ref()).and_then(|rest| rest.rich.as_ref()));

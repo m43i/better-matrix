@@ -168,7 +168,8 @@ pub fn batch_messages(s: &mut State) {
     post_batch(s, batch_attachments());
 }
 
-/// `files` as Grace's messages in #general, a minute apart, the first two previews loaded.
+/// `files` as Grace's messages in #general, a minute apart, the first with a caption and the
+/// first two previews loaded.
 pub fn post_batch(s: &mut State, files: Vec<Attachment>) {
     seed(s);
     s.select_room(DEMO_THREAD.0);
@@ -184,6 +185,10 @@ pub fn post_batch(s: &mut State, files: Vec<Attachment>) {
                 sender_name: "Grace Hopper".into(),
                 timestamp_ms: DEMO_DAY_MS + i as u64 * 60_000,
                 content: MessageContent::Attachment(file),
+                caption: (i == 0).then(|| matrix_core::Caption {
+                    body: "The **new icon**, as it ships".into(),
+                    html: Some("The <strong>new icon</strong>, as it ships".into()),
+                }),
                 ..Message::default()
             })),
         })
