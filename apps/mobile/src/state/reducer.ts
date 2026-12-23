@@ -698,7 +698,7 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
         let presence: AccountData['presence'] | undefined;
 
         // A member list reads the SDK cache, which can include a report still settling in sync.
-        for (const { person, presence: shown } of members.people) {
+        for (const { person, presence: shown, status_message } of members.people) {
           if (
             person.id === a.summary.id ||
             shown === 'Unknown' ||
@@ -708,7 +708,7 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
           }
 
           presence ??= { ...a.presence };
-          presence[person.id] = shown;
+          presence[person.id] = { user_id: person.id, presence: shown, status_message };
         }
 
         return {
@@ -810,10 +810,16 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
         for (const person of event.data.people) {
           if (person.user_id === a.summary.id) statusMessage = person.status_message;
 
-          if ((presence ?? a.presence)[person.user_id] === person.presence) continue;
+          const previous = (presence ?? a.presence)[person.user_id];
+
+          if (
+            previous?.presence === person.presence &&
+            previous.status_message === person.status_message
+          )
+            continue;
 
           presence ??= { ...a.presence };
-          presence[person.user_id] = person.presence;
+          presence[person.user_id] = person;
         }
 
         return presence === undefined && statusMessage === a.statusMessage

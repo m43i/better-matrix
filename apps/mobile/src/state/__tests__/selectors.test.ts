@@ -8,7 +8,8 @@ import {
   callStageTitle,
   identityOf,
   knownPerson,
-  memberPresence,
+  directPartner,
+  personPresence,
   canStartMeeting,
   rightsKey,
   roomMeetings,
@@ -174,7 +175,7 @@ describe('people', () => {
               person: person(GRACE, 'Grace'),
               role: 'Member',
               presence: 'Online',
-              status_message: null,
+              status_message: '📖 Reading',
               verified: false,
               level: 0,
             },
@@ -196,10 +197,14 @@ describe('people', () => {
     expect(knownPerson(withGrace(), ADA, GRACE)).toEqual(person(GRACE, 'Grace'));
   });
 
+  it('should use a member’s status message before sync reports it', () => {
+    expect(personPresence(withGrace(), ADA, GRACE)?.status_message).toBe('📖 Reading');
+  });
+
   it('should update the presence shown for an already loaded member', () => {
     const before = withGrace();
     const member = before.accounts[0]?.members['!r:x']?.people[0];
-    expect(memberPresence(before, ADA, member)).toBe('Online');
+    expect(personPresence(before, ADA, GRACE, member)?.presence).toBe('Online');
 
     const after = apply(before, {
       type: 'Presence',
@@ -209,7 +214,7 @@ describe('people', () => {
       },
     });
 
-    expect(memberPresence(after, ADA, member)).toBe('Away');
+    expect(personPresence(after, ADA, GRACE, member)?.presence).toBe('Away');
   });
 
   it('should keep a member’s presence while the member list reloads', () => {
@@ -232,7 +237,43 @@ describe('people', () => {
     });
 
     const member = refreshed.accounts[0]?.members['!r:x']?.people[0];
-    expect(memberPresence(refreshed, ADA, member)).toBe('Online');
+    expect(personPresence(refreshed, ADA, GRACE, member)?.presence).toBe('Online');
+  });
+
+  it('should only show a single partner in a one-to-one direct chat', () => {
+    const chat = { ...roomSummary('!d:x', 'Grace', 'Direct'), dm_users: [GRACE] };
+    expect(directPartner(chat)).toBe(GRACE);
+    expect(directPartner({ ...chat, active_member_count: 3 })).toBeUndefined();
+    expect(directPartner({ ...chat, dm_users: [GRACE, '@alan:x'] })).toBeUndefined();
+    expect(directPartner({ ...chat, note_to_self: true })).toBeUndefined();
+  });
+
+  it('should update a status message even when availability stays the same', () => {
+    const after = apply(withGrace(), {
+      type: 'Presence',
+      data: {
+        account: ADA,
+        people: [{ user_id: GRACE, presence: 'Online', status_message: '🎧 Focus' }],
+      },
+    });
+
+    expect(personPresence(after, ADA, GRACE)?.status_message).toBe('🎧 Focus');
+    expect(personPresence(after, '@other:x', GRACE)).toBeUndefined();
+  });
+
+  it('should hide a stale member report once presence is unknown', () => {
+    const before = withGrace();
+    const member = before.accounts[0]?.members['!r:x']?.people[0];
+
+    const after = apply(before, {
+      type: 'Presence',
+      data: {
+        account: ADA,
+        people: [{ user_id: GRACE, presence: 'Unknown', status_message: null }],
+      },
+    });
+
+    expect(personPresence(after, ADA, GRACE, member)).toBeUndefined();
   });
 
   it('should know nobody the member lists lack', () => {

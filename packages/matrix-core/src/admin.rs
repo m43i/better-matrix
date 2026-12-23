@@ -263,7 +263,7 @@ impl Permission {
             Self::SendMessages => {
                 power.events_default = level;
                 for event in MESSAGE_EVENTS {
-                    if let Some(set) = power.events.get_mut(&TimelineEventType::from(event.clone())) {
+                    if let Some(set) = power.events.get_mut(&TimelineEventType::from(event)) {
                         *set = level;
                     }
                 }

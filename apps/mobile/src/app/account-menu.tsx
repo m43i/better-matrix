@@ -19,7 +19,7 @@ import { AccountList, AccountRow } from '../ui/accounts/AccountPicker';
 import { MenuHeading, MenuRow } from '../ui/accounts/MenuRow';
 import { StatusField } from '../ui/accounts/StatusField';
 import { Divider } from '../ui/components';
-import { StatusDot } from '../ui/shell/AccountButton';
+import { StatusDot } from '../ui/Avatar';
 import { usePalette } from '../ui/theme';
 
 /** The statuses to choose from, in order, with their stable IDs and titles' catalog keys. */

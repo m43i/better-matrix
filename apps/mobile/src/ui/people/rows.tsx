@@ -5,13 +5,12 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
-import { useStore } from '../../state/react';
-import { memberPresence } from '../../state/selectors';
 import { usePersonName } from '../displayNames';
 import { font } from '../../theme/palette';
 import { Avatar } from '../Avatar';
 import { Touchable } from '../components';
 import { Icon } from '../icons';
+import { usePresence } from './usePresence';
 import { usePalette } from '../theme';
 import { roleLabel } from './labels';
 
@@ -35,12 +34,20 @@ export function PersonRow({
   testID?: string;
 }) {
   const name = usePersonName(person.name);
+  const { presence, status } = usePresence(account, person.id);
   const under = subtitle ?? (person.name !== person.id ? person.id : null);
   const palette = usePalette();
 
   const body = (
     <View style={styles.row}>
-      <Avatar account={account} id={person.id} name={name} media={person.avatar} size={40} />
+      <Avatar
+        account={account}
+        id={person.id}
+        name={name}
+        media={person.avatar}
+        size={40}
+        presence={presence}
+      />
       <View style={styles.text}>
         <Text style={[font.body, { color: palette.text }]} numberOfLines={1}>
           {name}
@@ -48,6 +55,11 @@ export function PersonRow({
         {under !== null ? (
           <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
             {under}
+          </Text>
+        ) : null}
+        {status ? (
+          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+            {status}
           </Text>
         ) : null}
       </View>
@@ -88,7 +100,7 @@ export function MemberRow({
   const palette = usePalette();
   const { person } = member;
   const name = usePersonName(person.name);
-  const presence = useStore((s) => memberPresence(s, account, member));
+  const { presence, status } = usePresence(account, person.id, member);
 
   const body = (
     <View style={styles.row}>
@@ -104,6 +116,11 @@ export function MemberRow({
         <Text style={[font.body, { color: palette.text }]} numberOfLines={1}>
           {name}
         </Text>
+        {status ? (
+          <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+            {status}
+          </Text>
+        ) : null}
         {me ? (
           <Text style={[font.meta, { color: palette.textMuted }]}>{t('mobile.people.you')}</Text>
         ) : null}

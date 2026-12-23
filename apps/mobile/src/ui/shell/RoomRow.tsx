@@ -15,7 +15,7 @@ import { t } from '../../i18n';
 import { routes } from '../../routes';
 import { kindOf } from '../../state/kinds';
 import { listTime, messageText, previewLine } from '../../state/lists';
-import { avatarId } from '../../state/selectors';
+import { avatarId, directPartner } from '../../state/selectors';
 import { wantsAttention } from '../../state/sections';
 import { roomStates } from '../../state/spoken';
 import { font } from '../../theme/palette';
@@ -23,6 +23,7 @@ import { Avatar } from '../Avatar';
 import { Badge, Touchable } from '../components';
 import { Icon } from '../icons';
 import { KindIcon } from '../KindIcon';
+import { usePresence } from '../people/usePresence';
 import { usePalette } from '../theme';
 import { SearchHighlight } from './SearchHighlight';
 
@@ -71,19 +72,18 @@ export const RoomRow = memo(function RoomRow({
   const displayName = useRoomName(room);
   const sender = usePersonName(last?.sender_name ?? '');
   const title = room.note_to_self ? t('note_to_self.name') : displayName;
+  const partner = directPartner(room);
+  const { presence, status, emoji } = usePresence(account, partner);
   const time = previewAt || last?.timestamp_ms;
 
   const preview =
     detailed && last
-      ? direct &&
-        room.dm_users.length === 1 &&
-        room.active_member_count <= 2 &&
-        room.dm_users[0] === last.sender_id
+      ? partner === last.sender_id
         ? messageText(last, sender)
         : previewLine(last, sender)
       : null;
 
-  const status = (
+  const notificationIcons = (
     <>
       {room.notifications === 'MentionsOnly' ? (
         <Icon name="at" size={14} color={palette.textMuted} />
@@ -96,7 +96,7 @@ export const RoomRow = memo(function RoomRow({
     <Text
       style={[
         attention ? font.navStrong : font.nav,
-        space ? styles.shrink : styles.name,
+        space || emoji ? styles.shrink : styles.name,
         { color: nameColor },
       ]}
       numberOfLines={1}
@@ -106,21 +106,25 @@ export const RoomRow = memo(function RoomRow({
   );
 
   // The name gives way first, so the tag stays readable beside it.
-  const name = space ? (
-    <View style={styles.named}>
-      {label}
-      <View
-        testID={`room-space-${room.room_id}`}
-        style={[styles.tag, { backgroundColor: palette.hover }]}
-      >
-        <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
-          {space}
-        </Text>
+  const name =
+    space || emoji ? (
+      <View style={styles.named}>
+        {label}
+        {emoji ? <Text style={font.nav}>{emoji}</Text> : null}
+        {space ? (
+          <View
+            testID={`room-space-${room.room_id}`}
+            style={[styles.tag, { backgroundColor: palette.hover }]}
+          >
+            <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
+              {space}
+            </Text>
+          </View>
+        ) : null}
       </View>
-    </View>
-  ) : (
-    label
-  );
+    ) : (
+      label
+    );
 
   return (
     <Touchable
@@ -129,6 +133,7 @@ export const RoomRow = memo(function RoomRow({
       accessibilityLabel={[
         title,
         ...(space ? [space] : []),
+        ...(status ? [status] : []),
         ...roomStates(room),
         ...(preview ? [preview] : []),
         ...(detailed && time !== undefined ? [listTime(time, now)] : []),
@@ -154,13 +159,14 @@ export const RoomRow = memo(function RoomRow({
               id={avatarId(room)}
               name={title}
               media={room.avatar}
+              presence={presence}
               size={DETAILED_AVATAR}
             />
           )}
           <View style={styles.text}>
             <View style={styles.line}>
               {name}
-              {status}
+              {notificationIcons}
               {time === undefined ? null : (
                 <Text
                   style={[font.meta, { color: attention ? palette.accentText : palette.textMuted }]}
@@ -204,6 +210,7 @@ export const RoomRow = memo(function RoomRow({
                 id={avatarId(room)}
                 name={displayName}
                 media={room.avatar}
+                presence={presence}
                 size={COMPACT_AVATAR}
               />
             ) : (
@@ -219,7 +226,7 @@ export const RoomRow = memo(function RoomRow({
             )}
           </View>
           {name}
-          {status}
+          {notificationIcons}
           <Badge count={badge} mention={room.mentions > 0} />
         </>
       )}

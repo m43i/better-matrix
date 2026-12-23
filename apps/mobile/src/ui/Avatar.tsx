@@ -1,12 +1,11 @@
 // A person's, room's or account's picture, or their initials on their identity colour: a
 // rounded square, as the desktop's `components::avatar`.
 
-import type { AccountId, MediaRef } from '@better-matrix/matrix-native/types';
+import type { AccountId, MediaRef, Presence, Status } from '@better-matrix/matrix-native/types';
 import type { ImageTransition } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Picture } from './Picture';
-import { t } from '../i18n';
 import { identityColor } from '../theme/palette';
 import { initials } from './initials';
 import { AVATAR_SIZE, useMedia } from './media';
@@ -34,7 +33,7 @@ export function Avatar({
   name: string;
   media: MediaRef | null | undefined;
   size?: number;
-  presence?: 'Online' | 'Away' | 'Offline' | 'Unknown';
+  presence?: Presence;
 }) {
   const palette = usePalette();
   const uri = useMedia(account, media, AVATAR_SIZE);
@@ -67,27 +66,43 @@ export function Avatar({
           </Text>
         </View>
       )}
-      {presence === 'Online' || presence === 'Away' ? (
-        <View
-          // The row the picture stands in reads it with its own words.
-          accessibilityLabel={t(presence === 'Online' ? 'presence.online' : 'presence.away')}
-          style={[
-            styles.presence,
-            {
-              width: size * 0.32,
-              height: size * 0.32,
-              borderRadius: size * 0.16,
-              borderColor: palette.bg,
-              backgroundColor: presence === 'Online' ? palette.success : palette.warning,
-            },
-          ]}
-        />
+      {presence && presence !== 'Unknown' ? (
+        <View aria-hidden style={styles.presence}>
+          <StatusDot
+            status={presence === 'Offline' ? 'Hidden' : presence}
+            size={Math.max(10, Math.round(size * 0.34))}
+            ring={palette.bg}
+          />
+        </View>
       ) : null}
     </View>
   );
 }
 
+/**
+ * The user's status: filled green when online, amber when away, a hollow ring when hidden (as
+ * others see them: offline). `ring` is the colour of the surface it sits on.
+ */
+export function StatusDot({ status, size, ring }: { status: Status; size: number; ring: string }) {
+  const palette = usePalette();
+  const fill = { Online: palette.success, Away: palette.warning, Hidden: ring }[status];
+  const border = status === 'Hidden' ? palette.textMuted : ring;
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: 2,
+        borderColor: border,
+        backgroundColor: fill,
+      }}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
   fallback: { alignItems: 'center', justifyContent: 'center' },
-  presence: { position: 'absolute', right: -1, bottom: -1, borderWidth: 2 },
+  presence: { position: 'absolute', right: -2, bottom: -2 },
 });

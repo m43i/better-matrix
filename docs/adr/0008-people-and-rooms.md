@@ -137,8 +137,11 @@ Date: 2026-11-22
     starts with when the row shows no notification icon; the header says "Away · message";
     the timeline puts the dot on a run's avatar (hover says it in words) and the emoji after
     the name; the member list puts the message under the name.
-  - On phones the member list and member sheet show the latest presence the engine reported.
-    A member list fills in new people once, keeping their presence visible across list reloads.
+  - Phones keep the same per-account reports, including status messages. A member list fills
+    in new people once, keeping their presence visible across list reloads. One-to-one direct
+    chats show the dot and leading emoji in lists, and the full status in the header and room
+    info. Both timeline layouts mark a run’s avatar and put the emoji beside the sender’s name
+    when shown. People rows and the member sheet show the dot and status in words.
 - **Contact details** step through `ContactStep` per kind:
   1. `Entering` the address.
   2. `Requesting`: `RequestContactCode` sends a link or code; `Event::ContactCodeSent` carries

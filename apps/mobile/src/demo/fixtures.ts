@@ -1495,6 +1495,17 @@ export function seedEvents(): EngineEvent[] {
   return [
     { type: 'Restoring', data: [] },
     ...accountEvents(ADA, 'Ada Lovelace', 'example.org', 'Password', work()),
+    {
+      type: 'Presence',
+      data: {
+        account: ADA,
+        people: [
+          { user_id: GRACE, presence: 'Online', status_message: '🎧 Writing release notes' },
+          { user_id: KAI, presence: 'Away', status_message: '🥪 Lunch' },
+          { user_id: ALAN, presence: 'Offline', status_message: null },
+        ],
+      },
+    },
     { type: 'Activity', data: { account: ADA, entries: demoActivity() } },
     {
       type: 'LinkPreview',

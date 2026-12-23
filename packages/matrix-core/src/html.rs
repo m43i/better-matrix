@@ -139,7 +139,7 @@ pub fn to_pills(html: &str, purpose: Pills) -> String {
                             format!("{}:{latex}", if block { "math-block" } else { "math" }),
                             crate::math::to_unicode(&latex),
                         ),
-                        Pills::Compose => ("math".to_owned(), latex.clone()),
+                        Pills::Compose => ("math".to_owned(), latex),
                     };
                     if block {
                         out.push_str("<p>");

@@ -2,7 +2,6 @@
 // status as a dot at the bottom right, the emoji their status message starts with at the bottom
 // left, and a dot at the top right when another account has something new.
 
-import type { Status } from '@better-matrix/matrix-native/types';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { leadingEmoji } from '../../state/emojiOnly';
@@ -10,33 +9,10 @@ import { useStore } from '../../state/react';
 import { activeAccount } from '../../state/selectors';
 import { liveStatusMessage } from '../../state/statusMessage';
 import { othersUnread } from '../../state/switcher';
-import { Avatar } from '../Avatar';
+import { Avatar, StatusDot } from '../Avatar';
 import { usePersonName } from '../displayNames';
 import { usePalette } from '../theme';
 import { useNow } from './useNow';
-
-/**
- * The user's status: filled green when online, amber when away, a hollow ring when hidden (as
- * others see them: offline). `ring` is the colour of the surface it sits on.
- */
-export function StatusDot({ status, size, ring }: { status: Status; size: number; ring: string }) {
-  const palette = usePalette();
-  const fill = { Online: palette.success, Away: palette.warning, Hidden: ring }[status];
-  const border = status === 'Hidden' ? palette.textMuted : ring;
-
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: 2,
-        borderColor: border,
-        backgroundColor: fill,
-      }}
-    />
-  );
-}
 
 /** How far the marks reach past the picture's corners: room its container has to leave. */
 export const OVERHANG = 4;

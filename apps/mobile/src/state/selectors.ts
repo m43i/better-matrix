@@ -665,9 +665,27 @@ export function knownPerson(state: State, id: AccountId, userId: string): Person
   return undefined;
 }
 
-/** A member's live presence, with their member list as the initial value. */
-export function memberPresence(state: State, id: AccountId, member: RoomMember | undefined) {
-  return member && (account(state, id)?.presence[member.person.id] ?? member.presence);
+/** A direct chat represents one person only while nobody else has joined or been invited. */
+export function directPartner(room: RoomSummary | undefined): string | undefined {
+  return room?.kind === 'Direct' &&
+    !room.note_to_self &&
+    room.dm_users.length === 1 &&
+    room.active_member_count <= 2
+    ? room.dm_users[0]
+    : undefined;
+}
+
+/** A sync report supersedes the member list, even when presence is no longer shared. */
+export function personPresence(
+  state: State,
+  id: AccountId,
+  userId: string | undefined,
+  member?: RoomMember,
+) {
+  if (!userId) return undefined;
+  const shown = account(state, id)?.presence[userId] ?? member;
+
+  return shown?.presence === 'Unknown' ? undefined : shown;
 }
 
 /**

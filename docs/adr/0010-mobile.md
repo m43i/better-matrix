@@ -150,7 +150,9 @@ Date: 2026-11-16
 - **The engine is `matrix-core`, unchanged in shape.** `packages/matrix-ffi` wraps it in one
   UniFFI object, `Bridge`; `uniffi-bindgen-react-native` (ubrn) builds it for Android
   (`cargo ndk`, arm64 and x86_64) and iOS and generates a JSI turbo module
-  (`packages/matrix-native`). Calls are synchronous JSI; nothing goes through the old bridge.
+  (`packages/matrix-native`). We commit the generated iOS module and podspec alongside the
+  Android module so Expo can autolink the bridge before the Rust build. The XCFramework stays
+  a build output. Calls are synchronous JSI; nothing goes through the old bridge.
 - **Commands and events cross as JSON.** `matrix-core`'s `ffi` feature derives serde and ts-rs on
   every boundary type: data enums are `{ type, data }`, unit enums strings, field names as in
   Rust. The TypeScript types are generated from the Rust (`bun run bindings:types`) into

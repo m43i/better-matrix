@@ -25,6 +25,7 @@ import { clockTime } from '../../state/timelineText';
 import { font, nameColor } from '../../theme/palette';
 import { control, noControl } from '../a11y';
 import { Avatar } from '../Avatar';
+import { usePresence } from '../people/usePresence';
 import { InBubble, usePalette } from '../theme';
 import { AttachmentView } from './Attachments';
 import { CallCardView } from './CallCard';
@@ -59,6 +60,7 @@ function useSpokenMessage(
   message: Message,
   sender: string,
   shown: ReturnType<typeof useShown>,
+  presence: string | null,
   holdsThread = false,
 ) {
   const store = useAppStore();
@@ -68,6 +70,7 @@ function useSpokenMessage(
   const speaker = {
     sender,
     service: useService(message.sender_id),
+    presence,
     quoted,
     account,
     pinned: usePinned(message.event_id),
@@ -176,7 +179,13 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
   const pinned = usePinned(message.event_id);
   const sender = usePersonName(message.sender_name);
   const shown = useShown(message);
-  const { whole, beside } = useSpokenMessage(message, sender, shown);
+
+  const { presence, emoji, status } = usePresence(
+    account,
+    continues ? undefined : message.sender_id,
+  );
+
+  const { whole, beside } = useSpokenMessage(message, sender, shown, status);
 
   const statusLine =
     message.edited || message.pending ? (
@@ -224,6 +233,7 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
             id={message.sender_id}
             name={sender}
             media={message.sender_avatar}
+            presence={presence}
             size={AVATAR}
           />
         )}
@@ -248,6 +258,11 @@ function ClassicRow({ message, continues, latestCall, highlighted }: MessageRowP
               >
                 {sender}
               </Text>
+              {emoji ? (
+                <Text aria-hidden style={font.meta}>
+                  {emoji}
+                </Text>
+              ) : null}
               <ServiceLabel sender={message.sender_id} />
               <Text style={[font.meta, { color: palette.textMuted }]}>
                 {clockTime(message.timestamp_ms)}
@@ -446,7 +461,14 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
   const bubbled = shown.gif === null && !bare && BUBBLED.has(message.content.type);
   // A bubble holds its thread's link at its foot; media and cards keep it below them.
   const threadInBubble = bubbled && message.thread !== null && inThread === null;
-  const { whole, beside } = useSpokenMessage(message, sender, shown, threadInBubble);
+
+  const { presence, emoji, status } = usePresence(
+    account,
+    own || continues ? undefined : message.sender_id,
+  );
+
+  const { whole, beside } = useSpokenMessage(message, sender, shown, status, threadInBubble);
+
   // What a bubble leaves its words, for what sizes itself to them (a link's card): a share of
   // its column, which the user's own rows widen by the picture's gutter they leave out.
   const contentWidth = useContentWidth();
@@ -482,6 +504,7 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
               id={message.sender_id}
               name={sender}
               media={message.sender_avatar}
+              presence={presence}
               size={AVATAR}
             />
           )}
@@ -527,6 +550,11 @@ function BubbleRow({ message, continues, latestCall, highlighted }: MessageRowPr
                 >
                   {sender}
                 </Text>
+                {emoji ? (
+                  <Text aria-hidden style={font.meta}>
+                    {emoji}
+                  </Text>
+                ) : null}
                 <ServiceLabel sender={message.sender_id} />
               </View>
             ) : null}

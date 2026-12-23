@@ -11,7 +11,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../../../i18n';
 import { useStore } from '../../../state/react';
 import { reachParam } from '../../../state/seek';
-import { account as accountOf, avatarId, room as roomOf } from '../../../state/selectors';
+import {
+  account as accountOf,
+  avatarId,
+  directPartner,
+  room as roomOf,
+} from '../../../state/selectors';
 import { roomKey } from '../../../state/timeline';
 import { inlineName } from '../../../state/timelineText';
 import { routes } from '../../../routes';
@@ -22,6 +27,7 @@ import { CallButtons, useHasCallButtons } from '../../../ui/call/CallButtons';
 import { CompactCall } from '../../../ui/call/CompactCall';
 import { EmptyState } from '../../../ui/components';
 import { Composer } from '../../../ui/composer/Composer';
+import { usePresence } from '../../../ui/people/usePresence';
 import { usePalette } from '../../../ui/theme';
 import { HeaderCapsule } from '../../../ui/shell/HeaderCapsule';
 import { Conversation } from '../../../ui/timeline/Conversation';
@@ -39,6 +45,7 @@ export default function RoomScreen() {
   const palette = usePalette();
   const room = useStore((s) => roomOf(s, account, roomId));
   const name = useRoomName(room);
+  const { presence, status } = usePresence(account, directPartner(room));
   const loaded = useStore((s) => accountOf(s, account)?.roomsLoaded ?? true);
   const key = useMemo(() => roomKey(roomId), [roomId]);
   const calls = useHasCallButtons(account, roomId);
@@ -76,14 +83,22 @@ export default function RoomScreen() {
                   name={name}
                   media={room.avatar}
                   size={28}
+                  presence={presence}
                 />
-                <Text
-                  accessibilityRole="header"
-                  style={[font.header, styles.titleText, { color: palette.text }]}
-                  numberOfLines={1}
-                >
-                  {name}
-                </Text>
+                <View style={styles.titleText}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[font.header, { color: palette.text }]}
+                    numberOfLines={1}
+                  >
+                    {name}
+                  </Text>
+                  {status ? (
+                    <Text numberOfLines={1} style={[font.meta, { color: palette.textMuted }]}>
+                      {status}
+                    </Text>
+                  ) : null}
+                </View>
               </Pressable>
             </HeaderCapsule>
           ),

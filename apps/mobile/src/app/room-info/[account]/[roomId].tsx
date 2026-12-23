@@ -17,6 +17,7 @@ import { shallow, useAppStore, useStore } from '../../../state/react';
 import {
   account as accountOf,
   avatarId,
+  directPartner,
   room as roomOf,
   roomWidgetCount,
 } from '../../../state/selectors';
@@ -31,6 +32,7 @@ import { historyLabel, notificationHint, notificationLabel } from '../../../ui/p
 import { QuickAction } from '../../../ui/people/QuickAction';
 import { Topic } from '../../../ui/people/Topic';
 import { AddressChip, shareLink } from '../../../ui/share/Address';
+import { usePresence } from '../../../ui/people/usePresence';
 import { usePalette } from '../../../ui/theme';
 import { Tile, Tiles } from '../../../ui/Tiles';
 
@@ -43,6 +45,7 @@ export default function RoomInfoScreen() {
   const palette = usePalette();
   const room = useStore((s) => roomOf(s, account, roomId));
   const name = useRoomName(room);
+  const { presence, status } = usePresence(account, directPartner(room));
   const members = useStore((s) => accountOf(s, account)?.members[roomId]);
   const widgetCount = useStore((s) => roomWidgetCount(s, account, roomId));
   const call = useStore((s) => headerCall(room, s.call.current, account), shallow);
@@ -86,7 +89,14 @@ export default function RoomInfoScreen() {
     >
       <Stack.Screen options={{ title: t('info.title') }} />
       <View style={styles.head}>
-        <Avatar account={account} id={avatarId(room)} name={name} media={room.avatar} size={84} />
+        <Avatar
+          account={account}
+          id={avatarId(room)}
+          name={name}
+          media={room.avatar}
+          size={84}
+          presence={presence}
+        />
         <Text
           accessibilityRole="header"
           style={[font.title, styles.center, { color: palette.text }]}
@@ -94,6 +104,9 @@ export default function RoomInfoScreen() {
         >
           {name}
         </Text>
+        {status ? (
+          <Text style={[font.body, styles.center, { color: palette.textMuted }]}>{status}</Text>
+        ) : null}
         {shared ? <AddressChip testID="info-address" shared={shared} /> : null}
         <Topic
           testID="info-topic"

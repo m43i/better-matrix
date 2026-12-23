@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import type { TestInstance } from 'test-renderer';
 
+import { DM_GRACE } from '../../demo/fixtures';
 import { bootDemo } from '../../demo/boot';
 import { isScene, type Scene, scenes } from '../../demo/scenes';
 import { StoreProvider } from '../../state/react';
@@ -87,7 +88,7 @@ it('a bubble that holds its thread should not have its words said twice', async 
   const root = footer?.props.testID.replace('thread-footer-', '');
   // Who and when, at its time; the words are read on their own.
   const heading = within(screen.getByTestId(`bubble-${root}`)).getByLabelText(/, \d\d:\d\d/);
-  expect(heading.props.accessibilityLabel).toMatch(/^[^,]+, \d\d:\d\d, Pinned$/);
+  expect(heading.props.accessibilityLabel).toMatch(/^[^,]+, \d\d:\d\d, Offline, Pinned$/);
   await screen.unmount();
 });
 
@@ -96,5 +97,16 @@ it('a bubble that is no control should be passed by, as Android keeps its last l
   const [footer] = screen.getAllByTestId(/^thread-footer-/);
   const root = footer?.props.testID.replace('thread-footer-', '');
   expect(screen.getByTestId(`bubble-${root}`).props.importantForAccessibility).toBe('no');
+  await screen.unmount();
+});
+
+it('a direct chat should show the status emoji and read the full presence', async () => {
+  const screen = await open('dms');
+
+  for (const row of screen.getAllByTestId(`room-${DM_GRACE}`)) {
+    expect(within(row).getByText('🎧')).toBeTruthy();
+    expect(row.props.accessibilityLabel).toContain('Online · 🎧 Writing release notes');
+  }
+
   await screen.unmount();
 });

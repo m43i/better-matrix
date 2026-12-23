@@ -31,14 +31,20 @@ export interface Speaker {
   sender: string;
   /** Whether the sender is a service's account, as the label beside their name says. */
   service: boolean;
+  /** The sender’s availability and status on the first message of a run. */
+  presence?: string | null;
   /** Whom the message answers, as their name shows; empty when it answers none. */
   quoted: string;
   account: AccountId;
   pinned: boolean;
 }
 
-function messageStates(message: Message, { service, account, pinned }: Speaker): string[] {
+function messageStates(
+  message: Message,
+  { service, account, pinned, presence }: Speaker,
+): string[] {
   return [
+    ...(presence ? [presence] : []),
     ...(service ? [t('widgets.service')] : []),
     ...(marksMention(message, account) ? [t('a11y.mentions_you')] : []),
     ...(message.edited ? [t('message.edited')] : []),

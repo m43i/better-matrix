@@ -27,7 +27,7 @@ import {
 } from '../state/people';
 import { shallow, useAppStore, useStore } from '../state/react';
 import { ignores } from '../state/safety';
-import { account as accountOf, identityOf, memberPresence } from '../state/selectors';
+import { account as accountOf, identityOf } from '../state/selectors';
 import { font } from '../theme/palette';
 import { Avatar } from '../ui/Avatar';
 import { Divider, ListRow, ListSection } from '../ui/components';
@@ -36,6 +36,7 @@ import { usePrompt } from '../ui/accounts/Prompt';
 import { levelLabel } from '../ui/admin/labels';
 import { Icon } from '../ui/icons';
 import { roleLabel } from '../ui/people/labels';
+import { usePresence } from '../ui/people/usePresence';
 import { usePalette } from '../ui/theme';
 
 /** Which of the sheet's lists is open: none, the rooms to invite to, or the roles. */
@@ -71,7 +72,7 @@ export default function MemberScreen() {
   }, [store, account, userId]);
   const member = memberOf(members, userId);
   const displayName = usePersonName(member?.person.name ?? userId);
-  const presence = useStore((s) => memberPresence(s, account, member));
+  const { presence, status } = usePresence(account, userId, member);
 
   if (!members || !member) return null;
   const { person } = member;
@@ -228,6 +229,14 @@ export default function MemberScreen() {
             </View>
           ) : null}
         </View>
+        {status ? (
+          <Text
+            numberOfLines={2}
+            style={[font.body, { color: palette.textMuted, textAlign: 'center' }]}
+          >
+            {status}
+          </Text>
+        ) : null}
         <AddressChip testID="member-id" shared={{ kind: 'person', id: person.id }} />
         <Text style={[font.meta, { color: palette.textMuted }]}>
           {me ? t('mobile.people.you') : roleLabel(member.role)}
