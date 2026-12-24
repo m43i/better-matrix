@@ -8,7 +8,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use futures_lite::future::{block_on, race};
-use zbus::names::{BusName, OwnedBusName};
+use zbus::names::OwnedBusName;
 use zbus::{Connection, Proxy, fdo::DBusProxy, proxy};
 
 use super::Seen;
@@ -20,24 +20,34 @@ const PLASMA_HAS_TRAY: &str = r#"print(panels().concat(desktops()).some(function
 }));"#;
 const RPC_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// Rune registers its own connection's unique name, not the one we use to query the watcher.
+/// A D-Bus proxy can hide the connection's process ID or report its own instead.
+pub fn item_bus_name(tray: &rune::Tray) -> Option<String> {
+    // Rune has no accessor yet. Its Linux backend attaches the connection before Tray::new
+    // returns. Copy just the name so the watcher can't keep the icon alive.
+    let stop = tray.native.stop.as_ref()?;
+    let connection = stop.conn.lock().ok()?;
+    connection.as_ref()?.unique_name().map(str::to_owned)
+}
+
 /// The session bus, asked on the tray's watcher thread.
 pub struct Host {
     connection: Connection,
+    item_name: String,
 }
 
 impl Host {
-    /// Connects to the session bus; none without one (Rune's tray then has none either).
-    pub fn connect() -> Option<Self> {
+    pub fn connect(item_name: String) -> Option<Self> {
         let connection = block_on(timed(RPC_TIMEOUT, Connection::session()))?.ok()?;
-        Some(Self { connection })
+        Some(Self { connection, item_name })
     }
 
     /// Whether a host shows this process's icon.
-    pub fn check(&mut self) -> Seen {
+    pub fn check(&self) -> Seen {
         let checked = block_on(timed(RPC_TIMEOUT, async {
             let watcher = host_watcher(&self.connection).await?;
             let bus = DBusProxy::new(&self.connection).await?;
-            availability(&watcher, &bus).await
+            availability(&watcher, &bus, &self.item_name).await
         }));
         match checked {
             Some(Ok(seen)) => seen,
@@ -46,7 +56,7 @@ impl Host {
     }
 }
 
-async fn availability(watcher: &Proxy<'_>, bus: &DBusProxy<'_>) -> zbus::Result<Seen> {
+async fn availability(watcher: &Proxy<'_>, bus: &DBusProxy<'_>, item_name: &str) -> zbus::Result<Seen> {
     if !watcher.get_property::<bool>("IsStatusNotifierHostRegistered").await? {
         return Ok(Seen::Absent);
     }
@@ -55,16 +65,18 @@ async fn availability(watcher: &Proxy<'_>, bus: &DBusProxy<'_>) -> zbus::Result<
         return Ok(Seen::Absent);
     }
     let registered: Vec<String> = watcher.get_property("RegisteredStatusNotifierItems").await?;
-    // Watchers list the item's bus name (Rune's tray registers its connection's unique name),
-    // optionally followed by an object path.
-    let me = std::process::id();
-    for item in &registered {
-        let Ok(name) = BusName::try_from(item.split('/').next().unwrap_or_default()) else { continue };
-        if bus.get_connection_unix_process_id(name).await.is_ok_and(|pid| pid == me) {
-            return Ok(Seen::Shown);
+    Ok(registration(&registered, item_name))
+}
+
+fn registration(registered: &[String], item_name: &str) -> Seen {
+    // Some watchers append the default object path, GNOME's AppIndicator extension (up to v65)
+    // after an "@". A longer bus name isn't a match.
+    for item in registered {
+        if matches!(item.strip_prefix(item_name), Some("" | "/StatusNotifierItem" | "@/StatusNotifierItem")) {
+            return Seen::Shown;
         }
     }
-    Ok(Seen::Unsure)
+    Seen::Unsure
 }
 
 async fn host_available(connection: &Connection, bus: &DBusProxy<'_>, names: &[OwnedBusName]) -> zbus::Result<bool> {
@@ -118,4 +130,40 @@ async fn timed<T>(timeout: Duration, operation: impl Future<Output = T>) -> Opti
         None
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_registered_bus_name_alone_should_confirm_the_icon() {
+        assert_eq!(registration(&[":1.42".into()], ":1.42"), Seen::Shown);
+    }
+
+    #[test]
+    fn the_watcher_may_append_the_default_object_path() {
+        let items = [":1.4".into(), ":1.42/StatusNotifierItem".into()];
+        assert_eq!(registration(&items, ":1.42"), Seen::Shown);
+    }
+
+    #[test]
+    fn gnomes_watcher_may_join_the_object_path_with_an_at_sign() {
+        assert_eq!(registration(&[":1.42@/StatusNotifierItem".into()], ":1.42"), Seen::Shown);
+    }
+
+    #[test]
+    fn another_connection_with_the_same_prefix_should_not_count() {
+        assert_eq!(registration(&[":1.420/StatusNotifierItem".into()], ":1.42"), Seen::Unsure);
+    }
+
+    #[test]
+    fn another_object_on_the_same_connection_should_not_count() {
+        assert_eq!(registration(&[":1.42/OtherItem".into()], ":1.42"), Seen::Unsure);
+    }
+
+    #[test]
+    fn an_empty_list_should_give_the_icon_time_to_register() {
+        assert_eq!(registration(&[], ":1.42"), Seen::Unsure);
+    }
 }

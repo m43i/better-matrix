@@ -427,10 +427,14 @@ Date: 2026-11-22
   idle app isn't woken. On Linux Rune trusts the watcher's `IsStatusNotifierHostRegistered`,
   which stays true where nothing shows the icon, so the app also checks over D-Bus
   (`tray/linux.rs`): Plasma's watcher and host can outlive the tray widget, so it checks for the
-  widget on a screen when Plasma owns the host; KDE's watcher in KDED reports a host with no
-  panel tray; and the watcher must list this process's item (Rune registers its connection's
-  unique name, matched by process id). The tray's Quit asks first during a call
-  ([0009](0009-calls.md)). Native quit and the General preference to quit on close use Rune's
+  widget on a screen when Plasma owns the host. KDE's watcher in KDED can report a host with
+  no panel tray. If a proxy hides KDED's bus name, the app cannot distinguish that case from a
+  watcher with a built-in tray. Launching the app again reopens the window.
+  The watcher must also list the unique D-Bus name Rune registered, with or without the default
+  `/StatusNotifierItem` path (which GNOME's AppIndicator extension joins with an `@`). We compare
+  names directly because a proxy such as Flatpak's can hide the process ID or report its own. The
+  tray's Quit asks first during a call ([0009](0009-calls.md)).
+  Native quit and the General preference to quit on close use Rune's
   orderly exit so the app can finish the latest settings save, stop the engine and release the
   instance.
 - **Toasts:** one at a time at the window's top right (`State::notice`), gone after six seconds

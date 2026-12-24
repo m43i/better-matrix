@@ -72,16 +72,14 @@ impl Tray {
         .inspect_err(|error| eprintln!("better-matrix: could not show the system tray icon: {error}"))
         .ok()?;
         tray.set_accessibility_label(TITLE);
-        // An answer that came before the handler could hear it.
-        if let Some(host) = tray.host_shown() {
-            let seen = if host { SHOWN } else { HIDDEN };
-            let _ = shown.compare_exchange(UNKNOWN, seen, Ordering::Relaxed, Ordering::Relaxed);
-        }
         let lost = Arc::new(AtomicBool::new(false));
         // macOS shows a menu-bar item from the start and never loses it.
         let confirmed = Arc::new(AtomicBool::new(false));
-        let stop =
-            if cfg!(target_os = "macos") { None } else { watch(app, shown, Arc::clone(&lost), Arc::clone(&confirmed)) };
+        let stop = if cfg!(target_os = "macos") {
+            None
+        } else {
+            watch(&tray, app, shown, Arc::clone(&lost), Arc::clone(&confirmed))
+        };
         Some(Self { tray, attention: std::cell::Cell::new(attention), lost, confirmed, _stop: stop })
     }
 
@@ -129,15 +127,23 @@ const HIDDEN: u8 = 2;
 /// Starts the watcher: every [`CHECK_INTERVAL`] it asks whether a host shows the icon and,
 /// once [`Watch`] calls it lost, marks it and wakes the app. Dropping the sender stops it.
 fn watch(
+    tray: &rune::Tray,
     app: AppHandle<State>,
     shown: Arc<AtomicU8>,
     lost: Arc<AtomicBool>,
     confirmed: Arc<AtomicBool>,
 ) -> Option<std::sync::mpsc::Sender<()>> {
+    // Use Rune's initial answer unless the event handler already heard from the host.
+    if let Some(host) = tray.host_shown() {
+        let seen = if host { SHOWN } else { HIDDEN };
+        let _ = shown.compare_exchange(UNKNOWN, seen, Ordering::Relaxed, Ordering::Relaxed);
+    }
+    #[cfg(target_os = "linux")]
+    let item_name = linux::item_bus_name(tray);
     let (stop, stopped) = std::sync::mpsc::channel::<()>();
     let spawned = std::thread::Builder::new().name("system-tray".into()).spawn(move || {
         #[cfg(target_os = "linux")]
-        let mut host = linux::Host::connect();
+        let host = item_name.and_then(linux::Host::connect);
         let mut watch = Watch::new(Instant::now());
         while stopped.recv_timeout(CHECK_INTERVAL) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
             let rune = match shown.load(Ordering::Relaxed) {
@@ -146,7 +152,7 @@ fn watch(
                 _ => Seen::Unsure,
             };
             #[cfg(target_os = "linux")]
-            let seen = rune.and(host.as_mut().map_or(Seen::Unsure, linux::Host::check));
+            let seen = rune.and(host.as_ref().map_or(Seen::Unsure, linux::Host::check));
             #[cfg(not(target_os = "linux"))]
             let seen = rune;
             if seen == Seen::Shown {
