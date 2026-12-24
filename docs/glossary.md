@@ -664,9 +664,8 @@ regular expression and replacement. The names themselves stay as their owners se
 [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Appearance** (settings section)
-: The settings section for how the app looks: the colour mode and, on the desktop, the themes;
-the message layout and the interface size. On phones these sit under Preferences, less the
-interface size and themes.
+: The settings section for colour mode and message layout. On the desktop it also holds
+themes, interface size and custom fonts. On phones it sits under Preferences.
 
 **Colour mode**
 : Whether the app shows light or dark colours, or follows the system (`Appearance`).
@@ -695,6 +694,11 @@ thread hang below. See [ADR 0006](adr/0006-timelines.md).
 **Interface size** (zoom)
 : How large the whole interface draws, as a browser's page zoom (`Zoom`). 100% is the design
 size. See [ADR 0005](adr/0005-navigation-and-settings.md).
+
+**Custom Fonts**
+: The desktop Appearance setting for the interface font (including messages) and the monospace
+font (including code, recovery keys and the sign-in backdrop). Each choice applies across
+themes on this device. See [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Language**
 : The app's display language: the system's, or English, German or French (`Language`).

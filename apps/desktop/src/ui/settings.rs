@@ -13,8 +13,8 @@ use super::room_menu::{mode_id, modes};
 use super::theme::{Palette, font};
 use crate::i18n::{Language, t, tf};
 use crate::state::{
-    AccountData, ContactStep, DesktopNotifications, Emoticons, GifKey, MessageLayout, NameFormat, Popover, SelectFor,
-    SettingsSection, State, SystemLook, Zoom,
+    AccountData, ContactStep, DesktopNotifications, Emoticons, FontList, FontSlot, GifKey, MessageLayout, NameFormat,
+    Popover, SelectFor, SettingsSection, State, SystemLook, Zoom,
 };
 use crate::third_party;
 use matrix_core::{ContactDetail, ContactKind, OfflineDevice, RecoveryStatus, Session, SignInMethod};
@@ -415,6 +415,37 @@ fn appearance(s: &State, width: f32, look: &SystemLook, p: &Palette) -> El {
         .child(super::themes::themes(s, columns, look, p))
         .child(setting_card(&icons::THREAD, t!("settings.messages"), t!("settings.messages_hint"), layouts, p))
         .child(setting_card(&icons::ZOOM, t!("settings.zoom"), t!("settings.zoom_hint"), zoom(s, look, p), p))
+        .child(setting_card(&icons::FONT, t!("settings.fonts"), t!("settings.fonts_hint"), fonts(s, width, p), p))
+}
+
+fn fonts(s: &State, width: f32, p: &Palette) -> El {
+    let slots =
+        [(FontSlot::Interface, t!("settings.font_interface")), (FontSlot::Monospace, t!("settings.font_monospace"))];
+    col().w_full().gap(12.0).children(slots.map(|(slot, label)| {
+        let title = match (slot.chosen(&s.settings), &s.fonts) {
+            (None, _) => Cow::Borrowed(slot.default_label()),
+            (Some(name), FontList::Ready(list)) if !list.iter().any(|f| f.name == name) => {
+                Cow::Owned(tf!("settings.font_missing", name = name))
+            }
+            (Some(name), _) => Cow::Borrowed(name),
+        };
+        // Start with the visible choice for speech control. Say which font it sets even
+        // when both controls show the same family.
+        let picker = select(s, SelectFor::Font(slot), &title, None, p)
+            .label(format!("{title}, {label}"))
+            .help(title.into_owned());
+        let caption = text(label).color(p.text).wrap().a11y_hidden();
+        if width < 520.0 {
+            col().w_full().gap(6.0).child(caption.font(font::SECTION)).child(picker)
+        } else {
+            row()
+                .w_full()
+                .gap(12.0)
+                .center_y()
+                .child(caption.font(font::BODY).grow(1.0).min_w(0.0))
+                .child(picker.w((width * 0.5).min(super::components::SELECT_WIDTH)))
+        }
+    }))
 }
 
 /// Smaller, the current size, larger, and back to the default; the system's text size, when it
@@ -716,6 +747,8 @@ fn voice_video(s: &State, p: &Palette) -> El {
 fn select_key(of: &SelectFor) -> String {
     match of {
         SelectFor::Language => "select-language".into(),
+        SelectFor::Font(FontSlot::Interface) => "select-interface-font".into(),
+        SelectFor::Font(FontSlot::Monospace) => "select-monospace-font".into(),
         SelectFor::NameFormat => "select-name-format".into(),
         SelectFor::Notifications(account) => format!("select-default-{account}"),
         SelectFor::DesktopNotifications => "select-desktop-notifications".into(),
@@ -733,9 +766,10 @@ fn select(s: &State, of: SelectFor, title: &str, hint: Option<&str>, p: &Palette
     select_button(title, hint, open, p).key(key).on_press(move |s: &mut State| s.open_select(of.clone()))
 }
 
-/// The options of the open select, under its button.
-pub fn select_options(s: &State, of: &SelectFor, p: &Palette) -> El {
+/// The options of the open select, anchored to its button.
+pub fn select_options(s: &State, of: &SelectFor, window: [f32; 2], p: &Palette) -> El {
     let options = match of {
+        SelectFor::Font(slot) => return font_options(s, *slot, window, p),
         SelectFor::Language => Language::all()
             .map(|language| {
                 select_option(&language.label(), None, s.settings.language == language, p)
@@ -825,6 +859,82 @@ pub fn select_options(s: &State, of: &SelectFor, p: &Palette) -> El {
         SelectFor::Permission(permission) => return super::admin::permission_options(s, *permission, p),
     };
     select_menu(select_key(of), options, p)
+}
+
+fn font_key(name: &str) -> String {
+    format!("font-family-{name}")
+}
+
+/// Search stays above the list while it scrolls. Build only visible rows: a system can have
+/// thousands of families.
+fn font_options(s: &State, slot: FontSlot, window: [f32; 2], p: &Palette) -> El {
+    let query = s.font_search.text.trim().to_lowercase();
+    let mut names = Vec::new();
+    if let FontList::Ready(list) = &s.fonts {
+        names.extend(
+            list.iter()
+                .filter(|f| slot == FontSlot::Interface || f.monospace)
+                .filter(|f| query.is_empty() || f.name.to_lowercase().contains(&query))
+                .map(|f| f.name),
+        );
+    }
+    let first = names.first().copied().filter(|_| !query.is_empty());
+    let search = field_input(&s.font_search, t!("settings.font_search"), p)
+        .key("font-search")
+        .on_edit(|s: &mut State| &mut s.font_search)
+        .on_input_key(move |_: &mut State, key, tx| {
+            if key.key != rune::Key::Down {
+                return false;
+            }
+            tx.focus(first.map_or_else(|| "font-default".to_owned(), font_key), true);
+            true
+        })
+        .on_submit(move |s: &mut State, tx| {
+            if let Some(name) = first {
+                s.choose_font(slot, Some(name), tx);
+            }
+        });
+    let default = select_option(slot.default_label(), None, slot.chosen(&s.settings).is_none(), p)
+        .key("font-default")
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_font(slot, None, tx));
+    let list = if names.is_empty() {
+        let status = if matches!(s.fonts, FontList::Loading) { t!("info.loading") } else { t!("settings.font_none") };
+        text(status).font(font::BODY).color(p.text_muted).px(10.0).py(8.0)
+    } else {
+        const ROW: f32 = 38.0;
+        let height = (names.len() as f32 * ROW).min((window[1] - 132.0).clamp(ROW, 240.0));
+        let palette = *p;
+        let names = std::rc::Rc::new(names);
+        let keys = names.clone();
+        // Each search opens at its top, where the match Enter picks is: Rune would otherwise hold
+        // the rows in view in place.
+        let list_key = format!("font-list-{query}");
+        // The slot and the search decide the rows: Rune needn't ask for every key again.
+        let rows = col()
+            .key("font-rows")
+            .w_full()
+            .growth(rune::GrowthSpec::default())
+            .virtual_rows(
+                names.len(),
+                ROW,
+                move |_: &State, i| Cow::Owned(font_key(keys[i])),
+                move |s: &State, i| {
+                    let name = names[i];
+                    select_option(name, None, slot.chosen(&s.settings) == Some(name), &palette)
+                        .on_press(move |s: &mut State, tx: &mut rune::Tx| s.choose_font(slot, Some(name), tx))
+                },
+            )
+            .virtual_rows_version((slot, query));
+        col().key(list_key).w_full().h(height).scroll(ScrollSpec { stick_bottom: false }).child(rows)
+    };
+    let panel = super::components::popover_panel(p)
+        .key("font-menu")
+        .w((window[0] - 16.0).min(super::components::SELECT_WIDTH))
+        .padding(6.0)
+        .gap(4.0)
+        .child(search)
+        .child(col().w_full().role("listbox").focus_group().child(default).child(list));
+    col().child(panel).anchored(select_key(&SelectFor::Font(slot)), rune::Side::Top, rune::Align::Start, 4.0)
 }
 
 /// The system's default, then each device of a kind; a picked device that's gone still shows,

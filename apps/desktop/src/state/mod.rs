@@ -137,8 +137,8 @@ pub use sections::{
 };
 pub(crate) use settings::mention_name;
 pub use settings::{
-    Appearance, CustomNameFormat, DesktopNotifications, Emoticons, MessageLayout, NameFormat, NameFormatDraft,
-    PlaybackSpeed, Settings, SettingsSection, Zoom,
+    Appearance, CustomNameFormat, DesktopNotifications, Emoticons, FontFamily, FontList, FontSlot, MessageLayout,
+    NameFormat, NameFormatDraft, PlaybackSpeed, Settings, SettingsSection, Zoom,
 };
 pub use sign_in::{Asked, SignInForm, SignInStep};
 pub use status_message::{
@@ -287,6 +287,7 @@ pub enum SelectFor {
     Ring,
     /// A microphone, speaker or camera.
     Device(matrix_core::DeviceKind),
+    Font(FontSlot),
     /// The theme a theme being made starts from.
     ThemeBase,
     /// The level a permission asks for, in the open room settings.
@@ -1319,6 +1320,8 @@ pub struct State {
     widget_launches: HashMap<RequestId, (AccountId, String, Command)>,
     /// What the emoji picker searches for.
     pub emoji_search: TextEdit,
+    pub fonts: FontList,
+    pub font_search: TextEdit,
     /// The account whose status message is being written in the account menu, while one is.
     pub status_draft: Option<AccountId>,
     /// The words of the status message being written.
@@ -1493,6 +1496,8 @@ impl State {
             widget_contexts: HashMap::new(),
             widget_launches: HashMap::new(),
             emoji_search: TextEdit::default(),
+            fonts: FontList::Unloaded,
+            font_search: TextEdit::default(),
             status_draft: None,
             status_edit: TextEdit::default(),
             status_emoji: None,
@@ -2515,6 +2520,9 @@ impl State {
             self.list_devices();
         }
         self.toggle_popover(Popover::Select(of));
+        if matches!(self.popover, Some(Popover::Select(SelectFor::Font(_)))) {
+            self.font_search = focused(TextEdit::default());
+        }
     }
 
     /// Opens the device menu beside a call control, listing the devices afresh.
@@ -5857,6 +5865,9 @@ impl State {
         match section {
             SettingsSection::Sessions => self.load_sessions(),
             SettingsSection::VoiceVideo => self.list_devices(),
+            SettingsSection::Appearance if matches!(self.fonts, FontList::Unloaded) => {
+                self.fonts = self.shell.list_fonts();
+            }
             SettingsSection::Profile => self.load_profile(),
             SettingsSection::General => self.read_open_at_login(),
             _ => {}
@@ -6853,6 +6864,17 @@ impl State {
         if !self.paste_into_composer(target, &rune::clipboard::ClipboardContent::new(text)) {
             self.composer_mut(target).edit.paste(text);
         }
+    }
+
+    pub fn choose_font(&mut self, slot: FontSlot, name: Option<&str>, tx: &mut Tx) {
+        self.close_popover();
+        let choice = match slot {
+            FontSlot::Interface => &mut self.settings.interface_font,
+            FontSlot::Monospace => &mut self.settings.monospace_font,
+        };
+        *choice = name.map(str::to_owned);
+        self.settings.apply_fonts(tx);
+        self.shell.save_settings(self.settings.clone());
     }
 
     pub fn set_zoom(&mut self, zoom: Zoom) {

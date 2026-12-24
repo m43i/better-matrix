@@ -2673,6 +2673,18 @@ pub fn sticker_message(s: &mut State) {
     demo_pack_pictures(s);
 }
 
+/// Appearance with a small, fixed list instead of the machine's installed fonts.
+pub fn appearance(s: &mut State) {
+    use crate::state::{FontFamily, FontList, SettingsSection};
+    s.open_settings();
+    s.show_settings_section(SettingsSection::Appearance);
+    s.fonts = FontList::Ready(vec![
+        FontFamily { name: "DejaVu Sans", monospace: false },
+        FontFamily { name: "DejaVu Sans Mono", monospace: true },
+        FontFamily { name: "DejaVu Serif", monospace: false },
+    ]);
+}
+
 /// Themes to choose from: T3 Chat for light mode, the Default theme for dark, Omarchy's (as if
 /// on Omarchy) and one the user made.
 pub fn themes(s: &mut State) {

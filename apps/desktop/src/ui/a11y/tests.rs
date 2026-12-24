@@ -338,6 +338,20 @@ fn the_composer_should_say_which_message_it_answers() {
 }
 
 #[test]
+fn the_two_font_pickers_should_be_distinguishable_even_with_the_same_font() {
+    let mut rt = shown(|s| {
+        demo::seed(s);
+        demo::appearance(s);
+        s.settings.interface_font = Some("DejaVu Sans Mono".into());
+        s.settings.monospace_font = s.settings.interface_font.clone();
+    });
+    rt.update(|_, tx| tx.scroll_into_view_in("settings-body", "select-monospace-font".to_owned()));
+    settle(&mut rt);
+    assert_eq!(name(&rt, "select-interface-font"), "DejaVu Sans Mono, Interface font");
+    assert_eq!(name(&rt, "select-monospace-font"), "DejaVu Sans Mono, Monospace font");
+}
+
+#[test]
 fn the_initials_on_a_picture_should_not_be_read_out() {
     let rt = shown(room);
     assert_eq!(name(&rt, "scope-!rust:example.org"), "Rust Meetup");

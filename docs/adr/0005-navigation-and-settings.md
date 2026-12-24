@@ -472,7 +472,7 @@ Date: 2026-11-22
     the switch shows a change until the system answers, and a refusal puts it back with a
     notice. Its switch shows only where the system can do it (not an unbundled macOS binary,
     nor a Flatpak, whose portal can't be asked), and says when macOS or Windows waits for the
-    user to allow it. Appearance holds theme, interface size and message layout
+    user to allow it. Appearance holds themes, fonts, interface size and message layout
     ([0006](0006-timelines.md)).
     Messages & media holds emoticons, room changes, link previews, GIFs, GIF search and maps
     ([0007](0007-composer-and-media.md)). Settings sit in a single centered column, with switches on the right of their descriptions. Phones use the same General, Appearance, and Messages & media sections (ADR 0010).
@@ -596,6 +596,14 @@ Date: 2026-11-22
     rail's backdrop blur itself. Text selection keeps Rune's highlight in the text's colour:
     Rune has no tree-wide selection colour, and `Cx::selection_color` would have to be set on
     every field and selectable text.
+- **Custom Fonts (desktop):** Appearance has two searchable selects. The interface font
+  applies to messages too. The monospace select offers only fixed-width families, so code
+  and the sign-in backdrop keep their columns. Each has its own Default option.
+  - The first time Appearance opens, a worker lists the installed font families. Rune
+    caches it for the life of the process. The list only draws the rows in view.
+  - Save the two family names on this device, independently of themes. At launch and on each
+    choice, `Tx::set_font_families` applies them to all windows. A name is quoted as a single
+    family, followed by Inter or the system monospace font in case the chosen font is missing.
 - **Interface size:** `Cx::zoom(settings.zoom.factor())`, Rune's page zoom, on every run.
   - `Zoom` steps through 67, 75, 80, 90, 100, 110, 125, 150, 175%; 100% is the default.
   - Settings, Appearance has − / + and Reset; no shortcuts.

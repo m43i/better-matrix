@@ -38,8 +38,9 @@ pub use taskbar::Taskbar;
 
 use crate::i18n::Language;
 use crate::state::{
-    Appearance, Colors, CustomNameFormat, CustomTheme, DesktopNotifications, Emoticons, MessageLayout, NameFormat,
-    PlaybackSpeed, RecentStatusMessages, RecentStickers, SavedTheme, Settings, State, ThemeId, Visits, Zoom,
+    Appearance, Colors, CustomNameFormat, CustomTheme, DesktopNotifications, Emoticons, FontFamily, FontList,
+    MessageLayout, NameFormat, PlaybackSpeed, RecentStatusMessages, RecentStickers, SavedTheme, Settings, State,
+    ThemeId, Visits, Zoom,
 };
 
 /// What a Flatpak's sandbox says of itself: only there inside one.
@@ -261,6 +262,25 @@ impl Shell {
             },
             posted,
         )
+    }
+
+    /// The first query can involve disk access. Keep it out of startup and the UI thread.
+    pub fn list_fonts(&self) -> FontList {
+        let Some(app) = self.app.clone() else { return FontList::Ready(Vec::new()) };
+        let worker = std::thread::Builder::new().name("fonts".into()).spawn(move || {
+            let fonts = rune::text::installed_families()
+                .iter()
+                .map(|family| FontFamily { name: family.name(), monospace: family.monospace() })
+                .collect();
+            app.update(move |s, _| s.fonts = FontList::Ready(fonts));
+        });
+        match worker {
+            Ok(_) => FontList::Loading,
+            Err(error) => {
+                eprintln!("better-matrix: could not list fonts: {error}");
+                FontList::Unloaded
+            }
+        }
     }
 
     /// Reads the Omarchy theme again off the UI thread; it arrives through
@@ -752,6 +772,8 @@ const LINK_PREVIEWS: &str = "link_previews";
 const MAPS: &str = "maps";
 const EMOTICONS: &str = "emoticons";
 const ZOOM: &str = "zoom";
+const INTERFACE_FONT: &str = "interface_font";
+const MONOSPACE_FONT: &str = "monospace_font";
 const SYSTEM_ACCENT: &str = "system_accent";
 const CLOSE_TO_TRAY: &str = "close_to_tray";
 /// Before the name format: on showed "Last, First" names as "First, Last".
@@ -815,6 +837,8 @@ fn write_settings(prefs: &mut Prefs, settings: &Settings) -> Result<(), rune::pr
     prefs.set(DARK_THEME, &settings.dark_theme.id())?;
     prefs.set(MESSAGE_LAYOUT, &settings.message_layout.id())?;
     prefs.set(ZOOM, &settings.zoom.percent())?;
+    prefs.set(INTERFACE_FONT, &settings.interface_font)?;
+    prefs.set(MONOSPACE_FONT, &settings.monospace_font)?;
     prefs.set(SYSTEM_ACCENT, &settings.system_accent)?;
     prefs.set(LINK_GIFS, &settings.show_link_gifs)?;
     prefs.set(LINK_PREVIEWS, &settings.show_link_previews)?;
@@ -869,6 +893,8 @@ pub fn load_settings(prefs: &Prefs) -> Settings {
             .get::<String>(MESSAGE_LAYOUT)
             .map_or_else(MessageLayout::default, |id| MessageLayout::from_id(&id)),
         zoom: prefs.get::<u16>(ZOOM).map_or_else(Zoom::default, Zoom::from_percent),
+        interface_font: prefs.get::<String>(INTERFACE_FONT),
+        monospace_font: prefs.get::<String>(MONOSPACE_FONT),
         system_accent: prefs.get::<bool>(SYSTEM_ACCENT).unwrap_or(true),
         close_to_tray: prefs.get::<bool>(CLOSE_TO_TRAY).unwrap_or(true),
         name_format: load_name_format(prefs, &custom_names),

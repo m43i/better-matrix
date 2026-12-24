@@ -268,7 +268,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // A select's list and the saved messages' filter menu belong to their dialogs, so they go
     // over the modal, below.
     let select = match (&s.popover, modal) {
-        (Some(Popover::Select(of)), _) => Some(components::modal_popover(settings::select_options(s, of, &p))),
+        (Some(Popover::Select(of)), _) => Some(components::modal_popover(settings::select_options(s, of, window, &p))),
         (_, Some(Modal::Saved(list))) if list.filters_open => {
             saved::filters(s, list, cx.layout_size("root").unwrap_or([1200.0, 760.0]), &p)
         }

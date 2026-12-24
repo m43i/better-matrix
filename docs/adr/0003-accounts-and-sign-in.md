@@ -201,4 +201,4 @@ end a session at any time, hard or softly.
   server's name can't: the user is known only when the browser returns, so it gets a new store
   and replaces the suspended one. Signing in from the list, or by the user ID, resumes it.
 - The backdrop rebuilds the view and lays out about 40 rows 12 times a second while it shows.
-  Its look depends on the system's monospace font.
+  Its look depends on the chosen monospace font, the system's by default.

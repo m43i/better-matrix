@@ -1,5 +1,5 @@
-//! This device's settings: language, appearance (themes included), message layout and interface size. Account-wide settings (notification defaults)
-//! live on the homeserver and arrive through the engine instead.
+//! This device's settings: language, appearance (themes and fonts included), message layout and
+//! interface size. Account-wide settings live on the homeserver and arrive through the engine.
 
 use std::borrow::Cow;
 
@@ -204,6 +204,45 @@ impl Default for Zoom {
     }
 }
 
+/// Rune uses the interface family for ordinary text and the monospace family for code,
+/// recovery keys and the sign-in backdrop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FontSlot {
+    Interface,
+    Monospace,
+}
+
+impl FontSlot {
+    pub fn default_label(self) -> &'static str {
+        match self {
+            Self::Interface => t!("settings.font_default"),
+            Self::Monospace => t!("settings.font_system"),
+        }
+    }
+
+    pub fn chosen(self, settings: &Settings) -> Option<&str> {
+        match self {
+            Self::Interface => settings.interface_font.as_deref(),
+            Self::Monospace => settings.monospace_font.as_deref(),
+        }
+    }
+}
+
+/// Rune keeps the system font registry for the process's lifetime. Read it only on demand.
+#[derive(Debug, Default)]
+pub enum FontList {
+    #[default]
+    Unloaded,
+    Loading,
+    Ready(Vec<FontFamily>),
+}
+
+#[derive(Debug)]
+pub struct FontFamily {
+    pub name: &'static str,
+    pub monospace: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// The account last on screen, restored at the next launch.
@@ -218,6 +257,8 @@ pub struct Settings {
     pub themes: Vec<CustomTheme>,
     pub message_layout: MessageLayout,
     pub zoom: Zoom,
+    pub interface_font: Option<String>,
+    pub monospace_font: Option<String>,
     /// The Default theme takes the accent colour chosen in the system's settings, when it has
     /// one ([`SystemLook::accent`](super::SystemLook::accent)).
     pub system_accent: bool,
@@ -306,6 +347,8 @@ impl Default for Settings {
             themes: Vec::new(),
             message_layout: MessageLayout::default(),
             zoom: Zoom::default(),
+            interface_font: None,
+            monospace_font: None,
             system_accent: true,
             name_format: NameFormat::AsSet,
             custom_names: CustomNameFormat::default(),
@@ -326,6 +369,22 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub const DEFAULT_FONTS: (&str, &str) = ("Inter", "ui-monospace");
+
+    pub fn apply_fonts(&self, tx: &mut rune::Tx) {
+        // Rune takes CSS family lists. Quote each installed name as one literal family, with
+        // the original default behind it for missing glyphs or an uninstalled font.
+        let family = |name: Option<&str>, default: &str| match name {
+            Some(name) => format!("\"{}\", {default}", name.replace('\\', "\\\\").replace('"', "\\\"")),
+            None => default.to_owned(),
+        };
+        let (interface, mono) = Self::DEFAULT_FONTS;
+        tx.set_font_families(
+            family(self.interface_font.as_deref(), interface),
+            family(self.monospace_font.as_deref(), mono),
+        );
+    }
+
     /// English, whatever the system says: headless renders and tests stay the same everywhere.
     pub fn fixed_english() -> Self {
         Self { language: Language::Locale("en"), ..Self::default() }

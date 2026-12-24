@@ -317,8 +317,9 @@ Date: 2026-11-14
   - Element keys use stable IDs (`Format::id`, `mode_id`), never translated labels.
   - Numbers go through the locale (`I18N.decimal`).
   - **Headless** runs and tests use English (`Settings::fixed_english`).
-- **Fonts:** `families` are `("Inter", "ui-monospace")`, so `mono()` text (code, recovery keys,
-  the **backdrop**) uses the system's monospace font. These families also match Rune's defaults.
+- **Fonts:** the desktop defaults to `("Inter", "ui-monospace")`, Rune's own defaults.
+  Settings → Appearance can replace either family ([0005](0005-navigation-and-settings.md)).
+  `mono()` text includes code, recovery keys and the **backdrop**.
 
 ## Consequences
 
@@ -332,7 +333,7 @@ Date: 2026-11-14
 - A new language is one JSON file and one `locales.json` line; new UI text is a key in all
   three catalogs.
 - SDK error messages show in English inside translated sentences.
-- Monospace text, the backdrop included, depends on the system's font.
+- The default monospace font, unlike Inter, varies by system.
 - A second desktop launch no longer runs beside the first; links are verified only by the unit
   tests of `platform::launch::links` and the state: the scheme registration on each OS and Rune's
   instance handoff were not exercised here (Linux needs `update-desktop-database`; the AppImage
