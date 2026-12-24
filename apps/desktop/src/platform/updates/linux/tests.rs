@@ -62,6 +62,26 @@ fn an_appimage_variable_inherited_from_another_app_should_be_ignored() {
     assert_eq!(Method::detect(&facts), Method::Apt);
 }
 
+fn sandboxed(app_path: &str) -> Facts {
+    Facts {
+        executable: PathBuf::from("/app/bin/better-matrix"),
+        flatpak: Some(format!("[Application]\nname=chat.bettermatrix.desktop\n\n[Instance]\napp-path={app_path}\n")),
+        ..Facts::default()
+    }
+}
+
+#[test]
+fn a_flatpak_installed_for_one_user_should_update_for_that_user() {
+    let facts = sandboxed("/home/ada/.local/share/flatpak/app/chat.bettermatrix.desktop/x86_64/stable/0/files");
+    assert_eq!(Method::detect(&facts), Method::Flatpak { system: false });
+}
+
+#[test]
+fn a_flatpak_installed_for_every_user_should_update_for_them_all() {
+    let facts = sandboxed("/var/lib/flatpak/app/chat.bettermatrix.desktop/x86_64/stable/0/files");
+    assert_eq!(Method::detect(&facts), Method::Flatpak { system: true });
+}
+
 #[test]
 fn an_rpm_layered_on_an_ostree_system_should_be_unknown() {
     let facts =
@@ -137,6 +157,13 @@ fn the_appimage_command_should_replace_the_image_in_place() {
     assert!(command.ends_with(
         "&& chmod +x '/home/ada/Apps/Better Matrix.AppImage.new' && mv '/home/ada/Apps/Better Matrix.AppImage.new' '/home/ada/Apps/Better Matrix.AppImage'"
     ));
+}
+
+#[test]
+fn the_flatpak_command_should_install_the_offered_bundle_without_sudo() {
+    let command = command(&Method::Flatpak { system: false });
+    assert!(command.contains(&format!("/v1.2.3/better-matrix-linux-{}.flatpak' && ", std::env::consts::ARCH)));
+    assert!(command.ends_with("&& flatpak install -y --user --bundle ~/.cache/better-matrix/better-matrix.flatpak"));
 }
 
 #[test]

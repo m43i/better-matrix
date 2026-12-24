@@ -115,6 +115,16 @@ mkdir -p ~/.local/bin && curl -fLo ~/.local/bin/better-matrix "https://github.co
 AppImages need FUSE 2 (`libfuse2`, called `fuse2` or `fuse-libs` on some distributions). Without it,
 start it with `--appimage-extract-and-run`.
 
+**Any distribution with Flatpak**
+
+```sh
+curl -fLo /tmp/better-matrix.flatpak "https://github.com/m43i/better-matrix/releases/latest/download/better-matrix-linux-$(uname -m).flatpak" && flatpak install --user --bundle /tmp/better-matrix.flatpak
+```
+
+The Flatpak brings GTK and WebKitGTK with its runtime, from Flathub. It keeps accounts of its own, apart
+from the other packages', so sign in again when you switch. Video calls need your webcam, which
+Flatpak can only grant together with all your other devices.
+
 ### Command line (Linux servers)
 
 The release's `better-matrix-cli-linux-x86_64.tar.gz` and
@@ -167,10 +177,11 @@ writable; on macOS, run the app from Applications rather than the disk image. Yo
 history and keys stay where they are. See [the update icon in a scrolling rail](docs/self-update.png).
 On Linux, the app checks the same way, but your package manager owns the install, so the update
 icon opens a panel with the command that updates the way you installed it (apt, dnf, zypper,
-pacman, the `PKGBUILD` or the AppImage in place). Copy it into a terminal and restart the app.
+pacman, the `PKGBUILD`, the AppImage in place or Flatpak). Copy it into a terminal and restart the app.
 You can also install a new release the same way as the first to update. To remove
 the app, uninstall the package (`sudo apt remove better-matrix`, `sudo dnf remove better-matrix`,
-`sudo pacman -R better-matrix`, or `sudo pacman -R better-matrix-bin` after a `PKGBUILD` install),
+`sudo pacman -R better-matrix`, or `sudo pacman -R better-matrix-bin` after a `PKGBUILD` install,
+`flatpak uninstall chat.bettermatrix.desktop`),
 delete the AppImage or the app in Applications, or on Windows uninstall it in **Settings → Apps**.
 
 ## Develop
@@ -201,6 +212,8 @@ bun run format         # Oxfmt for supported files, rustfmt for Rust
 bun run build          # debug build; build:release for release
 bun run install:linux  # install a release build for this user (Linux)
 ```
+
+To package a Flatpak from your own build, see [`packaging/flatpak`](packaging/flatpak/README.md).
 
 The first build downloads a prebuilt libwebrtc for calls. To see the engine's logs, set `RUST_LOG`
 (`RUST_LOG=matrix_core=debug,livekit=info cargo run -p better-matrix-desktop`).

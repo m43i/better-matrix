@@ -7,7 +7,7 @@
 # and can simply be started again. Then, side by side: tests (unless the commit already passed
 # CI on main, a version-only change counting as the same commit), builds for macOS (arm64),
 # Windows (x86_64: an installer, and the ZIP the self-update downloads) and Linux (x86_64,
-# aarch64: .deb, .rpm, .pkg.tar.xz with a PKGBUILD, AppImage), and the standalone CLI archives
+# aarch64: .deb, .rpm, .pkg.tar.xz with a PKGBUILD, AppImage, Flatpak), and the standalone CLI archives
 # for Linux. Only when the tests and every build pass does it publish them, with notes from the
 # merged pull requests' labels (.github/release.yml).
 #
@@ -211,10 +211,17 @@ jobs:
         run: |
           echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
           sudo apt-get update -qq
-          # patchelf and the GStreamer plugins the AppImage bundles (package.sh).
+          # patchelf and the GStreamer plugins the AppImage bundles (package.sh), then what the
+          # Flatpak needs.
           sudo apt-get install -y -qq --no-install-recommends nfpm zstd xz-utils patchelf \
-            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-pulseaudio
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-pulseaudio \
+            flatpak desktop-file-utils appstream appstream-compose librsvg2-common
+          # Flatpak compresses its bundle on one core, for minutes: beside the other packages it
+          # doesn't lengthen the build.
+          packaging/flatpak/package.sh "${{ matrix.arch }}" "${{ needs.verify.outputs.version }}" &
+          flatpak=$!
           packaging/linux/package.sh "${{ matrix.arch }}" "${{ needs.verify.outputs.version }}"
+          wait "$flatpak"
       - name: Package (macOS)
         if: runner.os == 'macOS'
         env:

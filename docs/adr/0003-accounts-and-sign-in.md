@@ -35,7 +35,9 @@ end a session at any time, hard or softly.
     (`StoredSecrets`). Calls may block, so they run on Tokio's blocking pool.
   - The desktop and CLI use `SystemKeychain` (macOS Keychain, Windows Credential Manager,
     Secret Service) and test a write, read and deletion before restoration. The desktop keeps
-    its existing service name. The CLI uses separate entries per data directory (ADR 0013).
+    its existing service name, and a Flatpak has one of its own: it shares the keyring but not
+    the data folder of a native install, whose database passphrases it must not replace.
+    The CLI uses separate entries per data directory (ADR 0013).
   - When the keychain is unavailable, both apps require `--unsafe-secret-store` on each
     launch to allow `FileSecrets`. The desktop only reads the flag from the original launch,
     offers only Retry in the UI and keeps a warning visible during plaintext use.

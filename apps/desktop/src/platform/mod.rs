@@ -42,6 +42,9 @@ use crate::state::{
     PlaybackSpeed, RecentStatusMessages, RecentStickers, SavedTheme, Settings, State, ThemeId, Visits, Zoom,
 };
 
+/// What a Flatpak's sandbox says of itself: only there inside one.
+const FLATPAK_INFO: &str = "/.flatpak-info";
+
 /// The OS services the app uses, or inert stand-ins when headless.
 pub struct Shell {
     app: Option<AppHandle<State>>,

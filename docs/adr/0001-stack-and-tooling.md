@@ -87,6 +87,13 @@ Date: 2026-11-14
   - Linux releases include separate x86_64 and aarch64 `bm` archives. Build the CLI in a
     separate Cargo invocation so it uses the engine without the desktop media features
     ([0013](0013-command-line.md)); releases build it in jobs of its own, beside the desktop's.
+  - The [Flatpak bundle](../../packaging/flatpak/README.md) reuses the Linux desktop build and
+    launcher. GNOME Platform 51 supplies GTK 3 and WebKitGTK 4.1 rather than requiring them on
+    the host. Packaging uses Flatpak directly, without rebuilding in an SDK. Keep the window's
+    app ID (`chat.bettermatrix.desktop`) so the launcher matches it. The camera opens V4L2
+    devices directly, so webcam calls need access to all devices, not just the GPU.
+    Compressing the bundle takes one core for minutes, so releases run it beside the other
+    Linux packages: the ARM Linux build can be a release's slowest job.
   - Windows builds embed the installer artwork (`packaging/icons/better-matrix.ico`) in
     `better-matrix.exe` as icon resource 1; `rune::set_app_icon_resource` gives every window
     that icon for its caption, the taskbar and Alt+Tab, at the size it shows.
@@ -119,7 +126,8 @@ Date: 2026-11-14
     and `bun run test`. A pull request whose files the Cargo workspace never reads (the mobile
     app, matrix-native apart from its generated types, the push gateway, docs, agent and lint
     configuration) skips both Rust jobs. Changes to `.github/`, `packaging/`, the update helpers
-    or the Windows build scripts trigger the macOS and Windows checks. Tests on `main` and in
+    or the Windows build scripts trigger the packaging checks on macOS, Windows and Ubuntu 22.04
+    (the Flatpak, with a stand-in executable and the release runner's older tools). Tests on `main` and in
     releases run everything. A newer push cancels a pull request's older run. Only `main` writes the Rust
     caches, one per Rust job; pull requests read them. Linux builds use clang 21 (libwebrtc's
     libc++ needs it): the distribution's where it has one (Ubuntu 26.04), else LLVM's packages
@@ -147,7 +155,7 @@ Date: 2026-11-14
     and meanwhile builds macOS arm64 (a `.dmg`) and Windows x86_64 (an installer and a `.zip`), both
     signed as below,
     and Linux x86_64 and aarch64 on Ubuntu 22.04 (glibc 2.35, which the packages require): `.deb`, `.rpm` and an
-    Arch `.pkg.tar.xz` from one nfpm description, an AppImage (linuxdeploy) and a tarball the
+    Arch `.pkg.tar.xz` from one nfpm description, an AppImage (linuxdeploy), a Flatpak bundle and a tarball the
     release's `PKGBUILD` installs. Asset names carry no version, so `releases/latest/download/…`
     links stay stable. Publishing waits for the tests and every build; builds don't wait for the
     tests, which only run when needed and rarely fail, so a release takes as long as its slowest
@@ -257,7 +265,8 @@ Date: 2026-11-14
     macOS asks for its permissions again after each update; a Developer ID keeps them.
 - **Linux update commands** (Linux release builds):
   - The same worker checks the same way, but never downloads. It works out once at start how
-    this copy was installed: `$APPIMAGE` first (an AppImage runs as itself even beside a
+    this copy was installed: a Flatpak by its sandbox's `/.flatpak-info`, whose `app-path` tells
+    an install for every user (`--system`) from one user's; then `$APPIMAGE` (an AppImage runs as itself even beside a
     package), when the executable is inside `$APPDIR` (else the variables were inherited from
     another AppImage that started it); otherwise only a binary at `/usr/bin/better-matrix` counts
     as packaged, and the package databases decide: dpkg's file list (apt), pacman's local folders
@@ -273,7 +282,8 @@ Date: 2026-11-14
     installs it, and without shell variables, so fish runs the line too. (`pacman -U <url>`
     would need a signature: remote packages require one by default.) An AppImage downloads
     beside itself and is moved over the old file (paths are single-quoted; a path that isn't
-    UTF-8 or holds a backslash, which fish reads inside single quotes, gets the page). An
+    UTF-8 or holds a backslash, which fish reads inside single quotes, gets the page). Flatpak
+    installs the downloaded bundle over the old one, without `sudo`. An
     unknown install gets the release's page.
   - Clicking the rail's update icon opens a panel beside it (`Popover::Update`) with the command
     and a button that copies it, or a button that opens the page. Installing stays the user's

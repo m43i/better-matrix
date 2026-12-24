@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>chat.bettermatrix.desktop</id>
+  <name>Better Matrix</name>
+  <summary>Chat and make calls with several Matrix accounts side by side</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.m43i">
+    <name>Malte Eiting and the Better Matrix contributors</name>
+  </developer>
+  <description>
+    <p>
+      Stay signed in to several Matrix accounts and get messages and calls for all of them.
+      Organise your rooms into Spaces, follow threads and send files or voice messages.
+    </p>
+    <p>
+      Verify your devices for encrypted conversations, start a voice or video call,
+      or share your screen with the room.
+    </p>
+  </description>
+  <launchable type="desktop-id">chat.bettermatrix.desktop.desktop</launchable>
+  <url type="homepage">https://github.com/m43i/better-matrix</url>
+  <url type="bugtracker">https://github.com/m43i/better-matrix/issues</url>
+  <categories>
+    <category>Network</category>
+    <category>InstantMessaging</category>
+    <category>Chat</category>
+  </categories>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

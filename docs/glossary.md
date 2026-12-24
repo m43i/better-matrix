@@ -113,7 +113,7 @@ the tray is unavailable. See [ADR 0005](adr/0005-navigation-and-settings.md).
 **Update command**
 : On Linux, where the package manager owns the install, the update icon's panel instead shows
 the terminal command that installs the newer release the way this copy was installed (apt, dnf,
-zypper, pacman, the release's `PKGBUILD`, or the AppImage replaced in place), with a button to
+zypper, pacman, the release's `PKGBUILD`, the AppImage replaced in place, or Flatpak), with a button to
 copy it. An install the app can't place links the release's page instead.
 
 **Overview**

@@ -4,12 +4,15 @@
 use std::path::{Path, PathBuf};
 
 use super::Upgrade;
+use crate::platform::FLATPAK_INFO;
 
 const RELEASES: &str = "https://github.com/m43i/better-matrix/releases";
 /// Where the commands download to: private to the user, and the same in every shell.
 const CACHE: &str = "~/.cache/better-matrix";
 /// Where every package (`.deb`, `.rpm`, Arch's, the release's `PKGBUILD`) puts the binary.
 const PACKAGED: &str = "/usr/bin/better-matrix";
+/// Where Flatpak keeps the apps installed for every user, rather than for one.
+const FLATPAK_SYSTEM: &str = "/var/lib/flatpak/";
 
 /// The ways the README installs the app on Linux.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +29,8 @@ pub enum Method {
     Pkgbuild,
     /// An AppImage, replaced where it is.
     AppImage(PathBuf),
+    /// The Flatpak bundle, installed for every user (`system`) or for this one.
+    Flatpak { system: bool },
     /// Anything else: a source build, an unpacked tarball, a package someone else made.
     Unknown,
 }
@@ -39,6 +44,8 @@ pub struct Facts {
     pub appimage: Option<PathBuf>,
     /// `$APPDIR`, where the runtime mounted the image: an AppImage's executable is inside it.
     pub appdir: Option<PathBuf>,
+    /// The sandbox's description of itself, in a Flatpak ([`FLATPAK_INFO`]).
+    pub flatpak: Option<String>,
     /// An ostree system (Fedora Silverblue and its kin), where rpm-ostree layers packages.
     pub ostree: bool,
     /// dpkg lists the `better-matrix` package as installed.
@@ -75,6 +82,7 @@ impl Facts {
             appimage: variable("APPIMAGE"),
             // Resolved like the executable's path, which the kernel reports without symlinks.
             appdir: variable("APPDIR").map(|dir| std::fs::canonicalize(&dir).unwrap_or(dir)),
+            flatpak: std::fs::read_to_string(FLATPAK_INFO).ok(),
             executable,
             pacman,
         }
@@ -95,11 +103,16 @@ fn pacman_packages(local: &Path) -> Vec<String> {
 }
 
 impl Method {
-    /// An AppImage first: it runs as itself even where a package is installed too. Its runtime's
-    /// variables count only when this executable is inside the mounted image, not inherited from
-    /// another AppImage that started it. A package counts only when the running binary is the
-    /// one it installed, and not on ostree systems, whose packages rpm-ostree layers.
+    /// A Flatpak first: its sandbox says so itself. Then an AppImage: it runs as itself even
+    /// where a package is installed too. Its runtime's variables count only when this executable
+    /// is inside the mounted image, not inherited from another AppImage that started it. A
+    /// package counts only when the running binary is the one it installed, and not on ostree
+    /// systems, whose packages rpm-ostree layers.
     pub fn detect(facts: &Facts) -> Self {
+        if let Some(info) = &facts.flatpak {
+            let path = info.lines().find_map(|line| line.strip_prefix("app-path="));
+            return Self::Flatpak { system: path.is_some_and(|path| path.starts_with(FLATPAK_SYSTEM)) };
+        }
         if let (Some(image), Some(appdir)) = (&facts.appimage, &facts.appdir)
             && facts.executable.starts_with(appdir)
         {
@@ -132,6 +145,7 @@ impl Method {
             Self::Pacman => Some(format!("better-matrix-linux-{arch}.pkg.tar.xz")),
             Self::Pkgbuild => Some("PKGBUILD".into()),
             Self::AppImage(_) => Some(format!("better-matrix-linux-{arch}.AppImage")),
+            Self::Flatpak { .. } => Some(format!("better-matrix-linux-{arch}.flatpak")),
             Self::Unknown => None,
         }
     }
@@ -162,6 +176,12 @@ impl Method {
                 let Some(image) = image.to_str().filter(|image| !image.contains('\\')) else { return page() };
                 let (staged, image) = (quote(&format!("{image}.new")), quote(image));
                 format!("curl -fLo {staged} {url} && chmod +x {staged} && mv {staged} {image}")
+            }
+            // Without sudo: Flatpak asks for the rights a system-wide install needs.
+            Self::Flatpak { system } => {
+                let (file, scope) =
+                    (format!("{CACHE}/better-matrix.flatpak"), if *system { "--system" } else { "--user" });
+                format!("mkdir -p {CACHE} && curl -fLo {file} {url} && flatpak install -y {scope} --bundle {file}")
             }
             Self::Unknown => return page(),
         })

@@ -3,7 +3,7 @@
 # every platform, and the release builds catch platform breakage. TypeScript (the mobile app's
 # typecheck and Jest), Rust lint and Rust tests run side by side; a pull request that changes
 # nothing the Cargo workspace reads skips the Rust jobs, and one that leaves packaging, update
-# helpers and Windows build scripts alone skips their macOS and Windows checks. The release
+# helpers and Windows build scripts alone skips their checks on each platform. The release
 # workflow packages the desktop app and Linux CLI.
 name: CI
 
@@ -87,7 +87,8 @@ jobs:
     if: needs.changes.outputs.helpers == 'true'
     strategy:
       matrix:
-        os: [macos-26, windows-2025]
+        # Ubuntu as the Linux release builds have it, with its older Flatpak and AppStream.
+        os: [macos-26, windows-2025, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -195,6 +196,16 @@ jobs:
           $uninstall = Start-Process "$app\unins000.exe" -Wait -PassThru `
             -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
           if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed with exit code $($uninstall.ExitCode)" }
+      # A system executable stands in for the app here too: it is only packed, never run.
+      - name: Check Linux Flatpak
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            flatpak desktop-file-utils appstream appstream-compose librsvg2-common
+          install -Dm755 /usr/bin/true target/release/better-matrix
+          packaging/flatpak/package.sh x86_64 0.0.0-rc.1
+          test -s dist/out/better-matrix-linux-x86_64.flatpak
       - name: Check macOS update archive
         if: runner.os == 'macOS'
         shell: bash
