@@ -176,7 +176,8 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     list indent, so the block stays where the break was. A diagram's code card works the same way.
   - **Words in brackets** stay words. The sender's `[note]` reads back as `\[note\]`, which
     rune-kit takes for a formula, so the renderer gets the closing bracket without its backslash
-    (`markdown::brackets_as_words`). Alone on their lines, `\[` and `\]` still hold a formula
+    (`markdown::brackets_as_words`). A plain body's `\(note\)`, or a renamed mention's round
+    brackets, gets the opening one without. Alone on their lines, `\[` and `\]` still hold a formula
     when it opens its block.
   - A pasted lone web address goes into the draft as a link, and pasted over a selection links
     the selection (`Composer::paste_link`, one undo step); text typed after it is plain.
@@ -624,7 +625,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   - Sound the app plays and records itself goes through `platform::sound`, on every desktop:
     cpal for the device (its PulseAudio host on Linux, which PipeWire serves, so device names
     match the ones calls see), pure-Rust decoders (symphonia for Ogg, WebM, MP4, MP3, FLAC and
-    WAV; opuscule for Opus). Rune's own decoder (`AudioClip`, checked at `66384662`) can't read
+    WAV; opuscule for Opus). Rune's own decoder (`AudioClip`, checked at `fe9b5cfd`) can't read
     fragmented MP4, which browsers record, or files cut short, so it doesn't replace them.
     Devices are the user's picks by name (Settings → Voice & video),
     else the system's default. Headless runs (`Shell` without a window) use Rune's `Player` and
@@ -855,7 +856,7 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
     map clips use), then plays from there, at once (`platform::video::Player`). The desktop uses Rune's
     player on macOS (AVFoundation) and Windows (Media Foundation), on the system's default
     speaker. Rune's Linux player also uses GStreamer, and picks speakers, but leaves rotated
-    phone footage sideways and plays on after a seek from the end (checked at Rune `66384662`);
+    phone footage sideways and plays on after a seek from the end (checked at Rune `fe9b5cfd`);
     once both are fixed it can replace ours. On Linux the app drives GStreamer's `playbin` directly
     with whatever codecs the system has (hardware decoding where its plugins offer it) into
     RGBA frames handed to `rune::Pixels` from its streaming thread, with sound on the picked

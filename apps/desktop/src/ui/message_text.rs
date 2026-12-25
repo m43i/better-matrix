@@ -1211,6 +1211,12 @@ mod tests {
     }
 
     #[test]
+    fn round_brackets_escaped_in_a_plain_body_should_show_as_words() {
+        let (texts, _) = shown(crate::state::rich_body(r"\(sic\) **a** \(b\)", None).unwrap_or_default());
+        assert!(texts.iter().any(|text| text == "(sic) a (b)"), "{texts:?}");
+    }
+
+    #[test]
     fn a_mentions_name_in_brackets_should_show_as_written() {
         let (texts, _) =
             shown(RichText::from_html("<p>hi <a href=\"https://matrix.to/#/@ada:x.org\">Ada [Ops]</a></p>"));
