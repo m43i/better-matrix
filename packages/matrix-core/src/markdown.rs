@@ -186,20 +186,22 @@ pub fn rules(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// `text` with its escaped brackets (`\[note\]`) written so that renderers that read TeX take them
-/// for words too, not for a formula: each `\]` as `]`, or as `&#93;` where a bare one could close
-/// a link. Alone on their lines, `\[` and `\]` still hold a formula when it opens its block.
+/// `text` with its escaped brackets (`\[note\]`, `\(note\)`) written so that renderers that read TeX
+/// take them for words too, not for a formula: each `\]` as `]` and each `\(` as `(`, or as `&#93;`
+/// and `&#40;` where a bare one could make a link. Alone on their lines, `\[` and `\]` still hold a
+/// formula when it opens its block.
 ///
 /// ```
 /// use matrix_core::markdown::brackets_as_words;
 /// assert_eq!(brackets_as_words(r"see \[note\] and `\[code\]`"), r"see \[note] and `\[code\]`");
 /// assert_eq!(brackets_as_words(r"[\[a\]](https://x.org)"), r"[\[a&#93;](https://x.org)");
+/// assert_eq!(brackets_as_words(r"\(sic\) and `\(code\)`"), r"(sic\) and `\(code\)`");
 /// assert_eq!(brackets_as_words("\\[\nx^2\n\\]"), "\\[\nx^2\n\\]");
 /// assert_eq!(brackets_as_words("\\[\n\\[1\\]\n- x\n\\]"), "\\[\n\\[1]\n- x\n\\]");
 /// assert_eq!(brackets_as_words("so:\n\\[\nx^2\n\\]"), "so:\n\\[\nx^2\n]");
 /// ```
 pub fn brackets_as_words(text: &str) -> std::borrow::Cow<'_, str> {
-    if !text.contains("\\[") {
+    if !text.contains("\\[") && !text.contains("\\(") {
         return text.into();
     }
     let mut out = String::with_capacity(text.len());
@@ -250,9 +252,14 @@ pub fn brackets_as_words(text: &str) -> std::borrow::Cow<'_, str> {
                     }
                 }
                 bare |= words[usize::from(escaped)..].contains('[');
-                if escaped && words.starts_with(']') && range.start != close {
+                let bracket = match words.as_bytes().first() {
+                    Some(b']') if escaped && range.start != close => Some(("]", "&#93;")),
+                    Some(b'(') if escaped && range.start > close => Some(("(", "&#40;")),
+                    _ => None,
+                };
+                if let Some((word, reference)) = bracket {
                     out.push_str(&text[at..range.start - 1]);
-                    out.push_str(if links > 0 || bare { "&#93;" } else { "]" });
+                    out.push_str(if links > 0 || bare { reference } else { word });
                     at = range.start + 1;
                 }
                 read = range.end;
@@ -1639,6 +1646,26 @@ mod tests {
             ("# \\[\nb\n\\[\nc\n\\]", "# \\[\nb\n\\[\nc\n]"),
         ] {
             assert_eq!(brackets_as_words(text), words);
+        }
+    }
+
+    #[test]
+    fn an_escaped_round_bracket_should_read_as_words() {
+        for (text, words) in [
+            (r"\(sic\) **b**", r"(sic\) **b**"),
+            (r"so \(sic\)", r"so (sic\)"),
+            (r"[Ada \(she\)](https://x.org)", r"[Ada &#40;she\)](https://x.org)"),
+            (r"[a]\(b\)", r"[a]&#40;b\)"),
+            (r"\[a\]\(b\)", r"\[a](b\)"),
+        ] {
+            assert_eq!(brackets_as_words(text), words);
+        }
+    }
+
+    #[test]
+    fn a_round_bracket_in_code_a_formula_or_after_a_backslash_should_stay() {
+        for text in [r"`\(a\)`", "\\[\n\\(a\\)\n\\]", r"\\(a\\)", r"1\) a"] {
+            assert_eq!(brackets_as_words(text), text);
         }
     }
 
