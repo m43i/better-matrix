@@ -1,6 +1,5 @@
-//! The Drafts page, opened from the top of the sidebar like Slack's: every message the user
-//! started on this account and hasn't sent, the one written last first. A row opens its room (and
-//! thread) with the draft back in the composer; its bin throws the draft away.
+//! The Drafts page lists messages left unsent on this account, newest first. A row opens its
+//! room and thread with the draft back in the composer. Its bin throws the draft away.
 
 use matrix_core::{KeptDraft, RoomKind, RoomSummary};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
@@ -11,11 +10,6 @@ use super::overview::room_mark;
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
 use crate::state::{AccountData, State};
-
-/// The drafts this page lists: those of rooms the account is still in.
-pub fn listed(account: &AccountData) -> impl Iterator<Item = (&KeptDraft, &RoomSummary)> {
-    account.drafts.all().iter().filter_map(|draft| Some((draft, account.room(&draft.key.room_id)?)))
-}
 
 pub fn drafts_page(s: &State, account: &AccountData, p: &Palette) -> El {
     let header = row()
@@ -28,7 +22,7 @@ pub fn drafts_page(s: &State, account: &AccountData, p: &Palette) -> El {
         .border_sides([0.0, 0.0, 1.0, 0.0], p.divider)
         .child(icon(&icons::PENCIL, 18.0).color(p.text_muted))
         .child(heading(text(t!("drafts.title")).font(font::HEADER).color(p.text), 1).truncate());
-    let rows: Vec<El> = listed(account).map(|(draft, room)| draft_row(s, draft, room, p)).collect();
+    let rows: Vec<El> = s.listed_drafts(account).map(|(draft, room)| draft_row(s, draft, room, p)).collect();
     let mut list = col().key("drafts-list").w_full().max_w(880.0).padding(24.0).gap(8.0);
     if rows.is_empty() {
         list = list.child(

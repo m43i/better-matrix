@@ -294,6 +294,15 @@ const APART_HTML =
 const keepDraft = (store: Store, key: TimelineKey, body: string) =>
   store.send({ type: 'SaveDraft', data: { account: ADA, key, draft: { body, html: null } } });
 
+function withDrafts(store: Store) {
+  keepDraft(store, roomKey(DM_GRACE), 'The slides are nearly done, I only need to');
+  keepDraft(
+    store,
+    threadKey(DEMO_THREAD.roomId, DEMO_THREAD.root),
+    'Tested on two fresh installs so far, both fine. Still to do: restoring from a key backup.',
+  );
+}
+
 /** #general with `draft` in its composer, the caret at its end. */
 const drafting = (draft: string) => (store: Store) => {
   general(store);
@@ -457,16 +466,13 @@ export const scenes = {
       setSwitcher(store, true);
     },
   },
+  'home-drafts': {
+    about: 'Home with a draft in a direct chat and another in a thread',
+    setup: withDrafts,
+  },
   drafts: {
     about: 'The account’s unsent drafts: in a direct chat, and in a thread',
-    setup: (store) => {
-      keepDraft(store, roomKey(DM_GRACE), 'The slides are nearly done, I only need to');
-      keepDraft(
-        store,
-        threadKey(DEMO_THREAD.roomId, DEMO_THREAD.root),
-        'Tested on two fresh installs so far, both fine. Still to do: restoring from a key backup.',
-      );
-    },
+    setup: withDrafts,
     routes: [routes.drafts(ADA)],
   },
   invitation: {

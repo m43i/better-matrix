@@ -38,6 +38,7 @@ import type {
   StatusMessageExpiry,
   ThreadInfo,
   TimelineEntry,
+  TimelineKey,
   VerificationStep,
   Widgets,
 } from '@better-matrix/matrix-native/types';
@@ -236,6 +237,8 @@ export interface State {
   /** A recovery key to show once, right after it was made. */
   recoveryKey: { account: AccountId; key: string } | null;
   notices: Notice[];
+  /** The room or thread on top of the navigation stack. */
+  focusedTimeline: { account: AccountId; key: TimelineKey } | null;
   /** Each timeline's composer, by `composerId`. */
   composers: Record<string, ComposerState>;
   /** Emoji the user picked lately, newest first: the picker shows them first. */

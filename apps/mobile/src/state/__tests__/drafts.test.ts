@@ -19,8 +19,8 @@ import {
   spoilerPill,
   userPill,
 } from '../pills';
-import { roomKey } from '../timeline';
-import { ADA, message, roomSummary } from '../../test/fixtures';
+import { roomKey, threadKey } from '../timeline';
+import { ADA, message, roomSummary, summary } from '../../test/fixtures';
 
 const KEY = roomKey('!r:x');
 
@@ -233,6 +233,17 @@ describe('an account’s drafts', () => {
     ]);
   });
 
+  it('should count unsent text only after leaving its conversation', () => {
+    const room = kept('!a:x', 'room', 1);
+    const thread = { ...kept('!a:x', 'thread', 2), key: threadKey('!a:x', '$root') };
+    const drafts = draftsListed(readingDrafts(null), [room, thread]);
+    const data = { drafts, rooms: [roomSummary('!a:x')], summary: summary() };
+
+    expect(listedDrafts(data, { account: ADA, key: room.key })).toEqual([thread]);
+    expect(listedDrafts(data, { account: ADA, key: thread.key })).toEqual([room]);
+    expect(listedDrafts(data, null)).toEqual([thread, room]);
+  });
+
   it('should leave out those of rooms the account left', () => {
     const drafts = draftsListed(readingDrafts(null), [
       kept('!left:x', 'a', 1),
@@ -240,7 +251,9 @@ describe('an account’s drafts', () => {
     ]);
 
     expect(
-      listedDrafts({ drafts, rooms: [roomSummary('!b:x')] }).map((k) => k.key.room_id),
+      listedDrafts({ drafts, rooms: [roomSummary('!b:x')], summary: summary() }, null).map(
+        (k) => k.key.room_id,
+      ),
     ).toEqual(['!b:x']);
   });
 });

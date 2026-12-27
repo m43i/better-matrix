@@ -110,3 +110,11 @@ it('a direct chat should show the status emoji and read the full presence', asyn
 
   await screen.unmount();
 });
+
+it('Home should name the number of drafts beside Saved', async () => {
+  const screen = await open('home-drafts');
+  const drafts = screen.getByTestId('home-drafts');
+  expect(drafts.props.accessibilityLabel).toBe('Drafts, 2');
+  expect(within(drafts).getByLabelText('Drafts (2)')).toBeTruthy();
+  await screen.unmount();
+});

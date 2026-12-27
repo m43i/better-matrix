@@ -79,7 +79,7 @@ fn spec() -> AppSpec<State> {
                 demo::drafts(s);
                 s.open_drafts();
             }),
-            ("demo-drafts-sidebar", demo::drafts),
+            ("demo-drafts-badge", demo::drafts),
             ("demo-saved", demo::saved_messages),
             ("demo-saved-filters", |s| {
                 demo::saved_messages(s);
@@ -3306,7 +3306,7 @@ mod tests {
             rt.frame(0.0);
 
             let elements = rt.elements();
-            for key in ["search-anchor", "top-saved"] {
+            for key in ["search-anchor", "top-saved", "top-drafts"] {
                 let control = elements.iter().find(|e| e.key.as_deref() == Some(key)).unwrap();
                 let [x, _, width, _] = control.target;
                 assert!(x >= left && x + width <= 720.0 - right, "{key}");

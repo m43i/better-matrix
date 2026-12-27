@@ -5,10 +5,11 @@
 import type { Draft, KeptDraft, TimelineKey } from '@better-matrix/matrix-native/types';
 
 import { type ComposerState, EMPTY_COMPOSER } from './composer';
+import { timelineOnScreen } from './focus';
 import { type EditDraft, editDraft } from './format';
 import { type DraftPill, escapeHtml, livePills, pillAt, placePills } from './pills';
 import { timelineId } from './timeline';
-import type { AccountData, DraftList } from './types';
+import type { AccountData, DraftList, State } from './types';
 
 /** How often a draft that keeps changing is written to the store. */
 export const KEEP_EVERY_MS = 500;
@@ -172,9 +173,15 @@ export function draftsListed(
   };
 }
 
-/** The drafts the Drafts page lists: those of rooms the account is still in. */
-export function listedDrafts(account: Pick<AccountData, 'drafts' | 'rooms'>): KeptDraft[] {
+/** Messages left behind in joined rooms, excluding the timeline still on screen. */
+export function listedDrafts(
+  account: Pick<AccountData, 'drafts' | 'rooms' | 'summary'>,
+  focused: State['focusedTimeline'],
+): KeptDraft[] {
   const rooms = new Set(account.rooms.map((room) => room.room_id));
 
-  return (account.drafts?.kept ?? []).filter((draft) => rooms.has(draft.key.room_id));
+  return (account.drafts?.kept ?? []).filter(
+    (draft) =>
+      rooms.has(draft.key.room_id) && !timelineOnScreen(focused, account.summary.id, draft.key),
+  );
 }

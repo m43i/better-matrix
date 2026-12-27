@@ -586,9 +586,12 @@ screenshots, voice memos, and images, PDFs, videos and recordings that open larg
   replaces that of a draft only read meanwhile. A timeline whose
   draft the list holds takes it from there on its first visit (beside a reply or files set aside
   before a read answered, unless the user changed the draft), with no store read to wait for
-  (opening a draft from the page shows it at once, so typing meanwhile can't overwrite it). The Drafts page
-  (sidebar row, ADR 0005) lists the drafts of rooms the account is in: where (room, direct chat
-  or thread), the text, and when. A row opens its room and thread, the draft back in the
+  (opening a draft from the page shows it at once, so typing meanwhile can't overwrite it).
+  The desktop's Drafts page and top bar badge (ADR 0005) share `State::listed_drafts`. It lists
+  drafts of rooms the account is in, excluding timelines open in any window. Autosave protects
+  work in progress. Leaving a room or thread makes its unsent text count, and returning takes
+  it off the list. Each row shows where (room, direct chat or thread), the text, and when.
+  A row opens its room and thread, the draft back in the
   composer; its bin asks first (`Confirm::DiscardDraft`), then forgets the draft in the store and
   drops the reply and files set aside with it (`State::discard_draft`), so a read still on its way doesn't bring it back. Phones
   list them the same way (`state/drafts.ts`), from a tile on Home: asked when Home or the page

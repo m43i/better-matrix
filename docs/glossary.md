@@ -495,11 +495,11 @@ keeps it, coming back brings it back, and its text stays in this device's store 
 reply and attachments while the app runs).
 
 **Drafts page**
-: The account's unsent drafts in one list, the one written last first, opened from the Drafts
-row at the top of the sidebar (shown once there is one, with how many), like Slack's, or from the
-card on a phone's Home. A row opens
-its room or thread with the draft back in the composer; its bin, once confirmed, throws the draft
-away.
+: The account's unsent drafts, newest first. On desktop, the pencil beside Saved in the top
+bar opens the page. Its badge counts drafts left behind when navigating away. The list and count
+exclude any room or thread still open in a window. On phones, the Drafts card on Home opens the
+page. A row opens its room or thread with the draft back in the composer. Its bin asks before
+throwing the draft away.
 `KeptDraft` (engine) and `DraftList` (desktop) in code.
 
 **Format**

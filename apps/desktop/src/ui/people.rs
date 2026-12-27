@@ -23,13 +23,13 @@ pub const INFO: &str = "room-info";
 
 /// The top bar's height; the search's backdrop starts below it.
 pub const TOP_BAR_HEIGHT: f32 = 44.0;
-/// The saved-messages button's key, beside the search.
+/// The account shortcuts beside the search.
 pub const SAVED: &str = "top-saved";
-/// The saved-messages button's width and its gap to the search; the search keeps its middle.
-const SAVED_SPAN: f32 = 30.0 + 8.0;
+pub const DRAFTS: &str = "top-drafts";
+/// Both buttons and their gaps, balanced by a spacer to keep the search centered.
+const ACTIONS_SPAN: f32 = 2.0 * (30.0 + 8.0);
 
-/// The bar across the top of the window, with the search in its middle and the account's saved
-/// messages beside it.
+/// The window's top bar with the account's search, saved messages and drafts.
 pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInsets) -> El {
     let placeholder = tf!("search.placeholder", account = s.settings.person_name(&account.summary.display_name));
     let pill_palette = *p;
@@ -98,7 +98,7 @@ pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInse
         .child(field)
         .child(text(crate::state::Shortcut::Search.label()).font(font::META).color(quiet).a11y_hidden());
     // Keep search centered. The spacer already clears part of the left inset.
-    let padding = 16.0 + (chrome.leading - SAVED_SPAN).max(chrome.trailing);
+    let padding = 16.0 + (chrome.leading - ACTIONS_SPAN).max(chrome.trailing);
     row()
         .key("top-bar")
         .role("banner")
@@ -108,15 +108,23 @@ pub fn top_bar(s: &State, account: &AccountData, p: &Palette, chrome: ChromeInse
         .center()
         .fill(p.rail_bg)
         .border_sides([0.0, 0.0, 1.0, 0.0], p.sidebar_divider)
-        .child(el().w(SAVED_SPAN).h(30.0))
+        .child(el().w(ACTIONS_SPAN).h(30.0))
         .child(search)
-        .child(saved_button(s, p))
+        .child(
+            top_button(
+                SAVED,
+                &icons::BOOKMARK,
+                t!("saved.title"),
+                matches!(s.modal, Some(crate::state::Modal::Saved(_))),
+                p,
+            )
+            .on_press(State::open_saved),
+        )
+        .child(drafts_button(s, account, p))
 }
 
-/// Opens the account's saved messages; lit while they show.
-fn saved_button(s: &State, p: &Palette) -> El {
-    let open = matches!(s.modal, Some(crate::state::Modal::Saved(_)));
-    el().key(SAVED)
+fn top_button(key: &'static str, glyph: &'static rune::Icon, label: &str, open: bool, p: &Palette) -> El {
+    el().key(key)
         .ml(8.0)
         .size(30.0, 30.0)
         .radius(8.0)
@@ -124,12 +132,33 @@ fn saved_button(s: &State, p: &Palette) -> El {
         .fill(if open { p.sidebar_hover.alpha(p.sidebar_hover.a * 2.0) } else { Color::TRANSPARENT })
         .hover(p.sidebar_hover)
         .role("button")
-        .label(t!("saved.title").to_owned())
-        .help(t!("saved.title"))
+        .label(label)
+        .help(label)
         .focusable(true)
         .cursor(rune::Cursor::Pointer)
-        .child(icon(&icons::BOOKMARK, 18.0).color(if open { p.sidebar_text } else { p.sidebar_text_muted }))
-        .on_press(State::open_saved)
+        .child(icon(glyph, 18.0).color(if open { p.sidebar_text } else { p.sidebar_text_muted }))
+}
+
+fn drafts_button(s: &State, account: &AccountData, p: &Palette) -> El {
+    let count = s.listed_drafts(account).count();
+    let button = top_button(DRAFTS, &icons::PENCIL, t!("drafts.title"), s.drafts_open(), p)
+        .on_press(crate::state::navigate(State::open_drafts));
+    if count == 0 {
+        return button;
+    }
+    let shown = if count > 99 { "99+".to_owned() } else { count.to_string() };
+    button.label(tf!("drafts.count", count = count)).child(
+        el().key("top-drafts-count")
+            .absolute(18.0, 18.0)
+            .h(16.0)
+            .min_w(16.0)
+            .px(4.0)
+            .radius(8.0)
+            .center()
+            .fill(p.accent_fill)
+            .a11y_hidden()
+            .child(text(shown).font(font::BADGE).color(p.on_accent)),
+    )
 }
 
 /// One result or member: a picture, a name, and a line under it.

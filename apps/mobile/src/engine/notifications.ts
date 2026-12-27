@@ -385,7 +385,14 @@ async function makeRoom(
  */
 async function present(store: Store, n: Notification, alerts: SyncAlerts): Promise<void> {
   const show = async (picture: string | null) => {
-    if (!shouldPresent(AppState.currentState === 'active', roomOnScreen(n.account, n.room_id)))
+    const focused = store.getState().focusedTimeline;
+
+    if (
+      !shouldPresent(
+        AppState.currentState === 'active',
+        roomOnScreen(focused, n.account, n.room_id),
+      )
+    )
       return;
 
     if (!notified.mark(n.account, n.event_id)) return;
@@ -592,10 +599,20 @@ export function installNotifications(store: Store): void {
       askPermission().catch(() => undefined);
     } else if (event.type === 'Notification') {
       const n = event.data;
+      const focused = store.getState().focusedTimeline;
 
-      if (!shouldPresent(AppState.currentState === 'active', roomOnScreen(n.account, n.room_id))) {
-        const onScreen = timelineOnScreen(n.account, { room_id: n.room_id, thread: n.thread_root });
+      if (
+        !shouldPresent(
+          AppState.currentState === 'active',
+          roomOnScreen(focused, n.account, n.room_id),
+        )
+      ) {
         const data = accountOf(store.getState(), n.account);
+
+        const onScreen = timelineOnScreen(focused, n.account, {
+          room_id: n.room_id,
+          thread: n.thread_root,
+        });
 
         if (shouldAnnounce(n, data, onScreen, syncAlerts) && notified.mark(n.account, n.event_id))
           announce(spokenMessage(n, nameFormat()));

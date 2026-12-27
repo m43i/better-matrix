@@ -832,6 +832,7 @@
   "note_to_self.hint": "Notizen, Links und Dateien für dich",
   "note_to_self.private": "Nur du kannst das sehen",
   "drafts.title": "Entwürfe",
+  "drafts.count": "Entwürfe ({{count}})",
   "drafts.empty": "Keine Entwürfe",
   "drafts.empty_hint": "Nachrichten, die du anfängst und nicht sendest, erscheinen hier.",
   "drafts.in_thread": "in einem Thread",

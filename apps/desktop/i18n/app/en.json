@@ -832,6 +832,7 @@
   "note_to_self.hint": "Notes, links and files for yourself",
   "note_to_self.private": "Only you can see this",
   "drafts.title": "Drafts",
+  "drafts.count": "Drafts ({{count}})",
   "drafts.empty": "No drafts",
   "drafts.empty_hint": "Messages you start writing and don’t send show up here.",
   "drafts.in_thread": "in a thread",

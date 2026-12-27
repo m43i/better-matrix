@@ -8,9 +8,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use matrix_core::{AccountId, Command, Draft, KeptDraft, TimelineKey};
+use matrix_core::{AccountId, Command, Draft, KeptDraft, RoomSummary, TimelineKey};
 
-use super::{ComposerTarget, Purpose, State};
+use super::{AccountData, ComposerTarget, Purpose, State};
 
 /// How often a draft that keeps changing is written to the store.
 pub const EVERY: Duration = Duration::from_millis(500);
@@ -170,6 +170,25 @@ impl State {
         }
     }
 
+    /// The Drafts page and its badge omit work still open in any window, even after autosave.
+    pub fn listed_drafts<'a>(
+        &'a self,
+        account: &'a AccountData,
+    ) -> impl Iterator<Item = (&'a KeptDraft, &'a RoomSummary)> {
+        account
+            .drafts
+            .all()
+            .iter()
+            .filter(move |draft| !self.draft_open(&account.summary.id, &draft.key))
+            .filter_map(|draft| Some((draft, account.room(&draft.key.room_id)?)))
+    }
+
+    fn draft_open(&self, account: &AccountId, key: &TimelineKey) -> bool {
+        self.all_composers()
+            .filter_map(|composer| composer.owner.as_ref())
+            .any(|(id, timeline)| id == account && timeline == key)
+    }
+
     /// Shows the active account's Drafts page in the main pane, closing the room open.
     pub fn open_drafts(&mut self) {
         self.show_main_page(super::MainPage::Drafts);
@@ -196,12 +215,11 @@ impl State {
 
     /// Throws a draft away: its text in the store, and the reply and files set aside with it.
     pub(super) fn discard_draft(&mut self, account: AccountId, key: &TimelineKey) {
-        let at = (account, key.clone());
-        // A composer writing there, in any window, keeps what it holds; the page shows with none
-        // open.
-        if self.all_composers().any(|composer| composer.owner.as_ref() == Some(&at)) {
+        // Another window may have opened the draft since the confirmation appeared.
+        if self.draft_open(&account, key) {
             return;
         }
+        let at = (account, key.clone());
         self.drafts.remove(&at);
         self.kept_drafts.discarded(&at);
         self.save_draft(at, None);
@@ -327,18 +345,16 @@ impl State {
     }
 
     /// Writes the drafts on screen to the store as they change (`Kept::due`).
-    /// True when it wrote any: the Drafts row and page show them.
-    pub(super) fn keep_drafts(&mut self, now: Instant, tx: &mut rune::Tx) -> bool {
-        let wrote = self.write_drafts(now, false);
+    pub(super) fn keep_drafts(&mut self, now: Instant, tx: &mut rune::Tx) {
+        self.write_drafts(now, false);
         if let Some(wait) = self.kept_drafts.wait(now) {
             tx.wake_after(wait);
         }
-        wrote
     }
 
     /// Writes the drafts on screen that changed; `now_or_never` writes them without waiting, as
     /// the window loses focus (the app may be about to quit).
-    pub(super) fn write_drafts(&mut self, now: Instant, now_or_never: bool) -> bool {
+    pub(super) fn write_drafts(&mut self, now: Instant, now_or_never: bool) {
         let mut due = Vec::new();
         for composer in [&mut self.composer, &mut self.thread_composer] {
             if composer.owner.is_none() {
@@ -350,11 +366,9 @@ impl State {
                 due.push((owner.clone(), keep));
             }
         }
-        let wrote = !due.is_empty();
         for (owner, draft) in due {
             self.save_draft(owner, draft);
         }
-        wrote
     }
 }
 

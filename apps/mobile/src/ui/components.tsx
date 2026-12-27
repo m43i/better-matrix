@@ -230,8 +230,16 @@ export function TextField({
   );
 }
 
-/** A count of unread messages; red when they mention the user. */
-export function Badge({ count, mention = false }: { count: number; mention?: boolean }) {
+/** A count, red for mentions. Supply a label for counts other than unread messages. */
+export function Badge({
+  count,
+  mention = false,
+  label,
+}: {
+  count: number;
+  mention?: boolean;
+  label?: string;
+}) {
   const palette = usePalette();
 
   if (count <= 0) return null;
@@ -239,7 +247,7 @@ export function Badge({ count, mention = false }: { count: number; mention?: boo
   return (
     <View
       accessibilityLabel={
-        mention ? tp('a11y.mentions', count) : tp('mobile.shell.unread_count', count)
+        label ?? (mention ? tp('a11y.mentions', count) : tp('mobile.shell.unread_count', count))
       }
       style={[
         styles.badge,

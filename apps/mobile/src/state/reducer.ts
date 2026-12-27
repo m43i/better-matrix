@@ -68,6 +68,7 @@ export function initialState(settings: Settings = DEFAULT_SETTINGS): State {
     verifications: [],
     recoveryKey: null,
     notices: [],
+    focusedTimeline: null,
     composers: {},
     recentEmoji: [],
     settings,
@@ -592,6 +593,8 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
         verifications: state.verifications.filter((v) => v.account !== event.data),
         // Its pusher went with its session (signing out removes it first, ADR 0010).
         pushers: withoutKey(state.pushers, event.data),
+        focusedTimeline:
+          state.focusedTimeline?.account === event.data ? null : state.focusedTimeline,
         // Its drafts go with it; signing in again reads the ones its store kept.
         composers: Object.fromEntries(
           Object.entries(state.composers).filter(([id]) => !id.startsWith(`${event.data}|`)),

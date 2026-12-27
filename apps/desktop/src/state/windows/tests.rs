@@ -160,6 +160,19 @@ fn a_draft_read_for_a_room_window_should_come_back_there() {
 }
 
 #[test]
+fn a_draft_in_a_room_window_should_only_be_listed_when_the_window_closes() {
+    let (mut s, _) = state();
+    s.select_room("!one:x");
+    s.composer.edit.insert("half written");
+    s.write_drafts(std::time::Instant::now(), true);
+    s.open_room_window("!one:x");
+    s.open_drafts();
+    assert_eq!(s.listed_drafts(s.active_account().unwrap()).count(), 0);
+    in_window(&mut s, State::room_window_closed);
+    assert_eq!(s.listed_drafts(s.active_account().unwrap()).count(), 1);
+}
+
+#[test]
 fn closing_a_room_window_should_close_its_timeline_and_keep_its_draft() {
     let (mut s, mut commands) = state();
     s.select_room("!one:x");

@@ -43,7 +43,7 @@ import { t } from '../../i18n';
 import { loadOlder, markRead, mayMarkFullyRead, visitRoom } from '../../state/actions/core';
 import { unmarkOpened } from '../../state/actions/shell';
 import { releaseTimeline, retainTimeline } from '../../state/actions/timeline';
-import { clearFocused, setFocused } from '../../state/focus';
+import { focusTimeline } from '../../state/focus';
 import { addNotice } from '../../state/reducer';
 import {
   MARKER_FADE_MS,
@@ -154,18 +154,19 @@ const TAP_SLOP = 10;
 
 /** Whether the app is in front and this screen is the one on top. */
 function useOnScreen(account: AccountId, timelineKey: TimelineKey): boolean {
+  const store = useAppStore();
   const [focused, setFocusedState] = useState(false);
   const [active, setActive] = useState(AppState.currentState === 'active');
   useFocusEffect(
     useCallback(() => {
-      setFocused(account, timelineKey);
+      const clearFocus = focusTimeline(store, account, timelineKey);
       setFocusedState(true);
 
       return () => {
-        clearFocused(account, timelineKey);
+        clearFocus();
         setFocusedState(false);
       };
-    }, [account, timelineKey]),
+    }, [store, account, timelineKey]),
   );
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) =>

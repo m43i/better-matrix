@@ -26,9 +26,9 @@ Date: 2026-11-22
 - **Account menu:** what changes often comes first and stays quick to reach: status message,
   then status. Then the accounts, with adding one at their end; then profile and settings.
   Signing out comes last, behind a divider and in the danger colour, since it ends the session.
-  Everyday destinations don't belong here: saved messages sit beside the top bar's search, as a
-  bookmark button lit while the list shows. The search keeps the bar's middle: a spacer as wide
-  as the button balances it. Phones open them from a tile on Home (ADR 0010).
+  Saved messages and Drafts sit beside the top bar's search. The bookmark and pencil buttons
+  light up while their lists show. A spacer as wide as both buttons keeps the search centered.
+  Phones open them from tiles on Home (ADR 0010).
 - **Scope:** what the sidebar lists, filtered in one place (`AccountData::rooms_in`).
   - Home: every direct chat, the rooms in no space, and the rooms of spaces the user added to
     Home (`SidebarLayout::home`, from the room menu's Add to Home, which a room of a space
@@ -65,17 +65,16 @@ Date: 2026-11-22
     when it lists the room, otherwise choose Home or a joined space that lists it. A joined
     room opens with a corresponding sidebar entry, including invitations accepted from another
     space.
-  - **Drafts page:** the Drafts row at the top of the sidebar (with how many) opens the account's
-    Drafts page in the main pane in place of the Overview (`Nav::drafts`, `State::drafts_open`),
-    closing the room open; opening a room, choosing a scope or showing the Overview leaves it.
-    Its drafts open through `open_room`, then their thread. See ADR 0007 for the list itself.
+  - **Drafts page:** the pencil stays beside Saved in every scope. Its badge counts messages
+    left unsent and hides at zero without moving the search or the chat list. Pressing the pencil
+    closes the current room and opens the account's Drafts page in the main pane (`MainPage::Drafts`).
+    Opening a room, choosing a scope or showing the Overview leaves the page. A draft opens its
+    room through `open_room`, then its thread. See ADR 0007 for the list itself.
   - Changing screen, account, scope or room lands the destination at once. Navigation actions
     use `navigate` in the input transaction; the reducer also settles an event that navigates.
     A deferred poll is too late, because Rune polls before input. Threads and side panels keep
     their motion within the current room.
 - **Sections:** separate for Home and for each space.
-  - The Drafts row stands above everything in every scope, under the note to self, once the
-    account keeps a draft or while its page shows: drafts belong to the account, not a scope.
   - The note to self (ADR 0008) stands above everything in Home, invitations included, with a
     note icon instead of a face, once the user has made one. It is in no section, isn't dragged,
     and its tags don't move it. Spaces never list it, even one the user added it to: it belongs
@@ -128,7 +127,7 @@ Date: 2026-11-22
 - **Room filter** (`RoomFilter`, `sections::filtered`): the filter button's menu narrows the
   sidebar to unread chats (`wants_attention`), mentions, people (direct chats), rooms or
   favourites, one at a time, as Element's quick filters do. It applies to every scope of every
-  account and lasts until the app quits; nothing is saved. Sections left empty, the drafts row,
+  account and lasts until the app quits; nothing is saved. Sections left empty,
   invitations and "New section" hide while one applies; under Unread and Mentions the open chat
   stays listed, so reading it doesn't drop it. The button takes an accent fill and dot while a filter
   applies, and a filter that leaves nothing offers to show every chat. Dragging rooms and

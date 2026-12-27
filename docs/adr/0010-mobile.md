@@ -76,8 +76,9 @@ Date: 2026-11-16
     alone while it wants attention); there is no Recent section. Unread messages that don't want attention (a muted room's) leave a
     room in its section. Above them, cards two by two (`HomePlaces`) open Catch up,
     the replies in the account's threads (Activity, filtered), its Drafts page (read once with
-    `ListDrafts`, then kept by each write, as on the desktop) and Saved messages; what waits in the
-    first two has a room's badge and bold name, the drafts are only counted. Four in a row
+    `ListDrafts`, then kept by each write, as on the desktop) and Saved messages. The first two
+    use a room's badge and bold name. Drafts stays beside Saved with an accent badge at nonzero
+    counts. Its badge and list omit the timeline on screen until the user leaves it. Four in a row
     shrank longer names to fit, and a row for each took the height the rooms need. Unlike the
     desktop, Home and spaces show no greeting, space summary or caught-up card: on a phone they
     took the height the rooms need.
@@ -745,7 +746,7 @@ Date: 2026-11-16
 - **Timelines open while their screen is mounted,** counted per timeline
   (`retainTimeline`/`releaseTimeline`), not on focus: sheets over a room (message actions, the
   emoji picker) blur it, and reacting, redacting and voting need its timeline open. Focus still
-  decides what is on screen (`state/focus.ts`): read markers and quiet notifications.
+  decides which timeline is on screen (`State.focusedTimeline`, `state/focus.ts`) for read markers, quiet notifications and Drafts.
 - **A tapped notification** opens its room, or the invitation's sheet when it is about a
   pending invitation (`tapRoute`), once the account's lists know the room as joined or invited:
   the cached list from before the first sync may lack what came while the app was closed, so a

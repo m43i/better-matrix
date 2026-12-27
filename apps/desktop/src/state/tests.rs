@@ -7505,7 +7505,7 @@ fn sending_should_forget_the_kept_draft_at_once() {
         Command::SaveDraft { key, draft: None, .. } if *key == TimelineKey::room("!one:x"))));
 }
 
-/// The account's drafts as the Drafts page lists them: where, and what they say.
+/// The account's stored drafts, including any still being written.
 fn drafts_of(s: &State, id: &AccountId) -> Vec<(TimelineKey, String)> {
     s.accounts.get(id).unwrap().drafts.all().iter().map(|kept| (kept.key.clone(), kept.draft.body.clone())).collect()
 }
@@ -7615,13 +7615,32 @@ fn a_listed_draft_should_join_a_reply_set_aside_before_its_read_answered() {
 }
 
 #[test]
-fn a_draft_written_while_typing_pauses_should_redraw_the_drafts_row() {
+fn autosave_should_keep_the_text_but_only_list_it_after_leaving_the_room() {
     let (mut s, _, id) = two_rooms();
     type_into(&mut s, ComposerTarget::Room, "half");
     let now = std::time::Instant::now();
-    assert!(!s.keep_drafts(now, &mut Tx::default()), "a draft just typed waits");
-    assert!(s.keep_drafts(now + super::drafts::EVERY, &mut Tx::default()));
+    s.keep_drafts(now, &mut Tx::default());
+    assert!(drafts_of(&s, &id).is_empty());
+    s.keep_drafts(now + super::drafts::EVERY, &mut Tx::default());
     assert_eq!(drafts_of(&s, &id), [(TimelineKey::room("!one:x"), "half".into())]);
+    assert_eq!(s.listed_drafts(s.active_account().unwrap()).count(), 0);
+    s.select_room("!two:x");
+    assert_eq!(s.listed_drafts(s.active_account().unwrap()).count(), 1);
+    s.select_room("!one:x");
+    assert_eq!(s.listed_drafts(s.active_account().unwrap()).count(), 0);
+}
+
+#[test]
+fn closing_a_thread_should_list_only_its_draft_while_the_room_stays_open() {
+    let (mut s, _, _) = two_rooms();
+    type_into(&mut s, ComposerTarget::Room, "in the room");
+    s.open_thread("$root");
+    type_into(&mut s, ComposerTarget::Thread, "in the thread");
+    s.write_drafts(std::time::Instant::now(), true);
+    assert_eq!(s.listed_drafts(s.active_account().unwrap()).count(), 0);
+    s.close_thread();
+    let listed: Vec<_> = s.listed_drafts(s.active_account().unwrap()).map(|(draft, _)| &draft.key).collect();
+    assert_eq!(listed, [&TimelineKey::thread("!one:x", "$root")]);
 }
 
 #[test]

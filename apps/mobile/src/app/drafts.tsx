@@ -31,7 +31,7 @@ export default function DraftsScreen() {
   const drafts = useStore((s) => {
     const data = accountOf(s, account);
 
-    return data ? listedDrafts(data) : [];
+    return data ? listedDrafts(data, s.focusedTimeline) : [];
   }, shallow);
 
   // Which drafts to list depends on the rooms the account is in, known a moment after it starts.

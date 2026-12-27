@@ -7,8 +7,8 @@ use matrix_core::{NotificationMode, PersonPresence, RoomKind, RoomSummary};
 use rune::{El, ScrollSpec, col, el, icon, row, text};
 
 use super::components::{
-    NavEmphasis, badge, field_input, meaning, media_avatar, nav_row, nav_tag, opens_menu, presence_text,
-    tagged_nav_row, with_presence,
+    NavEmphasis, badge, field_input, meaning, media_avatar, nav_tag, opens_menu, presence_text, tagged_nav_row,
+    with_presence,
 };
 use super::icons;
 use super::theme::{Palette, font};
@@ -99,28 +99,16 @@ pub fn sidebar(s: &State, account: &AccountData, p: &Palette) -> El {
 
     let open = s.active_room_id();
     let mut list = col().w_full().px(8.0).py(12.0).gap(12.0);
-    // The user's own notes and unsent drafts, above everything.
-    let mut top = col().w_full().gap(2.0);
-    let mut tops = false;
     let filtering = filter != RoomFilter::All;
-    if let Some(room) = crate::state::note_to_self(account, &scope)
-        && filter.lists(room, open)
-    {
-        let row = room_row(room, None, false, s, p);
-        top = top.child(col().key(NOTE_TO_SELF_ROW).w_full().child(row));
-        tops = true;
+    let note = crate::state::note_to_self(account, &scope).filter(|room| filter.lists(room, open));
+    if let Some(room) = note {
+        list = list.child(col().key(NOTE_TO_SELF_ROW).w_full().child(room_row(room, None, false, s, p)));
     }
-    // Drafts and invitations are not chats a filter picks: a filtered list leaves them out.
-    if let Some(drafts) = drafts_row(s, account, p).filter(|_| !filtering) {
-        top = top.child(drafts);
-        tops = true;
-    }
-    list = list.children(tops.then_some(top));
     if !filtering {
         list = list.children(super::room_discovery::invitations(s, account, p));
     }
     let views = filtered(sections(account, &account.sidebar, &scope), filter, open);
-    if filtering && views.is_empty() && !tops {
+    if filtering && views.is_empty() && note.is_none() {
         list = list.child(
             col()
                 .key("sidebar-filter-empty")
@@ -266,7 +254,7 @@ fn section_block(s: &State, view: &SectionView<'_>, open: Option<&str>, drop_at:
     let section = view.name.as_ref().map(|_| id.as_str());
     let home = s.active_scope() == Scope::Home;
     // Keep short sections simple. A long section shares the sidebar's viewport with all
-    // its neighbours, including invitations, drafts and the other section headers.
+    // its neighbours, including invitations and the other section headers.
     if !view.collapsed && view.rooms.len() > 64 {
         let ids: Rc<[_]> = view.rooms.iter().map(|room| room.room_id.clone()).collect();
         let keys = Rc::clone(&ids);
@@ -342,27 +330,6 @@ fn section_title(view: &SectionView<'_>) -> String {
         (LOW_PRIORITY, None) => t!("sidebar.low_priority").to_owned(),
         _ => t!("sidebar.direct").to_owned(),
     }
-}
-
-/// The Drafts row: once the account keeps a draft (or while its page shows), with how many.
-fn drafts_row(s: &State, account: &AccountData, p: &Palette) -> Option<El> {
-    let count = super::drafts::listed(account).count();
-    let selected = s.drafts_open();
-    if count == 0 && !selected {
-        return None;
-    }
-    let (emphasis, color) = if selected {
-        (NavEmphasis::Selected, p.sidebar_selected_text)
-    } else {
-        (NavEmphasis::Normal, p.sidebar_text_muted)
-    };
-    let leading = el().w(18.0).center().child(icon(&icons::PENCIL, 16.0).color(color));
-    let shown = (count > 0).then(|| text(count.to_string()).font(font::META).color(color));
-    Some(
-        nav_row(leading, t!("drafts.title"), emphasis, shown, p)
-            .key(DRAFTS_ROW)
-            .on_press(crate::state::navigate(State::open_drafts)),
-    )
 }
 
 /// The name of the space a room on Home comes from, when the user added it there from one.
@@ -603,8 +570,6 @@ pub fn new_chat_panel(s: &State, account: &AccountData, p: &Palette) -> El {
 
 /// The sidebar's place for the note to self, above everything else.
 pub const NOTE_TO_SELF_ROW: &str = "sidebar-note-to-self";
-/// The Drafts row's key.
-pub const DRAFTS_ROW: &str = "sidebar-drafts";
 
 /// The new-chat search's row for the user's note to self.
 pub const NOTE_TO_SELF: &str = "new-chat-note-to-self";

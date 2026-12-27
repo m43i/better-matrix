@@ -6344,17 +6344,34 @@ fn a_place_on_the_map_viewer_should_wake_the_view_as_it_leaves() {
 }
 
 #[test]
-fn the_drafts_row_should_open_the_drafts_page() {
+fn the_top_bar_should_open_the_drafts_page() {
     let mut rt = runtime(demo::drafts);
-    press(&mut rt, super::sidebar::DRAFTS_ROW);
+    press(&mut rt, super::people::DRAFTS);
     assert!(rt.state.drafts_open());
     assert!(rt.presented("draft-!dm-grace:example.org").is_some());
 }
 
 #[test]
-fn the_drafts_row_should_hide_while_the_account_keeps_no_draft() {
-    let rt = runtime(|_| {});
-    assert!(rt.presented(super::sidebar::DRAFTS_ROW).is_none());
+fn the_drafts_button_should_stay_in_place_when_the_first_draft_is_left() {
+    let mut rt = runtime(|s| s.select_room(demo::DEMO_THREAD.0));
+    let button = rt.presented(super::people::DRAFTS).unwrap().0;
+    let chat = rt.presented("room-!dm-grace:example.org").unwrap().0;
+    assert!(rt.presented("top-drafts-count").is_none());
+    rt.state.composer.edit.insert("for later");
+    press(&mut rt, "sidebar-title");
+    let [x, y, _, _] = rt.presented("top-drafts-count").unwrap().0;
+    assert!(x > button[0] + button[2] / 2.0 && y > button[1] + button[3] / 2.0);
+    assert_eq!(rt.presented(super::people::DRAFTS).unwrap().0, button);
+    assert_eq!(rt.presented("room-!dm-grace:example.org").unwrap().0, chat);
+}
+
+#[test]
+fn the_drafts_badge_should_exclude_the_draft_being_resumed() {
+    let mut rt = runtime(demo::drafts);
+    press(&mut rt, super::people::DRAFTS);
+    press(&mut rt, "draft-!design:example.org");
+    let button = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(super::people::DRAFTS)).unwrap();
+    assert_eq!(button.label.as_deref(), Some("Drafts (2)"));
 }
 
 #[test]

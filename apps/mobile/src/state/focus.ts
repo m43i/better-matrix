@@ -1,31 +1,38 @@
-// Which timeline is on screen, so notifications for it stay quiet and it can be marked read.
-// Set by the room and thread screens while focused; not part of `State`, since no view redraws
-// on it.
+// The room or thread on screen keeps notifications quiet and its composer out of Drafts.
 
 import type { AccountId, TimelineKey } from '@better-matrix/matrix-native/types';
 
-let focused: { account: AccountId; key: TimelineKey } | null = null;
+import type { Store } from './store';
+import type { State } from './types';
 
-export function setFocused(account: AccountId, key: TimelineKey): void {
-  focused = { account, key };
+/** A newer screen may already have taken focus by the time the previous one leaves. */
+export function focusTimeline(store: Store, account: AccountId, key: TimelineKey): () => void {
+  const focusedTimeline = { account, key };
+  store.update((s) => ({ ...s, focusedTimeline }));
+
+  return () =>
+    store.update((s) =>
+      s.focusedTimeline === focusedTimeline ? { ...s, focusedTimeline: null } : s,
+    );
 }
 
-/** Clears the focus, if it is still `key`'s (a newer screen may have taken it). */
-export function clearFocused(account: AccountId, key: TimelineKey): void {
-  if (timelineOnScreen(account, key)) focused = null;
-}
-
-/** Whether `key` of `account` itself is on screen: a room without its threads, or one thread. */
-export function timelineOnScreen(account: AccountId, key: TimelineKey): boolean {
+export function timelineOnScreen(
+  focused: State['focusedTimeline'],
+  account: AccountId,
+  key: TimelineKey,
+): boolean {
   return (
-    focused !== null &&
-    focused.account === account &&
+    focused?.account === account &&
     focused.key.room_id === key.room_id &&
     focused.key.thread === key.thread
   );
 }
 
-/** Whether `roomId` of `account` is on screen (its room or one of its threads). */
-export function roomOnScreen(account: AccountId, roomId: string): boolean {
-  return focused !== null && focused.account === account && focused.key.room_id === roomId;
+/** Whether the room or any of its threads is on screen. */
+export function roomOnScreen(
+  focused: State['focusedTimeline'],
+  account: AccountId,
+  roomId: string,
+): boolean {
+  return focused?.account === account && focused.key.room_id === roomId;
 }

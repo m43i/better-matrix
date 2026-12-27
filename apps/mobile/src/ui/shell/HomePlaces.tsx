@@ -34,7 +34,7 @@ function Place({
   title: string;
   /** How much asks for the user's attention there: a badge and a bold title, as a room's. */
   waiting?: number;
-  /** How much merely lies there. */
+  /** A quieter accent badge for drafts. */
   kept?: number;
   href: Href;
 }) {
@@ -56,8 +56,11 @@ function Place({
       >
         {title}
       </Text>
-      {kept > 0 ? <Text style={[font.meta, { color: palette.textMuted }]}>{kept}</Text> : null}
-      <Badge count={waiting} mention />
+      <Badge
+        count={count}
+        mention={waiting > 0}
+        label={kept > 0 ? t('drafts.count', { count }) : undefined}
+      />
     </Touchable>
   );
 }
@@ -70,7 +73,7 @@ export function HomePlaces({ account }: { account: AccountId }) {
   const drafts = useStore((s) => {
     const data = accountOf(s, account);
 
-    return data ? listedDrafts(data).length : 0;
+    return data ? listedDrafts(data, s.focusedTimeline).length : 0;
   });
 
   const threads = useStore((s) => {
