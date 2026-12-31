@@ -23,6 +23,8 @@ export interface ReceivedFiles {
 }
 
 export interface FileReceiverProps extends ViewProps {
+  /** iOS: leave the field’s standard text-only paste behaviour in place during an edit. */
+  textOnly?: boolean;
   onFiles?: (event: { nativeEvent: ReceivedFiles }) => void;
 }
 

@@ -676,7 +676,7 @@ export function Composer({ account, timelineKey, roomName }: ComposerProps) {
               </Text>
             </View>
           ) : (
-            <FileField onFiles={onFiles}>
+            <FileField onFiles={onFiles} textOnly={editing}>
               <TextInput
                 ref={field}
                 testID="composer-input"

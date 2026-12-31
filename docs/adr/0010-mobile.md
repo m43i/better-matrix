@@ -454,7 +454,12 @@ Date: 2026-11-16
   React Native's field takes text only, so a native module of the app's own
   (`modules/file-receiver`) wraps it: Android's `OnReceiveContentListener`, which also brings
   the GIFs and pictures a keyboard inserts, and iOS's `UITextPasteDelegate`, which UIKit asks
-  about pastes and drops alike. Each file is copied into the cache under its own name, off the
+  about pastes and drops alike. The iOS field explicitly accepts images for keyboard suggestions.
+  When the plain text field declines the native Paste command for an image, its wrapper answers
+  next in the responder chain. It checks only for the presence of images until Paste is chosen.
+  An image takes precedence over alternate text or a link on the same item. The original file
+  is kept when possible, with a PNG copy for an image supplied only as a `UIImage`.
+  Each file is copied into the cache under its own name, off the
   main thread and while the other app still allows it, then joins the draft as a picked one
   does. Text stays with the field, also when it comes with its document's address or as rich
   text. A file that can't be copied gives a notice. Nothing attaches to an edit.
