@@ -1,7 +1,7 @@
 import { detachedEngine } from '@better-matrix/matrix-native/client';
 import type { CallInfo, Command, IncomingCall } from '@better-matrix/matrix-native/types';
 
-import type { CallPermissions } from '../../engine/callMedia';
+import { type CallPermissions, installCallAudio } from '../../engine/callMedia';
 import {
   answerCall,
   callEffect,
@@ -83,13 +83,13 @@ beforeEach(() => {
 });
 
 describe('outgoing calls', () => {
-  function chat(participants: string[] = []) {
+  function chat(participants: string[] = [], via: CallInfo['via'] = 'Rtc') {
     const data = setup();
 
     const room = {
       ...roomSummary('!r', 'Grace', 'Direct'),
       dm_users: [GRACE],
-      call: { via: 'Rtc' as const, participants },
+      call: { via, participants },
     };
 
     data.engine.emit({ type: 'AccountAdded', data: summary(ADA) });
@@ -121,6 +121,25 @@ describe('outgoing calls', () => {
     expect(isCalling(store.getState().call)).toBe(false);
     engine.emit({ type: 'CallUpdated', data: call() });
     expect(isCalling(store.getState().call)).toBe(false);
+  });
+
+  it('should show and sound the outgoing call when startup discovery switches Direct to MatrixRTC', async () => {
+    const { store, engine } = chat([], 'Direct');
+    const play = jest.fn();
+    const stop = installCallAudio(store, jest.fn(), play);
+
+    try {
+      void startCall(store, ADA, '!r', true, access);
+      engine.emit({ type: 'CallUpdated', data: call({ phase: 'Connecting' }) });
+      await flush();
+      expect(isCalling(store.getState().call)).toBe(true);
+      engine.emit({ type: 'CallUpdated', data: call() });
+      await flush();
+      expect(isCalling(store.getState().call)).toBe(true);
+      expect(play.mock.calls).toEqual([['calling']]);
+    } finally {
+      stop();
+    }
   });
 
   it('joining an existing call should not start a new outgoing ring', () => {

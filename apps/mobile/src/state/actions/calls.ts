@@ -121,8 +121,9 @@ export function startCall(
     async (withVideo) => {
       const chat = room(store.getState(), account, roomId);
 
+      // Discovery can finish after the room summary. CallUpdated confirms the transport.
       const dialing =
-        chat?.call.via === 'Rtc' && directPartner(chat) && chat.call.participants.length === 0
+        chat && directPartner(chat) && chat.call.participants.length === 0
           ? { account, roomId, call: null }
           : null;
 
