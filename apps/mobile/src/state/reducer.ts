@@ -60,6 +60,7 @@ export function initialState(settings: Settings = DEFAULT_SETTINGS): State {
       ended: null,
       levels: {},
       rings: [],
+      dialing: null,
       devices: null,
       mediaError: null,
       view: initialCallView(),
@@ -895,9 +896,26 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
       const view = reconcileView(same ? state.call.view : initialCallView(), event.data);
       const aspects = same ? keptAspects(state.call.aspects, event.data) : {};
 
+      // MatrixRTC can be connected to the server while the other person is still ringing.
+      // Bind the start request to the first matching call, never to its replacement.
+      const { account, room_id, via, participants, phase, call } = event.data;
+      let { dialing } = state.call;
+
+      if (dialing && (!same || dialing.call === call)) {
+        const waiting =
+          via === 'Rtc' &&
+          dialing.account === account &&
+          dialing.roomId === room_id &&
+          (dialing.call === null || dialing.call === call) &&
+          participants.length === 0 &&
+          phase !== 'Reconnecting';
+
+        dialing = waiting ? { ...dialing, call } : null;
+      }
+
       return {
         ...state,
-        call: { ...state.call, current: event.data, ended: null, view, aspects },
+        call: { ...state.call, current: event.data, dialing, ended: null, view, aspects },
       };
     }
 
@@ -911,6 +929,7 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
         call: {
           ...state.call,
           current,
+          dialing: state.call.dialing?.call === call ? null : state.call.dialing,
           levels: current ? state.call.levels : {},
           view,
           aspects: current ? state.call.aspects : {},

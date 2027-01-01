@@ -1,7 +1,13 @@
 {
+  "mobile.calls.sounds": "Call sounds",
+  "mobile.calls.play_sounds": "Play call sounds",
+  "mobile.calls.sounds_hint": "Incoming calls ring. You also hear a tone when calling someone, when they pick up and when the call ends.",
+  "mobile.calls.calling": "Calling…",
   "mobile.calls.microphone_needed": "Calls need the microphone. Allow it in the system settings.",
   "mobile.calls.camera_needed": "Video needs the camera. Allow it in the system settings; the call starts without video.",
   "mobile.calls.minimize": "Back to the chat",
+  "mobile.calls.options": "Call options",
+  "mobile.calls.show_switch": "Shows the switch camera button",
   "mobile.calls.flip_camera": "Switch camera",
   "mobile.calls.audio_route": "Play the call on",
   "mobile.calls.route_iphone": "iPhone",

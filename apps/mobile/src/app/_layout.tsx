@@ -26,6 +26,7 @@ import { boot } from '../engine/boot';
 import { runningStore } from '../engine/notifications';
 import { t } from '../i18n';
 import { StoreProvider, useStore } from '../state/react';
+import { isCalling } from '../state/callView';
 import { callStageTitle } from '../state/selectors';
 import type { Store } from '../state/store';
 import { VerificationPrompt } from '../ui/accounts/VerificationPrompt';
@@ -59,7 +60,13 @@ function Routes({ scene }: { scene: SceneName | null }) {
   const started = useStore((s) => s.started);
   const restoring = useStore((s) => s.restoring.length > 0);
   const signedIn = useStore((s) => s.accounts.length > 0);
-  const callTitle = useStore(callStageTitle);
+
+  const callTitle = useStore((s) =>
+    isCalling(s.call)
+      ? t(s.call.current?.video ? 'call.card.video' : 'call.card.voice')
+      : callStageTitle(s),
+  );
+
   // Launch is over once the engine said what it restores and the first account (if any) is back.
   const ready = started && (signedIn || !restoring);
   useEffect(() => {

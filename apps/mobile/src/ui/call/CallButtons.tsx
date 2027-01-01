@@ -113,7 +113,15 @@ export function CallButtons({ account, roomId }: { account: AccountId; roomId: s
     case 'return':
       return (
         <View style={styles.row}>
-          <Pill testID="call-return" icon="call" label={t('call.return')} onPress={openStage} />
+          <IconButton
+            testID="call-return"
+            icon="call"
+            label={t('call.return')}
+            color={palette.onAccent}
+            background={palette.successFill}
+            size={36}
+            onPress={openStage}
+          />
           {video}
         </View>
       );

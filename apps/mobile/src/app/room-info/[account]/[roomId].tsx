@@ -147,6 +147,7 @@ export default function RoomInfoScreen() {
         {call.kind === 'none' ? null : (
           <QuickAction
             testID="info-call"
+            iconOnly={call.kind === 'return'}
             icon="call"
             label={
               call.kind === 'return'

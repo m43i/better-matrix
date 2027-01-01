@@ -1,29 +1,22 @@
-// The call's round controls (the desktop's `ui::call::controls`): microphone, camera (and
-// switching it), where the call plays (`audioRoutes`), chat, hang up on the full stage; the compact stage over the chat keeps
-// the microphone, camera and hang up small, and leads back to the full stage.
+// The full stage's toolbar keeps the microphone, camera, audio route, chat and hang up
+// within reach. Over chat it keeps the microphone, camera, return and hang up.
 
 import type { CallInfo } from '@better-matrix/matrix-native/types';
-import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
-import {
-  canRouteAudio,
-  canShowVideo,
-  cameraNames,
-  setAudioRoute,
-  useAudioRoutes,
-} from '../../engine/callMedia';
+import { canRouteAudio, canShowVideo, setAudioRoute, useAudioRoutes } from '../../engine/callMedia';
 import { t } from '../../i18n';
-import { hangUp, switchCamera, toggleCamera, toggleMicrophone } from '../../state/actions/calls';
+import { hangUp, toggleCamera, toggleMicrophone } from '../../state/actions/calls';
 import { useAppStore } from '../../state/react';
 import { Icon, type IconName } from '../icons';
 import { choose } from '../chooser';
 import { usePalette } from '../theme';
 import { routeIcon, routeLabel, tapRoute } from './audioRoutes';
+import { CallToolbar } from './CallToolbar';
 import { controls } from './stage';
 
 /** The size of a round control on the full stage, and on the compact one. */
-const CONTROL = 50;
+const CONTROL = 48;
 
 const SMALL = 36;
 
@@ -62,11 +55,10 @@ export function CallControls({
   };
 
   const { microphone, camera } = controls(info, canShowVideo());
-  const [cameras] = useState(cameraNames);
   const size = compact ? SMALL : CONTROL;
 
-  return (
-    <View style={[styles.controls, compact ? styles.compact : null]} testID="call-controls">
+  const buttons = (
+    <View style={[styles.controls, compact ? styles.compact : null]} collapsable={false}>
       <Control
         testID="call-mic"
         icon={microphone.on ? 'mic' : 'micOff'}
@@ -83,16 +75,6 @@ export function CallControls({
           on={camera.on}
           size={size}
           onPress={() => void toggleCamera(store)}
-        />
-      ) : null}
-      {!compact && camera.on && cameras.length > 1 ? (
-        <Control
-          testID="call-flip"
-          icon="flipCamera"
-          label={t('mobile.calls.flip_camera')}
-          on
-          size={size}
-          onPress={() => void switchCamera(store)}
         />
       ) : null}
       {!compact && canRouteAudio() && audio.routes.length > 1 ? (
@@ -126,6 +108,7 @@ export function CallControls({
         />
       ) : null}
       <Pressable
+        android_ripple={{ color: palette.hover }}
         testID="call-hang-up"
         accessibilityRole="button"
         accessibilityLabel={t('call.hang_up')}
@@ -137,6 +120,12 @@ export function CallControls({
       >
         <Icon name="hangUp" size={size * 0.48} color="#ffffff" />
       </Pressable>
+    </View>
+  );
+
+  return (
+    <View testID="call-controls" style={compact ? undefined : styles.dock}>
+      <CallToolbar>{buttons}</CallToolbar>
     </View>
   );
 }
@@ -162,6 +151,7 @@ function Control({
   return (
     <Pressable
       testID={testID}
+      android_ripple={{ color: palette.hover }}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: !on }}
@@ -169,8 +159,7 @@ function Control({
       style={({ pressed }) => [
         round(size),
         {
-          backgroundColor: on ? palette.surface : palette.text,
-          borderColor: palette.divider,
+          backgroundColor: on ? 'transparent' : palette.text,
           opacity: pressed ? 0.8 : 1,
         },
       ]}
@@ -187,19 +176,12 @@ function round(size: number) {
     borderRadius: size / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   } as const;
 }
 
 const styles = StyleSheet.create({
-  controls: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-  },
-  compact: { flexWrap: 'nowrap', gap: 8, paddingVertical: 0, paddingHorizontal: 0 },
+  dock: { alignItems: 'center', paddingVertical: 12 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  compact: { gap: 2 },
 });

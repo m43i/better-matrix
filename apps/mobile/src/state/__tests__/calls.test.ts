@@ -18,6 +18,8 @@ import {
   toggleCamera,
   toggleMicrophone,
 } from '../actions/calls';
+import { roomSummary, summary, GRACE } from '../../test/fixtures';
+import { isCalling } from '../callView';
 import { camera } from '../callLayout';
 import { Store } from '../store';
 
@@ -78,6 +80,63 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 beforeEach(() => {
   known = { microphone: true, camera: true };
   asked = { microphone: true, camera: true };
+});
+
+describe('outgoing calls', () => {
+  function chat(participants: string[] = []) {
+    const data = setup();
+
+    const room = {
+      ...roomSummary('!r', 'Grace', 'Direct'),
+      dm_users: [GRACE],
+      call: { via: 'Rtc' as const, participants },
+    };
+
+    data.engine.emit({ type: 'AccountAdded', data: summary(ADA) });
+    data.engine.emit({
+      type: 'RoomsUpdated',
+      data: { account: ADA, list: { rooms: [room], spaces: [], invitations: [] } },
+    });
+
+    return data;
+  }
+
+  it('should wait for a person after joining the server, only until they first arrive', () => {
+    const { store, engine } = chat();
+    void startCall(store, ADA, '!r', true, access);
+    engine.emit({ type: 'CallUpdated', data: call({ phase: 'Connecting' }) });
+    expect(isCalling(store.getState().call)).toBe(true);
+    engine.emit({ type: 'CallUpdated', data: call() });
+    expect(isCalling(store.getState().call)).toBe(true);
+
+    const participant = {
+      key: GRACE,
+      person: ring.caller,
+      camera: null,
+      screen: null,
+      muted: false,
+    };
+
+    engine.emit({ type: 'CallUpdated', data: call({ participants: [participant] }) });
+    expect(isCalling(store.getState().call)).toBe(false);
+    engine.emit({ type: 'CallUpdated', data: call() });
+    expect(isCalling(store.getState().call)).toBe(false);
+  });
+
+  it('joining an existing call should not start a new outgoing ring', () => {
+    const { store, engine } = chat([GRACE]);
+    void startCall(store, ADA, '!r', true, access);
+    engine.emit({ type: 'CallUpdated', data: call({ phase: 'Connecting' }) });
+    expect(isCalling(store.getState().call)).toBe(false);
+  });
+
+  it('a failed start should leave no outgoing invite for a later call', async () => {
+    const { store, finish, sent } = chat();
+    const done = startCall(store, ADA, '!r', true, access);
+    finish(sent[0]!.request, 'failed');
+    await done;
+    expect(store.getState().call.dialing).toBeNull();
+  });
 });
 
 describe('starting a call', () => {

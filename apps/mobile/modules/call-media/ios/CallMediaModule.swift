@@ -5,6 +5,7 @@ import ExpoModulesCore
 /// session itself; this routes it and runs the camera.
 public class CallMediaModule: Module {
   private let camera = CallCamera()
+  private var cue: AVAudioPlayer?
   private var routeObserver: NSObjectProtocol?
 
   public func definition() -> ModuleDefinition {
@@ -25,6 +26,17 @@ public class CallMediaModule: Module {
     OnStopObserving {
       if let observer = self.routeObserver { NotificationCenter.default.removeObserver(observer) }
       self.routeObserver = nil
+    }
+
+    OnDestroy {
+      self.cue?.stop()
+      self.cue = nil
+    }
+
+    Function("playCallCue") { (wave: Data?) in
+      self.cue?.stop()
+      self.cue = wave.flatMap { try? AVAudioPlayer(data: $0) }
+      self.cue?.play()
     }
 
     Function("prepare") { () -> Bool in

@@ -194,6 +194,8 @@ export interface Notice {
 export interface CallState {
   /** The call under way. */
   current: CallInfo | null;
+  /** A new outgoing MatrixRTC direct chat, from StartCall until someone joins or the ring expires. */
+  dialing: { account: AccountId; roomId: string; call: number | null } | null;
   /** Why the last call ended, until the user dismisses it. */
   ended: { account: AccountId; roomId: string; reason: CallEnd } | null;
   /** Who is speaking how loudly (0–255), by participant key ("" for the user). */

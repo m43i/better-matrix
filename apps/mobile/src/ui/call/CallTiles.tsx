@@ -9,7 +9,6 @@
 import type { CallInfo } from '@better-matrix/matrix-native/types';
 import { type ReactNode, useLayoutEffect, useMemo, useState } from 'react';
 import {
-  Animated,
   type LayoutChangeEvent,
   PanResponder,
   type PanResponderInstance,
@@ -19,6 +18,16 @@ import {
   View,
 } from 'react-native';
 
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+
+import { useCamera } from '../../engine/callMedia';
 import { CallVideoView } from '../../../modules/call-media';
 import { t } from '../../i18n';
 import {
@@ -26,6 +35,7 @@ import {
   pageCall,
   pinCallTile,
   setCallStrip,
+  switchCamera,
   toggleCallFit,
 } from '../../state/actions/calls';
 import {
@@ -40,21 +50,22 @@ import {
   callVideo,
   clampStrip,
   planCall,
+  isCalling,
+  outgoingPlan,
   showsFullVideo,
   withStrip,
 } from '../../state/callView';
 import { fillsStage, nearestCorner, type Reserve } from '../../state/phoneCallPlan';
 import type { Store } from '../../state/store';
 import { useAppStore, useStore } from '../../state/react';
-import { account as accountOf } from '../../state/selectors';
+import { account as accountOf, directPartner, room } from '../../state/selectors';
 import { font } from '../../theme/palette';
 import { offers } from '../a11y';
-import { Avatar, avatarRadius } from '../Avatar';
+import { Avatar } from '../Avatar';
 import { IconButton } from '../components';
 import { Icon } from '../icons';
 import { usePalette } from '../theme';
-import { describeTile, type Tile } from './stage';
-import type { HeardCall } from './useCallAudio';
+import { describeTile, switchableSelf, type Tile } from './stage';
 
 /** The size of a face on a voice call's stage, at most. */
 const FACE = 96;
@@ -77,18 +88,22 @@ export function useCallPlan(
   const [dragged, preview] = useState<number | null>(null);
   const aspects = useStore((s) => s.call.aspects);
 
+  const calling = useStore((s) => !compact && isCalling(s.call));
+
   const planned = useMemo(
     () =>
-      planCall(
-        info,
-        dragged === null ? view : withStrip(view, dragged),
-        size,
-        speaker,
-        compact,
-        aspects,
-        phone,
-      ),
-    [info, view, dragged, size, speaker, compact, aspects, phone],
+      calling
+        ? outgoingPlan(info, view, size, aspects)
+        : planCall(
+            info,
+            dragged === null ? view : withStrip(view, dragged),
+            size,
+            speaker,
+            compact,
+            aspects,
+            phone,
+          ),
+    [calling, info, view, dragged, size, speaker, compact, aspects, phone],
   );
 
   const onLayout = (event: LayoutChangeEvent) => {
@@ -106,7 +121,8 @@ export function CallTiles({
   view,
   planned,
   size,
-  heard,
+  flip = false,
+  showControls = true,
   compact,
   onLayout,
   preview,
@@ -117,7 +133,8 @@ export function CallTiles({
   view: CallView;
   planned: CallPlan;
   size: [number, number];
-  heard: HeardCall;
+  flip?: boolean;
+  showControls?: boolean;
   compact: boolean;
   onLayout: (event: LayoutChangeEvent) => void;
   preview: (strip: number | null) => void;
@@ -135,6 +152,17 @@ export function CallTiles({
   useLayoutEffect(() => swipe.update(planned), [swipe, planned]);
   const aspects = useStore((s) => s.call.aspects);
 
+  const camera = useCamera();
+
+  const oneToOne = useStore(
+    (s) => info.via === 'Direct' || !!directPartner(room(s, info.account, info.room_id)),
+  );
+
+  const self = flip && !compact ? switchableSelf(planned, size) : undefined;
+  const [expanded, setOpened] = useState(false);
+
+  if (expanded && !self) setOpened(false);
+
   const pin = view.layout.type === 'Focus' ? view.layout.pin : null;
 
   return (
@@ -147,11 +175,24 @@ export function CallTiles({
       {planned.tiles.map((placed) => {
         const tile = describeTile(info, placed.key);
         const pinIt = video ? () => pinCallTile(store, placed.key) : undefined;
-        const press = onTilePress ?? pinIt;
-        const Place = phone && placed.inset ? SelfViewPlace : PlacedView;
+        const ownPreview = placed === self;
+
+        const press = ownPreview
+          ? () => setOpened(!expanded)
+          : expanded
+            ? () => setOpened(false)
+            : (onTilePress ?? pinIt);
+
+        const Place = tile.own && placed.inset ? SelfViewPlace : PlacedView;
 
         return (
-          <Place key={tileId(placed.key)} placed={placed} size={size}>
+          <Place
+            key={tileId(placed.key)}
+            placed={placed}
+            size={size}
+            expanded={ownPreview && expanded && oneToOne && info.participants.length <= 1}
+            draggable={phone && placed.inset}
+          >
             {video ? (
               <VideoTile
                 info={info}
@@ -161,21 +202,21 @@ export function CallTiles({
                 inset={placed.inset}
                 bleed={phone && fillsStage(placed.rect, size)}
                 full={showsFullVideo(info, view, placed.key, aspects, phone)}
-                speaking={heard.speaking.has(tile.speaker) && !tile.screen}
+                mirror={tile.own && !camera?.startsWith('back')}
+                expanded={ownPreview ? expanded : undefined}
+                onFlip={() => {
+                  setOpened(false);
+                  void switchCamera(store);
+                }}
+                showControls={showControls}
                 pinned={pin !== null && sameTile(pin, placed.key)}
                 compact={compact}
                 phone={phone}
                 onPress={press}
-                onLongPress={phone && onTilePress ? pinIt : undefined}
+                onLongPress={phone || ownPreview ? pinIt : undefined}
               />
             ) : (
-              <VoiceTile
-                info={info}
-                tile={tile}
-                rect={placed.rect}
-                speaking={heard.speaking.has(tile.speaker)}
-                onPress={onTilePress}
-              />
+              <VoiceTile info={info} tile={tile} rect={placed.rect} onPress={onTilePress} />
             )}
           </Place>
         );
@@ -197,6 +238,8 @@ interface PlaceProps {
   placed: PlacedTile;
   size: [number, number];
   children: ReactNode;
+  expanded: boolean;
+  draggable: boolean;
 }
 
 function PlacedView({ placed, children }: PlaceProps) {
@@ -207,30 +250,71 @@ function PlacedView({ placed, children }: PlaceProps) {
   );
 }
 
-/** How far a finger moves before a press on the self-view becomes a drag. */
-const DRAG = 6;
-
-/**
- * The self-view floating over a phone's stage: it follows a drag and, let go, snaps to the corner
- * nearest where it was dropped (FaceTime's picture in picture). A tap still reaches the tile.
- */
-function SelfViewPlace({ placed, size, children }: PlaceProps) {
+/** The preview grows towards the inside of the stage, keeping its corner clear of the bars.
+ * Dragging and scaling share one transform so the enlarged part also takes taps. */
+function SelfViewPlace({ placed, size, expanded, draggable, children }: PlaceProps) {
   const store = useAppStore();
   const [x, y, w, h] = placed.rect;
-  const [drag] = useState(() => new SelfViewDrag(store, { rect: placed.rect, size }));
-  useLayoutEffect(() => drag.update({ rect: placed.rect, size }), [drag, placed.rect, size]);
+  const left = x + w / 2 < size[0] / 2;
+  const top = y + h / 2 < size[1] / 2;
+  const still = useReducedMotion();
+  const dx = useSharedValue(0);
+  const dy = useSharedValue(0);
+  const zoom = expanded ? 1.22 : 1;
+
+  const transform = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: dx.get() },
+      { translateY: dy.get() },
+      {
+        scale: still
+          ? zoom
+          : withSpring(zoom, { duration: 400, dampingRatio: 1, overshootClamping: true }),
+      },
+    ],
+  }));
+
+  const drop = (horizontal: number, vertical: number) => {
+    moveSelfView(store, nearestCorner([x + w / 2 + horizontal, y + h / 2 + vertical], size));
+    dx.set(0);
+    dy.set(0);
+  };
+
+  const pan = Gesture.Pan()
+    .enabled(draggable)
+    .minDistance(6)
+    .onUpdate((event) => {
+      dx.set(event.translationX);
+      dy.set(event.translationY);
+    })
+    .onFinalize((event, success) => {
+      if (success) scheduleOnRN(drop, event.translationX, event.translationY);
+      else {
+        dx.set(0);
+        dy.set(0);
+      }
+    });
 
   return (
-    <Animated.View
-      testID="call-self-view"
-      style={[
-        styles.selfView,
-        { left: x, top: y, width: w, height: h, transform: drag.offset.getTranslateTransform() },
-      ]}
-      {...drag.responder.panHandlers}
-    >
-      {children}
-    </Animated.View>
+    <GestureDetector gesture={pan}>
+      <Animated.View
+        testID="call-self-view"
+        style={[
+          styles.selfView,
+          {
+            left: x,
+            top: y,
+            width: w,
+            height: h,
+            zIndex: 1,
+            transformOrigin: [left ? 0 : w, top ? 0 : h, 0],
+          },
+          transform,
+        ]}
+      >
+        {children}
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
@@ -246,7 +330,10 @@ function VideoTile({
   inset,
   bleed,
   full,
-  speaking,
+  mirror,
+  expanded,
+  onFlip,
+  showControls,
   pinned,
   compact,
   phone,
@@ -262,7 +349,10 @@ function VideoTile({
   bleed: boolean;
   /** Full video (the whole frame) rather than filling the tile. */
   full: boolean;
-  speaking: boolean;
+  mirror: boolean;
+  expanded?: boolean;
+  onFlip: () => void;
+  showControls: boolean;
   pinned: boolean;
   compact: boolean;
   phone: boolean;
@@ -273,8 +363,19 @@ function VideoTile({
   const palette = usePalette();
   const [, , w, h] = rect;
   const video = tile.video;
+
   // A fit button on a tile too small to see it would cover the face.
-  const fit = !tile.screen && video !== null && !compact && !inset && w >= 120 && h >= 80;
+  const fit =
+    !expanded &&
+    showControls &&
+    !bleed &&
+    !tile.screen &&
+    video !== null &&
+    !compact &&
+    !inset &&
+    w >= 120 &&
+    h >= 80;
+
   const face = Math.min(Math.max(Math.min(w, h) * 0.4, 24), bleed ? 128 : 72);
 
   const focus = t('call.focus_on', { name: tile.name });
@@ -289,8 +390,14 @@ function VideoTile({
         testID={`call-${tile.key}`}
         accessibilityRole={onPress ? 'button' : 'text'}
         accessibilityLabel={tile.muted ? `${tile.name}, ${t('call.muted')}` : tile.name}
-        accessibilityHint={onPress && !onLongPress ? hint : undefined}
-        accessibilityState={{ selected: pinned }}
+        accessibilityHint={
+          expanded === false
+            ? t('mobile.calls.show_switch')
+            : onPress && !onLongPress
+              ? hint
+              : undefined
+        }
+        accessibilityState={{ selected: pinned, expanded }}
         {...(onLongPress ? offers({ longpress: { label: focus, run: onLongPress } }) : null)}
         disabled={!onPress && !onLongPress}
         onPress={onPress}
@@ -310,11 +417,11 @@ function VideoTile({
             key={`${info.call}-${video}`}
             video={video}
             contain={full}
-            mirror={tile.own}
+            mirror={mirror}
             style={StyleSheet.absoluteFill}
           />
         ) : null}
-        {w >= 72 && !bleed && !(phone && inset) ? (
+        {w >= 72 && !bleed && !expanded && !(phone && inset) ? (
           <View style={[styles.tileLabel, { maxWidth: Math.max(w - 20, 0) }]}>
             <Text style={[font.meta, styles.white]} numberOfLines={1}>
               {tile.name}
@@ -322,13 +429,20 @@ function VideoTile({
             {tile.muted ? <Icon name="micOff" size={12} color="#ffffff" /> : null}
           </View>
         ) : null}
-        {speaking ? (
-          <View
-            pointerEvents="none"
-            style={[styles.tileRing, bleed ? styles.bleed : null, { borderColor: palette.accent }]}
-          />
-        ) : null}
       </Pressable>
+      {expanded ? (
+        <View style={styles.flip}>
+          <IconButton
+            testID="call-flip"
+            icon="flipCamera"
+            label={t('mobile.calls.flip_camera')}
+            color="#ffffff"
+            background="#00000099"
+            size={40}
+            onPress={onFlip}
+          />
+        </View>
+      ) : null}
       {fit ? (
         <View style={styles.fit}>
           <IconButton
@@ -346,21 +460,16 @@ function VideoTile({
   );
 }
 
-/** How far the speaking ring sits outside the face: its padding and border. */
-const RING_INSET = 6;
-
-/** A voice call's face, with a ring while they speak. */
+/** A voice call's face. */
 function VoiceTile({
   info,
   tile,
   rect,
-  speaking,
   onPress,
 }: {
   info: CallInfo;
   tile: Tile;
   rect: PlacedTile['rect'];
-  speaking: boolean;
   onPress?: () => void;
 }) {
   const palette = usePalette();
@@ -376,23 +485,7 @@ function VoiceTile({
       accessibilityRole={onPress ? 'button' : 'text'}
       style={styles.face}
     >
-      <View
-        style={[
-          styles.faceRing,
-          // The avatar's own corners, grown by the ring's padding and border so they run parallel.
-          { borderRadius: avatarRadius(size) + RING_INSET },
-          speaking
-            ? {
-                borderColor: palette.accent,
-                shadowColor: palette.accent,
-                shadowOpacity: 0.55,
-                elevation: 8,
-              }
-            : { borderColor: 'transparent', shadowOpacity: 0 },
-        ]}
-      >
-        <TileAvatar info={info} tile={tile} size={size} />
-      </View>
+      <TileAvatar info={info} tile={tile} size={size} />
       <View style={[styles.faceName, { maxWidth: Math.min(w, 160) }]}>
         <Text style={[font.bodyStrong, { color: palette.text, flexShrink: 1 }]} numberOfLines={1}>
           {tile.name}
@@ -491,7 +584,9 @@ class CallSwipe {
   ) {
     this.responder = PanResponder.create({
       onMoveShouldSetPanResponder: (_, gesture) =>
-        Math.abs(gesture.dx) > 16 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+        this.planned.pages > 1 &&
+        Math.abs(gesture.dx) > 16 &&
+        Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
       onPanResponderRelease: (_, gesture) => {
         if (Math.abs(gesture.dx) >= SWIPE && this.planned.pages > 1)
           pageCall(store, this.planned, gesture.dx < 0);
@@ -501,44 +596,6 @@ class CallSwipe {
 
   update(planned: CallPlan): void {
     this.planned = planned;
-  }
-}
-
-interface SelfViewPosition {
-  rect: PlacedTile['rect'];
-  size: [number, number];
-}
-
-/** The self-view follows the finger natively; let go, its centre picks the nearest corner. */
-class SelfViewDrag {
-  readonly offset = new Animated.ValueXY();
-
-  readonly responder: PanResponderInstance;
-
-  constructor(
-    store: Store,
-    private position: SelfViewPosition,
-  ) {
-    this.responder = PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > DRAG || Math.abs(g.dy) > DRAG,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderMove: Animated.event([null, { dx: this.offset.x, dy: this.offset.y }], {
-        useNativeDriver: false,
-      }),
-      onPanResponderRelease: (_, g) => {
-        const [x, y, w, h] = this.position.rect;
-        moveSelfView(
-          store,
-          nearestCorner([x + w / 2 + g.dx, y + h / 2 + g.dy], this.position.size),
-        );
-        this.offset.setValue({ x: 0, y: 0 });
-      },
-      onPanResponderTerminate: () => this.offset.setValue({ x: 0, y: 0 }),
-    });
-  }
-
-  update(position: SelfViewPosition): void {
-    this.position = position;
   }
 }
 
@@ -675,22 +732,8 @@ const styles = StyleSheet.create({
   },
   white: { color: '#ffffff', flexShrink: 1 },
   fit: { position: 'absolute', top: 6, right: 6 },
-  tileRing: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: 14,
-    borderWidth: 2.5,
-  },
+  flip: { position: 'absolute', bottom: 6, right: 6 },
   face: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
-  faceRing: {
-    borderWidth: 3,
-    padding: RING_INSET - 3,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 0 },
-  },
   faceName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   divider: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   paging: {

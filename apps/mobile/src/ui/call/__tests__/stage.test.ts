@@ -229,6 +229,12 @@ describe('nextCamera', () => {
     expect(nextCamera(['front', 'back'], 'back')).toBe('front');
   });
 
+  it('should skip extra lenses on a phone with both front and rear cameras', () => {
+    const cameras = ['front', 'front 2', 'back', 'back 2'];
+    expect(nextCamera(cameras, 'front')).toBe('back');
+    expect(nextCamera(cameras, 'back')).toBe('front');
+  });
+
   it('should have nothing to switch to without cameras', () => {
     expect(nextCamera([], null)).toBeNull();
   });

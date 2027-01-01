@@ -91,6 +91,17 @@ describe('the self-view', () => {
     expect([x, y]).toEqual([MARGIN, MARGIN]);
   });
 
+  it('should keep the top right corner below the header and inside the landscape cutout', () => {
+    const [x, y, w] = selfViewRect(SIDEWAYS, 16 / 9, 'topRight', {
+      ...CONTROLS,
+      top: 72,
+      right: 48,
+    });
+
+    expect(x + w).toBeCloseTo(SIDEWAYS[0] - 48 - MARGIN);
+    expect(y).toBe(72 + MARGIN);
+  });
+
   it('should lie down for a camera filming sideways', () => {
     const [, , w, h] = selfViewRect(SIDEWAYS, 16 / 9, 'bottomRight', NO_RESERVE);
     expect(w).toBeGreaterThan(h);
@@ -117,6 +128,28 @@ describe('the user’s camera shape', () => {
 });
 
 describe('groups', () => {
+  it('a grid should keep its controls inside the safe area on both sides', () => {
+    const reserve = { ...CONTROLS, top: 60, left: 44, right: 32 };
+
+    const grid = planPhoneCall(
+      [tile(camera('a')), self],
+      SIDEWAYS,
+      { type: 'Grid' },
+      null,
+      0,
+      'bottomRight',
+      reserve,
+    );
+
+    for (const {
+      rect: [x, y, w],
+    } of grid.tiles) {
+      expect(x).toBeGreaterThanOrEqual(reserve.left);
+      expect(x + w).toBeLessThanOrEqual(SIDEWAYS[0] - reserve.right);
+      expect(y).toBeGreaterThanOrEqual(reserve.top);
+    }
+  });
+
   it('two others should split the stage top and bottom', () => {
     const planned = plan([tile(camera('a')), tile(camera('b')), self]);
     const [a, b] = [rectOf(planned, camera('a')), rectOf(planned, camera('b'))];

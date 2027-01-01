@@ -1,7 +1,7 @@
-// Who is speaking and who has speaker focus, followed from the store's levels for whichever
+// Who has speaker focus, followed from the store's levels for whichever
 // stage shows (full or compact). One follower per store, so going between the stage and the chat
 // keeps the speaker; it resets when another call starts. The levels come every 100 ms, but the
-// stage redraws only when the speaking rings or speaker focus change (`hearCall`).
+// stage redraws only when speaker focus changes (`hearCall`).
 
 import { useSyncExternalStore } from 'react';
 
@@ -9,25 +9,16 @@ import { type CallAudio, focusedSpeaker, hearCall, initialCallAudio } from '../.
 import { useAppStore } from '../../state/react';
 import type { Store } from '../../state/store';
 
-export interface HeardCall {
-  /** Who is speaking now, by participant key ("" for the user). */
-  speaking: ReadonlySet<string>;
-  /** The remote participant with speaker focus, for Focus without a pin. */
-  speaker: string | null;
-}
-
-const QUIET: HeardCall = { speaking: new Set(), speaker: null };
-
 class Follower {
   private audio: CallAudio = initialCallAudio();
   private call: number | null = null;
-  private heard: HeardCall = QUIET;
+  private speaker: string | null = null;
   private listeners = new Set<() => void>();
   private stop: (() => void) | null = null;
 
   constructor(private readonly store: Store) {}
 
-  snapshot = (): HeardCall => this.heard;
+  snapshot = () => this.speaker;
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -84,10 +75,7 @@ class Follower {
   }
 
   private publish(): void {
-    this.heard = {
-      speaking: new Set(this.audio.speaking),
-      speaker: focusedSpeaker(this.audio.focus),
-    };
+    this.speaker = focusedSpeaker(this.audio.focus);
 
     for (const listener of this.listeners) listener();
   }
@@ -95,8 +83,8 @@ class Follower {
 
 const followers = new WeakMap<Store, Follower>();
 
-/** Who speaks, and who has speaker focus, in the call under way. */
-export function useCallAudio(): HeardCall {
+/** Who has speaker focus in the call under way. */
+export function useCallAudio(): string | null {
   const store = useAppStore();
   let follower = followers.get(store);
 

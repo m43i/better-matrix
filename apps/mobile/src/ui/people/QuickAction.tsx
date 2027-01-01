@@ -11,6 +11,7 @@ export function QuickAction({
   icon,
   label,
   onPress,
+  iconOnly = false,
   danger = false,
   active,
   testID,
@@ -18,6 +19,7 @@ export function QuickAction({
   icon: IconName;
   label: string;
   onPress: () => void;
+  iconOnly?: boolean;
   danger?: boolean;
   /** Whether what it opens is open, for one that opens something below it. */
   active?: boolean;
@@ -50,9 +52,11 @@ export function QuickAction({
       >
         <Icon name={icon} size={22} color={color} />
       </View>
-      <Text style={[font.meta, { color }]} numberOfLines={1}>
-        {label}
-      </Text>
+      {iconOnly ? null : (
+        <Text style={[font.meta, { color }]} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
     </Pressable>
   );
 }

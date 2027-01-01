@@ -77,13 +77,13 @@ export default function NotificationsScreen() {
         />
       </ListSection>
       <ListSection
-        title={t('settings.ring')}
-        footer={ringSound ? t('settings.ring_on_hint') : ringOffHint}
+        title={t('mobile.calls.sounds')}
+        footer={ringSound ? t('mobile.calls.sounds_hint') : ringOffHint}
       >
         <ListRow
           testID="ring-sound"
           icon="call"
-          title={t('settings.ring_on')}
+          title={t('mobile.calls.play_sounds')}
           toggle={{ value: ringSound, onChange: (on) => updateSettings(store, { ringSound: on }) }}
         />
       </ListSection>

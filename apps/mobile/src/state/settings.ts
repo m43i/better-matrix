@@ -35,7 +35,7 @@ export interface Settings {
   showMaps: boolean;
   /** Show a card for the first link in a message. */
   showLinkPreviews: boolean;
-  /** Ring aloud for incoming calls. */
+  /** Ring for incoming calls and play calling, pickup and hangup sounds. */
   ringSound: boolean;
   /** The account last on screen, to come back to. */
   lastAccount: string | null;

@@ -50,6 +50,24 @@ describe('installCallAudio', () => {
     expect(routes).toEqual(['false false', 'true false']);
   });
 
+  it('a replacement call should get its own default even without a gap', async () => {
+    const { engine, routes } = setup();
+    engine.emit({ type: 'CallUpdated', data: call() });
+    await flush();
+    engine.emit({ type: 'CallUpdated', data: call({ call: 2, video: true }) });
+    await flush();
+    expect(routes).toEqual(['false false', 'true false', 'true true']);
+  });
+
+  it('an upgrade to video should preserve the current route', async () => {
+    const { engine, routes } = setup();
+    engine.emit({ type: 'CallUpdated', data: call() });
+    await flush();
+    engine.emit({ type: 'CallUpdated', data: call({ video: true, camera: 4 }) });
+    await flush();
+    expect(routes).toEqual(['false false', 'true false']);
+  });
+
   it("a call's end should end the phone's call audio", async () => {
     const { engine, routes } = setup();
     engine.emit({ type: 'CallUpdated', data: call() });
@@ -79,7 +97,16 @@ describe('startRoute', () => {
   });
 
   it('a call should stay on a connected headset', () => {
-    expect(startRoute([PHONE, SPEAKER, AIRPODS], true)).toBeNull();
+    expect(startRoute([PHONE, SPEAKER, AIRPODS], true, 'phone')).toBe(AIRPODS.id);
+  });
+
+  it('a voice call should keep the active headset when several are paired', () => {
+    const wired = { ...AIRPODS, id: 'wired' };
+    expect(startRoute([PHONE, SPEAKER, wired, AIRPODS], false, AIRPODS.id)).toBe(AIRPODS.id);
+  });
+
+  it('voice on a tablet without an earpiece should use the speaker', () => {
+    expect(startRoute([SPEAKER], false)).toBe('speaker');
   });
 });
 
@@ -113,5 +140,118 @@ describe('sameRoutes', () => {
         { routes: [phone, speaker, headset], current: 'phone' },
       ),
     ).toBe(false);
+  });
+});
+
+describe('call sounds', () => {
+  const grace = {
+    key: 'grace',
+    person: { id: '@grace:x', name: 'Grace', avatar: null },
+    camera: null,
+    screen: null,
+    muted: false,
+  };
+
+  function listen() {
+    const { engine } = detachedEngine();
+    const store = new Store(engine);
+    const set = jest.fn();
+    const play = jest.fn();
+    const stop = installCallAudio(store, set, play);
+
+    const update = (change: Partial<CallInfo>) => {
+      engine.emit({ type: 'CallUpdated', data: call(change) });
+      jest.runAllTicks();
+    };
+
+    const end = () => {
+      engine.emit({
+        type: 'CallEnded',
+        data: { account: ADA, room_id: '!r', call: 1, reason: { type: 'Declined' } },
+      });
+      jest.runAllTicks();
+    };
+
+    return { store, set, play, stop, update, end };
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('should stop the outgoing pulse as soon as the peer answers', () => {
+    const { update, play, stop } = listen();
+    update({ via: 'Direct', phase: 'Calling', participants: [grace] });
+    jest.advanceTimersByTime(4000);
+    update({ via: 'Direct', phase: 'Connecting', participants: [grace] });
+    jest.advanceTimersByTime(8000);
+    expect(play.mock.calls).toEqual([['calling'], ['calling'], [null]]);
+    stop();
+  });
+
+  it('should play pickup only once when another person connects, including after a reconnect or camera change', () => {
+    const { update, play, stop } = listen();
+    update({});
+    expect(play).not.toHaveBeenCalled();
+    update({ participants: [grace] });
+    update({ phase: 'Reconnecting' });
+    update({ participants: [grace], camera: 2 });
+    update({});
+    update({ participants: [grace] });
+    expect(play.mock.calls).toEqual([['pickup']]);
+    stop();
+  });
+
+  it('should finish the hangup sound before releasing the call route', () => {
+    const { update, play, set, end, stop } = listen();
+    update({ phase: 'Calling' });
+    end();
+    expect(play).toHaveBeenLastCalledWith('hangup');
+    expect(set).toHaveBeenLastCalledWith(true, false);
+    jest.advanceTimersByTime(500);
+    expect(set).toHaveBeenLastCalledWith(false, false);
+    expect(jest.getTimerCount()).toBe(0);
+    stop();
+  });
+
+  it('a delayed release should never reset the next call’s route', () => {
+    const { update, set, end, stop } = listen();
+    update({});
+    end();
+    update({ call: 2, video: true });
+    jest.advanceTimersByTime(500);
+    expect(set).toHaveBeenLastCalledWith(true, true);
+    stop();
+  });
+
+  it('a MatrixRTC invitation should turn into quiet waiting after thirty seconds', () => {
+    const { store, update, play, stop } = listen();
+    store.update((s) => ({
+      ...s,
+      call: { ...s.call, dialing: { call: null, account: ADA, roomId: '!r' } },
+    }));
+    update({ phase: 'Connecting' });
+    update({});
+    expect(play.mock.calls).toEqual([['calling']]);
+    jest.advanceTimersByTime(30_000);
+    expect(store.getState().call.dialing).toBeNull();
+    expect(store.getState().call.current).not.toBeNull();
+    expect(play).toHaveBeenLastCalledWith(null);
+    expect(jest.getTimerCount()).toBe(0);
+    stop();
+  });
+
+  it('turning off ring sounds should stop the pulse and silence subsequent cues', () => {
+    const { store, update, play, end, stop } = listen();
+    update({ phase: 'Calling' });
+    store.update((s) => ({ ...s, settings: { ...s.settings, ringSound: false } }));
+    jest.advanceTimersByTime(9000);
+    update({ participants: [grace] });
+    end();
+    expect(play.mock.calls).toEqual([['calling'], [null]]);
+    stop();
   });
 });

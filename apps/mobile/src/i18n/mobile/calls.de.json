@@ -1,7 +1,13 @@
 {
+  "mobile.calls.sounds": "Anruftöne",
+  "mobile.calls.play_sounds": "Anruftöne abspielen",
+  "mobile.calls.sounds_hint": "Eingehende Anrufe klingeln. Du hörst auch einen Ton, wenn du jemanden anrufst, die Person abhebt oder das Gespräch endet.",
+  "mobile.calls.calling": "Wird angerufen…",
   "mobile.calls.microphone_needed": "Anrufe brauchen das Mikrofon. Erlaube es in den Systemeinstellungen.",
   "mobile.calls.camera_needed": "Video braucht die Kamera. Erlaube sie in den Systemeinstellungen; der Anruf beginnt ohne Video.",
   "mobile.calls.minimize": "Zurück zum Chat",
+  "mobile.calls.options": "Anrufoptionen",
+  "mobile.calls.show_switch": "Zeigt die Taste zum Wechseln der Kamera",
   "mobile.calls.flip_camera": "Kamera wechseln",
   "mobile.calls.audio_route": "Anruf wiedergeben über",
   "mobile.calls.route_iphone": "iPhone",

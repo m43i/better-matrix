@@ -1225,6 +1225,24 @@ export const scenes = {
     events: [{ type: 'CallUpdated', data: callGallery(2) }],
     routes: [routes.call()],
   },
+  'call-outgoing': {
+    about: 'Calling Grace with a live self-view before she picks up',
+    events: [
+      {
+        type: 'CallUpdated',
+        data: {
+          ...callInfo(true),
+          room_id: DM_GRACE,
+          phase: 'Calling',
+          via: 'Direct',
+          participants: callInfo(true)
+            .participants.slice(0, 1)
+            .map((p) => ({ ...p, camera: null, screen: null })),
+        },
+      },
+    ],
+    routes: [routes.call()],
+  },
   'call-one-to-one': {
     about: 'A one-to-one video call on phones: her upright video fills the stage, yours floats',
     events: callOneToOne(),

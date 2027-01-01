@@ -12,7 +12,8 @@ import type {
 } from '@better-matrix/matrix-native/types';
 
 import { t } from '../../i18n';
-import type { CallTile } from '../../state/callLayout';
+import type { CallPlan, CallTile } from '../../state/callLayout';
+import { fillsStage } from '../../state/phoneCallPlan';
 import { callVideo, participantOf, videoOf } from '../../state/callView';
 
 /** What the stage says above the people, while the call isn't simply under way. */
@@ -36,8 +37,6 @@ export const showsVideo = callVideo;
 export interface Tile {
   /** Stable for the call: the element key. */
   key: string;
-  /** The participant key its levels come under ("" for the user). */
-  speaker: string;
   name: string;
   /** The video it shows, when there is one. */
   video: number | null;
@@ -46,7 +45,7 @@ export interface Tile {
   /** Whose face it falls back to; `null` for the user. */
   person: CallParticipant['person'] | null;
   muted: boolean;
-  /** The user's own camera: mirrored. */
+  /** The user's own camera. */
   own: boolean;
 }
 
@@ -57,7 +56,6 @@ export function describeTile(info: CallInfo, tile: CallTile): Tile {
 
   return {
     key: `${tile.screen ? 'screen' : 'tile'}-${tile.participant === '' ? 'you' : tile.participant}`,
-    speaker: tile.screen ? '' : tile.participant,
     name: tile.screen ? t('call.screen_of', { name }) : name,
     video: videoOf(info, tile),
     screen: tile.screen,
@@ -151,10 +149,25 @@ export function stoppedNotice(media: MediaToggle): string {
 // Who is speaking: the speaking hold lives with speaker focus (`state/callView`).
 export { hear, type LoudAt, SPEAKING_HOLD_MS, SPEAKING_LEVEL } from '../../state/callView';
 
-/** The camera after `current` among `names` (the first when `current` isn't one of them). */
-export function nextCamera(names: string[], current: string | null): string | null {
-  if (names.length === 0) return null;
-  const at = current === null ? 0 : names.indexOf(current);
+/** The preview can reveal a switch button unless it is hidden, too small or already full screen. */
+export function switchableSelf(plan: CallPlan, size: [number, number]) {
+  return plan.tiles.find(
+    ({ key, rect }) =>
+      key.participant === '' &&
+      !key.screen &&
+      rect[2] >= 48 &&
+      rect[3] >= 48 &&
+      !fillsStage(rect, size),
+  );
+}
 
-  return names[(at + 1) % names.length] ?? null;
+/** Flip between front and rear even when Android lists several lenses per side. */
+export function nextCamera(names: string[], current: string | null): string | null {
+  if (names.length < 2) return null;
+  const active = current ?? names[0];
+
+  if (names.includes('front') && names.includes('back'))
+    return active?.startsWith('back') ? 'front' : 'back';
+
+  return names[(names.indexOf(active ?? '') + 1) % names.length] ?? null;
 }

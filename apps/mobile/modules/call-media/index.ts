@@ -27,6 +27,8 @@ export interface CallMediaModule {
   stopCamera(): void;
   /** Puts the phone in (or out of) call audio: echo cancellation, the call's volume. */
   setAudioActive(active: boolean): void;
+  /** Replace the local sound on the call output (16 kHz mono PCM WAV), or stop it. */
+  playCallCue(wave: Uint8Array | null): void;
   /** The routes there are now: the earpiece (phones), the loudspeaker, each headset. */
   audioRoutes(): AudioRoute[];
   /** The route playing now, by its ID. */

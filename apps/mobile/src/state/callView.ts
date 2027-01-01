@@ -26,8 +26,16 @@ import {
   ownAspect,
   type PhoneTile,
   planPhoneCall,
+  selfViewRect,
   type Reserve,
 } from './phoneCallPlan';
+
+import type { CallState } from './types';
+
+/** Direct calls have their own calling phase. MatrixRTC reports its connection to the server. */
+export function isCalling({ current, dialing }: CallState): boolean {
+  return current !== null && (current.phase === 'Calling' || dialing?.call === current.call);
+}
 
 export const DEFAULT_STRIP = 0.24;
 
@@ -126,6 +134,24 @@ export function callTiles(info: CallInfo, view: CallView, aspects: Aspects = {})
   ];
 
   return [...screens, ...cameras].map((key) => ({ key, aspect: aspectOf(info, key, aspects) }));
+}
+
+/** Only the local preview floats over the outgoing call's name and picture. */
+export function outgoingPlan(
+  info: CallInfo,
+  view: CallView,
+  size: [number, number],
+  aspects: Aspects,
+): CallPlan {
+  const tiles = [];
+
+  if (view.showSelf && info.camera !== null) {
+    const aspect = ownAspect(aspects[info.camera], size);
+    const rect = selfViewRect(size, aspect, view.selfCorner, { top: 0, bottom: 0, paging: false });
+    tiles.push({ key: camera(''), rect, inset: true });
+  }
+
+  return { tiles, page: 0, pages: tiles.length, divider: null, stripBeside: false };
 }
 
 /**
@@ -305,7 +331,7 @@ export function paged(view: CallView, planned: CallPlan, forward: boolean): Call
 /** Loudness (0 to 255) from which someone counts as speaking: the desktop's 0.06. */
 export const SPEAKING_LEVEL = Math.ceil(0.06 * 255);
 
-/** How long someone still counts as speaking after going quiet (ms), so rings don't flicker. */
+/** How long someone still counts as speaking after going quiet (ms), to keep focus through pauses. */
 export const SPEAKING_HOLD_MS = 400;
 
 /** How long someone must stay the loudest speaker (ms) to take focus. */
@@ -344,7 +370,7 @@ export function hear(loudAt: LoudAt, levels: Record<string, number>, now: number
   return { loudAt: next, speaking: Object.keys(next).sort() };
 }
 
-/** Switching focus needs sustained speech; the speaking rings stay responsive. */
+/** Switching focus needs sustained speech. */
 export type SpeakerFocus =
   | { type: 'Idle' }
   | { type: 'Steady'; key: string }
@@ -389,19 +415,16 @@ export function heardSpeaker(
 /** What the stage follows of everyone's loudness. */
 export interface CallAudio {
   loudAt: LoudAt;
-  /** Who is speaking now, by participant key, sorted. */
-  speaking: string[];
   focus: SpeakerFocus;
 }
 
 export function initialCallAudio(): CallAudio {
-  return { loudAt: {}, speaking: [], focus: { type: 'Idle' } };
+  return { loudAt: {}, focus: { type: 'Idle' } };
 }
 
 /**
  * Takes everyone's loudness (0 to 255) at `now`. The candidate for focus is the loudest unmuted
- * remote participant speaking; a speaker who left loses focus. `changed` when the speaking rings
- * or the focused speaker changed, which is all the stage shows of it.
+ * remote participant speaking; a speaker who left loses focus. `changed` when the focused speaker changes.
  */
 export function hearCall(
   audio: CallAudio,
@@ -410,7 +433,6 @@ export function hearCall(
   now: number,
 ): AudioUpdate {
   const heard = hear(audio.loudAt, levels, now);
-  const ringsChanged = heard.speaking.join('\n') !== audio.speaking.join('\n');
   const speaking = new Set(heard.speaking);
   let candidate: string | null = null;
   let loudest = -1;
@@ -430,7 +452,7 @@ export function hearCall(
   const focus = heardSpeaker(left ? { type: 'Idle' } : audio.focus, candidate, now);
 
   return {
-    audio: { loudAt: heard.loudAt, speaking: heard.speaking, focus: focus.focus },
-    changed: ringsChanged || focus.changed || left,
+    audio: { loudAt: heard.loudAt, focus: focus.focus },
+    changed: focus.changed || left,
   };
 }

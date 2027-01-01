@@ -1008,8 +1008,8 @@ than a state event (`calls::sticky`). Read alongside state memberships. See
 
 **Call stage**
 : What a room shows in place of its timeline during its call: faces (voice) or the video grid,
-over the call glow, with the controls. It can share the room pane with chat; on phones it is a
-full-screen modal over the app.
+with the controls. On desktop it has a call glow and can share the room pane with chat.
+On phones it is a full-screen modal over the app.
 
 **Call layout**
 : How the call stage arranges its surfaces: Auto chooses a gallery, one-to-one view or shared
@@ -1066,6 +1066,10 @@ shape. See [ADR 0010](adr/0010-mobile.md).
 : A native view on phones that shows one call video (`CallVideoView`, by `VideoId`); the engine
 draws its frames straight into it, never through JavaScript. See
 [ADR 0010](adr/0010-mobile.md).
+
+**Calling tone**
+: The soft pulse the caller hears on mobile while waiting for an answer. It does not confirm
+that the other phone has received the invitation.
 
 **Ring**
 : A call ringing for the user (`Event::IncomingCall`), shown as a card until answered, declined

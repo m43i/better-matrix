@@ -24,10 +24,12 @@ export type Corner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
 export const DEFAULT_CORNER: Corner = 'bottomRight';
 
 /**
- * What the stage keeps clear of, in points from its top and bottom: the floating controls (or
+ * What the stage keeps clear of, in points from its edges: the floating controls (or
  * the home indicator while they hide). The self-view floats clear of it; tiles stop at it.
  */
 export interface Reserve {
+  left?: number;
+  right?: number;
   top: number;
   bottom: number;
   /** Whether the paging row shows above the controls (they show) once the stage pages. */
@@ -101,6 +103,8 @@ export function selfViewRect(
 ): Rect {
   const [w, h] = size;
   const ratio = Number.isFinite(aspect) && aspect > 0 ? aspect : UPRIGHT;
+  const start = (reserve.left ?? 0) + MARGIN;
+  const end = w - (reserve.right ?? 0) - MARGIN;
   const top = reserve.top + MARGIN;
   const bottom = h - reserve.bottom - MARGIN;
   const longest = Math.min(Math.max(Math.min(w, h) * 0.4, 112), 200);
@@ -108,12 +112,18 @@ export function selfViewRect(
   const room = Math.max(Math.min(bottom - top, h) / 3, 0);
   let width = ratio < 1 ? longest * ratio : longest;
   let height = ratio < 1 ? longest : longest / ratio;
-  const shrink = Math.min(1, room / Math.max(height, 1), w / 3 / Math.max(width, 1));
+
+  const shrink = Math.min(
+    1,
+    room / Math.max(height, 1),
+    Math.max(end - start, 0) / 3 / Math.max(width, 1),
+  );
+
   width *= shrink;
   height *= shrink;
   const left = corner === 'topLeft' || corner === 'bottomLeft';
   const above = corner === 'topLeft' || corner === 'topRight';
-  const x = left ? MARGIN : w - MARGIN - width;
+  const x = left ? start : end - width;
   const y = above ? top : bottom - height;
 
   return [Math.max(x, 0), Math.min(Math.max(y, 0), Math.max(h - height, 0)), width, height];
@@ -295,7 +305,14 @@ function planStage(
     return emptyPlan();
 
   // Tiles stop at the controls; one person alone reaches under them.
-  const bounds: Rect = [0, reserve.top, w, Math.max(h - reserve.top - reserve.bottom, 0)];
+  const left = reserve.left ?? 0;
+
+  const bounds: Rect = [
+    left,
+    reserve.top,
+    Math.max(w - left - (reserve.right ?? 0), 0),
+    Math.max(h - reserve.top - reserve.bottom, 0),
+  ];
 
   if (layout.type === 'Grid') return phoneGrid(tiles, bounds, page);
   const own = tiles.find((tile) => sameTile(tile.key, camera('')));

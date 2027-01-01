@@ -9,6 +9,7 @@ import {
   askCallPermissions,
   type CallPermissions,
   cameraNames,
+  currentCamera,
   knownPermissions,
   prepareCallMedia,
 } from '../../engine/callMedia';
@@ -28,6 +29,7 @@ import {
 import type { Corner } from '../phoneCallPlan';
 import { addNotice } from '../reducer';
 import type { CommandFailed } from '../requests';
+import { directPartner, room } from '../selectors';
 import type { Store } from '../store';
 import type { State } from '../types';
 
@@ -116,8 +118,27 @@ export function startCall(
   return whenReady(
     store,
     video,
-    (withVideo) =>
-      dispatch(store, { type: 'StartCall', data: { account, room_id: roomId, video: withVideo } }),
+    async (withVideo) => {
+      const chat = room(store.getState(), account, roomId);
+
+      const dialing =
+        chat?.call.via === 'Rtc' && directPartner(chat) && chat.call.participants.length === 0
+          ? { account, roomId, call: null }
+          : null;
+
+      store.update((s) => ({ ...s, call: { ...s.call, dialing } }));
+
+      const started = await attempt(store, {
+        type: 'StartCall',
+        data: { account, room_id: roomId, video: withVideo },
+      });
+
+      if (!started && dialing) {
+        store.update((s) =>
+          s.call.dialing === dialing ? { ...s, call: { ...s.call, dialing: null } } : s,
+        );
+      }
+    },
     () => Promise.resolve(),
     access,
   );
@@ -148,6 +169,9 @@ export function answerCall(
   access: CallAccess = callAccess,
 ): Promise<boolean> {
   store.update(withoutRing(account, roomId));
+  store.update((s) =>
+    s.call.dialing?.call === null ? { ...s, call: { ...s.call, dialing: null } } : s,
+  );
 
   return whenReady(
     store,
@@ -213,15 +237,11 @@ export function toggleCamera(store: Store, access: CallAccess = callAccess): Pro
   return known ? go(known) : access.ask(true).then(go);
 }
 
-/** The camera the user switched to, by name; `null` while it's the phone's default. */
-let camera: string | null = null;
-
 /** Switches to the phone's next camera (front, back, …), for this call and the next. */
 export function switchCamera(store: Store): Promise<void> {
-  const next = nextCamera(cameraNames(), camera);
+  const next = nextCamera(cameraNames(), currentCamera());
 
   if (next === null) return Promise.resolve();
-  camera = next;
 
   return dispatch(store, { type: 'ChooseCallDevice', data: { kind: 'Camera', id: next } });
 }

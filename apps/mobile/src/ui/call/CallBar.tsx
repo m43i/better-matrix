@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { t } from '../../i18n';
 import { hangUp, toggleMicrophone } from '../../state/actions/calls';
+import { isCalling } from '../../state/callView';
 import { useAppStore, useStore } from '../../state/react';
 import { room as roomOf } from '../../state/selectors';
 import { font } from '../../theme/palette';
@@ -17,6 +18,7 @@ export function CallBar() {
   const openStage = useOpenStage();
   const palette = usePalette();
   const call = useStore((s) => s.call.current);
+  const calling = useStore((s) => isCalling(s.call));
 
   // Where the call is, unless that is another account's room: no tab names those.
   const name = useStore((s) => {
@@ -47,7 +49,9 @@ export function CallBar() {
       >
         <View style={[styles.dot, { backgroundColor: palette.success }]} />
         <View style={styles.text}>
-          <Text style={[font.navStrong, { color: palette.text }]}>{t('call.in_call')}</Text>
+          <Text style={[font.navStrong, { color: palette.text }]}>
+            {t(calling ? 'mobile.calls.calling' : 'call.in_call')}
+          </Text>
           {name !== null ? (
             <Text style={[font.meta, { color: palette.textMuted }]} numberOfLines={1}>
               {name}

@@ -41,8 +41,8 @@ function Compact({ info }: { info: CallInfo }) {
   const palette = usePalette();
   const { width } = useWindowDimensions();
   const view = useStore((s) => s.call.view);
-  const heard = useCallAudio();
-  const { planned, size, onLayout, preview } = useCallPlan(info, view, heard.speaker, true);
+  const speaker = useCallAudio();
+  const { planned, size, onLayout, preview } = useCallPlan(info, view, speaker, true);
   const video = showsVideo(info);
   // A 16:9 surface across the phone, kept short enough to leave the chat its room.
   const height = video ? Math.min(Math.max(((width - 24) * 9) / 16, 150), 220) : VOICE;
@@ -64,7 +64,6 @@ function Compact({ info }: { info: CallInfo }) {
           view={view}
           planned={planned}
           size={size}
-          heard={heard}
           compact
           onLayout={onLayout}
           preview={preview}

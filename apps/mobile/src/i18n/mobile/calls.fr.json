@@ -1,7 +1,13 @@
 {
+  "mobile.calls.sounds": "Sons des appels",
+  "mobile.calls.play_sounds": "Activer les sons des appels",
+  "mobile.calls.sounds_hint": "Les appels entrants sonnent. Vous entendez aussi une tonalité quand vous appelez quelqu’un, quand la personne décroche et à la fin de l’appel.",
+  "mobile.calls.calling": "Appel en cours…",
   "mobile.calls.microphone_needed": "Les appels ont besoin du micro. Autorisez-le dans les réglages du système.",
   "mobile.calls.camera_needed": "La vidéo a besoin de la caméra. Autorisez-la dans les réglages du système ; l’appel commence sans vidéo.",
   "mobile.calls.minimize": "Retour à la discussion",
+  "mobile.calls.options": "Options d’appel",
+  "mobile.calls.show_switch": "Affiche le bouton pour changer de caméra",
   "mobile.calls.flip_camera": "Changer de caméra",
   "mobile.calls.audio_route": "Écouter l’appel sur",
   "mobile.calls.route_iphone": "iPhone",

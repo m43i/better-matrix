@@ -13,6 +13,7 @@ import {
   initialCallAudio,
   initialCallView,
   keptAspects,
+  outgoingPlan,
   paged,
   planCall,
   plannedVideos,
@@ -72,19 +73,19 @@ function listen(call: CallInfo, heard: Array<[number, Record<string, number>]>):
 const SIZE: [number, number] = [800, 450];
 
 describe('speaking', () => {
-  it('someone starting to speak should change the view', () => {
+  it('speech below the focus hold should leave the stage still', () => {
     const call = info([person('a', null)]);
     const first = hearCall(initialCallAudio(), { a: 200 }, call.participants, 0);
     const second = hearCall(first.audio, { a: 180 }, call.participants, 0);
     const third = hearCall(second.audio, { a: 0 }, call.participants, SPEAKING_HOLD_MS);
-    expect([first.changed, second.changed, third.changed]).toEqual([true, false, true]);
+    expect([first.changed, second.changed, third.changed]).toEqual([false, false, false]);
   });
 
-  it('a pause between words should not stop the speaking ring', () => {
+  it('a pause between words should keep the same candidate', () => {
     const call = info([person('a', null)]);
     const first = hearCall(initialCallAudio(), { a: 200 }, call.participants, 0);
     const pause = hearCall(first.audio, { a: 0 }, call.participants, 100);
-    expect([pause.changed, pause.audio.speaking]).toEqual([false, ['a']]);
+    expect(pause.audio.focus).toEqual(first.audio.focus);
   });
 });
 
@@ -333,4 +334,12 @@ describe('video shapes', () => {
     const aspects = { 1: 0.5 };
     expect(keptAspects(aspects, info([person('grace', 1)]))).toBe(aspects);
   });
+});
+
+it('an outgoing video call should show only a floating camera preview', () => {
+  const call = info([person('grace', null)], { camera: 4 });
+  const view = initialCallView();
+  const plan = outgoingPlan(call, view, [390, 640], { 4: 9 / 16 });
+  expect(plan.tiles).toEqual([{ key: camera(''), inset: true, rect: expect.any(Array) }]);
+  expect(outgoingPlan(call, toggledSelf(view), [390, 640], {}).tiles).toEqual([]);
 });

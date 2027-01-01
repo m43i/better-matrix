@@ -19,7 +19,11 @@ export function announce(text: string): void {
 /** A switch in the system's accessibility settings, followed as it changes. */
 function useSetting(
   ask: () => Promise<boolean>,
-  change: 'screenReaderChanged' | 'darkerSystemColorsChanged' | 'highTextContrastChanged',
+  change:
+    | 'screenReaderChanged'
+    | 'darkerSystemColorsChanged'
+    | 'highTextContrastChanged'
+    | 'reduceTransparencyChanged',
 ): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -48,6 +52,13 @@ export function useScreenReader(): boolean {
 }
 
 const IOS = Platform.OS === 'ios';
+
+const reduceTransparency = () => AccessibilityInfo.isReduceTransparencyEnabled();
+
+/** Whether iOS asks for opaque backgrounds in place of glass. */
+export function useReduceTransparency(): boolean {
+  return useSetting(reduceTransparency, 'reduceTransparencyChanged');
+}
 
 const contrast = () =>
   IOS
