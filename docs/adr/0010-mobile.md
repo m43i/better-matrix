@@ -725,7 +725,9 @@ Date: 2026-11-16
     `engine/callSounds` generates mono PCM locally. The module plays it through the current
     call output (AudioTrack on Android, AVAudioPlayer on iOS) and keeps that output until
     the hangup sound finishes, unless another call takes over. The native player releases
-    the route even if backgrounding the app suspends JavaScript timers.
+    the route even if backgrounding the app suspends JavaScript timers. On iOS the
+    module holds one balanced activation on libwebrtc's shared audio session until the
+    last cue ends. When the class is unavailable it uses AVAudioSession directly.
   - _Audio route:_ communication mode while a call runs (`AudioManager` on Android, the
     `voiceChat` session on iOS). A call starts on a connected headset, else the earpiece for
     voice and the loudspeaker for video. The app picks once per call number. Upgrading
@@ -1111,8 +1113,10 @@ Date: 2026-11-16
 - iOS is configured but can only be built and checked on a Mac. It needs iOS 17 or later
   (`ios.deploymentTarget`, the push extension and the `call-media` pod), so the iOS 17 capture
   APIs are used without fallbacks.
-- Calls on phones, still open: the Kotlin and Swift of `call-media` were written without a
-  Gradle or Xcode build here, so the first device build may need fixes. iOS also needs the
+- Calls on phones, still open: Android's debug build and native audio teardown were
+  checked on an emulator. Verify headset changes on physical phones. On an iPhone check
+  calling tone volume and that the full hangup cue plays for Direct, MatrixRTC and
+  CallKit-answered calls, especially when the system ends the audio session. iOS needs the
   engine's static library to export the `bm_*` symbols to the module's pod (the header is
   `MatrixCallMedia.h`) and `-ObjC` for libwebrtc's categories, and CallKit / Android's
   `ConnectionService` and a foreground service so calls survive the app going to the

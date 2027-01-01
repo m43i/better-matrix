@@ -8,6 +8,8 @@ public class CallMediaModule: Module {
   private let audioLock = NSLock()
   private var cue: AVAudioPlayer?
   private var ending = false
+  private enum Activation { case webRTC, system }
+  private var activation: Activation?
   private var routeObserver: NSObjectProtocol?
 
   // The native timer runs even when React Native suspends JavaScript. Only the player
@@ -17,7 +19,15 @@ public class CallMediaModule: Module {
     cue = nil
     if ending {
       ending = false
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      switch activation {
+      case .webRTC:
+        _ = BMSetWebRTCAudioActive(false)
+      case .system:
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      case nil:
+        break
+      }
+      activation = nil
       CallAudioRoutes.forget()
     }
   }
@@ -43,7 +53,10 @@ public class CallMediaModule: Module {
     }
 
     OnDestroy {
-      self.audioLock.withLock { self.stopCue() }
+      self.audioLock.withLock {
+        self.ending = true
+        self.stopCue()
+      }
     }
 
     Function("playCallCue") { (wave: Data?) in
@@ -81,9 +94,16 @@ public class CallMediaModule: Module {
         self.ending = !active
         if active {
           self.stopCue()
+          guard self.activation == nil else { return }
           let session = AVAudioSession.sharedInstance()
           try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .allowBluetoothA2DP])
-          try? session.setActive(true)
+          // Hold a balanced activation through hangup. The engine can drop its own
+          // activation immediately after CallEnded, while our cue is still playing.
+          if BMSetWebRTCAudioActive(true) {
+            self.activation = .webRTC
+          } else if (try? session.setActive(true)) != nil {
+            self.activation = .system
+          }
         } else if self.cue == nil {
           self.stopCue()
         }

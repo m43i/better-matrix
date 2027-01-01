@@ -149,7 +149,9 @@ export function setCallAudio(active: boolean, video: boolean): void {
   const current = CallMedia.audioRoute();
   const start = startRoute(CallMedia.audioRoutes(), video, current);
 
-  if (start !== null && start !== current) CallMedia.setAudioRoute(start);
+  // The speaker reading can still describe the previous session during activation.
+  // Request its override even when the phone already reports the loudspeaker.
+  if (start !== null && (start === 'speaker' || start !== current)) CallMedia.setAudioRoute(start);
   refreshRoutes();
 }
 

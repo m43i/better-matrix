@@ -15,3 +15,6 @@ void bm_video_detach(uint64_t token);
 bool bm_camera_frame_nv12(uint32_t width, uint32_t height, uint32_t rotation, const uint8_t *y, uint32_t stride_y,
                           const uint8_t *uv, uint32_t stride_uv);
 void bm_camera_lost(void);
+
+// Balance a call's activation on libwebrtc's shared session, when linked.
+bool BMSetWebRTCAudioActive(bool active);

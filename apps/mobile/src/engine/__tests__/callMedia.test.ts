@@ -4,7 +4,8 @@ import type { CallInfo } from '@better-matrix/matrix-native/types';
 import { Store } from '../../state/store';
 import { ADA } from '../../test/fixtures';
 import type { AudioRoute } from '../../../modules/call-media';
-import { installCallAudio, sameRoutes, startRoute } from '../callMedia';
+import * as native from '../../../modules/call-media';
+import { installCallAudio, sameRoutes, setCallAudio, startRoute } from '../callMedia';
 
 function call(change: Partial<CallInfo> = {}): CallInfo {
   return {
@@ -86,6 +87,33 @@ const PHONE: AudioRoute = { id: 'phone', kind: 'phone', name: null };
 const SPEAKER: AudioRoute = { id: 'speaker', kind: 'speaker', name: null };
 
 const AIRPODS: AudioRoute = { id: 'bt-1', kind: 'headset', name: 'AirPods' };
+
+it('a video call should apply the speaker override even when the previous route reads speaker', () => {
+  const setAudioRoute = jest.fn();
+
+  const fake = {
+    setAudioActive: jest.fn(),
+    addListener: () => ({ remove: jest.fn() }),
+    audioRoute: () => 'speaker',
+    audioRoutes: () => [PHONE, SPEAKER],
+    setAudioRoute,
+    cameras: () => [],
+    startCamera: jest.fn(),
+    stopCamera: jest.fn(),
+    prepare: () => true,
+    playCallCue: jest.fn(),
+  };
+
+  const replaced = jest.replaceProperty(native, 'CallMedia', fake);
+
+  try {
+    setCallAudio(true, true);
+    expect(setAudioRoute).toHaveBeenCalledWith('speaker');
+  } finally {
+    setCallAudio(false, false);
+    replaced.restore();
+  }
+});
 
 describe('startRoute', () => {
   it('a video call should start on the loudspeaker', () => {
