@@ -124,8 +124,8 @@ const UNKNOWN: u8 = 0;
 const SHOWN: u8 = 1;
 const HIDDEN: u8 = 2;
 
-/// Starts the watcher: every [`CHECK_INTERVAL`] it asks whether a host shows the icon and,
-/// once [`Watch`] calls it lost, marks it and wakes the app. Dropping the sender stops it.
+/// Checks the icon every [`CHECK_INTERVAL`] and wakes the app when it first shows or
+/// [`Watch`] calls it lost. Dropping the sender stops the watcher.
 fn watch(
     tray: &rune::Tray,
     app: AppHandle<State>,
@@ -155,8 +155,10 @@ fn watch(
             let seen = rune.and(host.as_ref().map_or(Seen::Unsure, linux::Host::check));
             #[cfg(not(target_os = "linux"))]
             let seen = rune;
-            if seen == Seen::Shown {
+            if seen == Seen::Shown && !watch.ever_shown {
                 confirmed.store(true, Ordering::Relaxed);
+                // The first close question may already be on screen.
+                app.wake();
             }
             if watch.lost(seen, Instant::now()) {
                 lost.store(true, Ordering::Relaxed);

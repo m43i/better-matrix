@@ -268,8 +268,8 @@ pub struct Settings {
     /// The custom format last applied, kept while a preset shows names, for choosing Custom
     /// again.
     pub custom_names: CustomNameFormat,
-    /// Keep the app running in the system tray when its window closes.
-    pub close_to_tray: bool,
+    /// None until the first main window close or an explicit choice in General.
+    pub close_to_tray: Option<bool>,
     /// Play GIFs linked from Giphy, Tenor, Imgur and X. Loading them contacts those sites.
     pub show_link_gifs: bool,
     /// Links show a preview card (through the homeserver).
@@ -352,7 +352,7 @@ impl Default for Settings {
             system_accent: true,
             name_format: NameFormat::AsSet,
             custom_names: CustomNameFormat::default(),
-            close_to_tray: true,
+            close_to_tray: None,
             show_link_gifs: true,
             show_link_previews: true,
             show_maps: true,

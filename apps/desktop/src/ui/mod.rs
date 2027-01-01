@@ -103,10 +103,22 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         base = base.child(el().key("titlebar-drag").absolute(0.0, 0.0).w_full().h(TOP_BAR_HEIGHT).window_drag());
     }
 
+    let mut root = el().key("root").w_full().h_full();
+    // The keymap's shortcuts, wherever focus is: bubbled up from it to here.
+    for shortcut in Shortcut::ALL {
+        root = root.on_action_id(shortcut.id(), move |s: &mut State, _| s.shortcut(shortcut));
+    }
+    let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
     let warning = match &s.secret_storage {
-        SecretStorage::Checking => return base.child(backdrop::behind(s, restoring(&p), p.dark, &p)),
-        SecretStorage::Blocked(problem, _) => {
-            return base.child(backdrop::behind(s, sign_in::storage_problem(problem, &p), p.dark, &p));
+        // Before the keychain is ready, only the quit dialog belongs over the launch screen.
+        SecretStorage::Checking | SecretStorage::Blocked(..) => {
+            let front = if let SecretStorage::Blocked(problem, _) = &s.secret_storage {
+                sign_in::storage_problem(problem, &p)
+            } else {
+                restoring(&p)
+            };
+            root = root.child(base.child(backdrop::behind(s, front, p.dark, &p)));
+            return with_exit_prompt(root, s, window, &p);
         }
         SecretStorage::Secure(None) => None,
         SecretStorage::Secure(Some(dir)) => Some(tf!("secrets.leftovers", path = dir.display())),
@@ -115,7 +127,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let account = s.active_account();
     // A room window (ADR 0005) shows its room alone: no rail, top bar or sidebar.
     let (modal, preview) = (s.modal_here(), s.preview_here());
-    let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
     let right = account.and_then(|account| {
         s.active_room_id().and_then(|id| account.room(id))?;
         if s.side.is_some() { Some(Pane::SidePanel) } else { s.active_thread().map(|_| Pane::Thread) }
@@ -180,11 +191,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if plaintext {
         banner_height += cx.layout_size(PLAINTEXT_BAR).map_or(0.0, |size| size[1]);
     }
-    let mut root = el().key("root").w_full().h_full().child(base.child(body.child(content)));
-    // The keymap's shortcuts, wherever focus is: bubbled up from it to here.
-    for shortcut in Shortcut::ALL {
-        root = root.on_action_id(shortcut.id(), move |s: &mut State, _| s.shortcut(shortcut));
-    }
+    root = root.child(base.child(body.child(content)));
     let panels = match (&s.popover, account) {
         (Some(Popover::AccountSwitcher), _) => {
             let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
@@ -372,8 +379,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         _ => (corner, None),
     };
     if let Some(dialog) = dialog {
-        // A dialog stays inside the window, its content scrolling when the window is short.
-        let window = cx.layout_size("root").unwrap_or([1200.0, 760.0]);
         // The theme editor opens over the themes it is made among, dimmed under it.
         // Inert: Tab and presses stay in the editor, so nothing under it can close it.
         // Its delete confirmation too, which goes back to it.
@@ -389,24 +394,11 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             ))
         });
         root = root.child(
-            el().key("modal-layer")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .center()
-                .modal(false, State::close_modal)
+            modal_layer("modal-layer", State::close_modal)
                 .children(behind)
-                // A stray press beside the theme editor would lose a theme half made: only its
-                // own Cancel, close button and Escape close it.
+                // A stray press beside the theme editor would lose a theme half made.
                 .child(settings::backdrop(!editing))
-                // A press inside the dialog that nothing in it takes stays there, rather than
-                // reaching the backdrop behind and closing it.
-                .child(
-                    dialog
-                        .max_w((window[0] - 16.0).max(280.0))
-                        .max_h((window[1] - 48.0).max(200.0))
-                        .on_press(|_: &mut State| {}),
-                )
+                .child(fit_dialog(dialog, window))
                 .children(dialog_corner),
         );
     }
@@ -427,7 +419,28 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if let (Some(drag), Some(account)) = (&s.dragging, account) {
         root = root.child(sidebar::drag_ghost(s, drag, account, &p));
     }
-    root
+    with_exit_prompt(root, s, window, &p)
+}
+
+/// A quit request can arrive over another dialog. Preserve the form and its owner.
+fn with_exit_prompt(root: El, s: &State, window: [f32; 2], p: &Palette) -> El {
+    let Some(prompt) = s.exit_prompt else { return root };
+    let dialog = confirm::exit(prompt, s.call.is_some(), p);
+    root.child(
+        modal_layer("exit-layer", State::cancel_exit)
+            .child(settings::backdrop(false).key("exit-backdrop").on_press(State::cancel_exit))
+            .child(fit_dialog(dialog, window)),
+    )
+}
+
+fn modal_layer(key: &'static str, dismiss: fn(&mut State)) -> El {
+    el().key(key).absolute(0.0, 0.0).w_full().h_full().center().modal(false, dismiss)
+}
+
+/// A dialog stays inside the window, its content scrolling when the window is short.
+/// Keep a press inside the dialog from reaching the backdrop.
+fn fit_dialog(dialog: El, window: [f32; 2]) -> El {
+    dialog.max_w((window[0] - 16.0).max(280.0)).max_h((window[1] - 48.0).max(200.0)).on_press(|_: &mut State| {})
 }
 
 /// The launch screen while saved accounts are signed back in.

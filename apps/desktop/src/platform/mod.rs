@@ -480,12 +480,17 @@ impl Shell {
     /// Whether closing the window leaves the app reachable through the tray: a host shows it
     /// (showing it first if it isn't up).
     pub fn tray_ready(&mut self) -> bool {
+        self.show_tray();
+        self.tray_shown()
+    }
+
+    /// The watcher's last verdict, without attempting to register another icon.
+    pub fn tray_shown(&self) -> bool {
         #[cfg(test)]
         if self.app.is_none() {
             return self.tray_stub;
         }
-        self.show_tray();
-        !self.tray_lost() && self.tray.as_ref().is_some_and(tray::Tray::seen)
+        self.tray.as_ref().is_some_and(|tray| tray.seen() && !tray.unavailable())
     }
 
     /// Headless, a tray shows from now on.
@@ -775,7 +780,7 @@ const ZOOM: &str = "zoom";
 const INTERFACE_FONT: &str = "interface_font";
 const MONOSPACE_FONT: &str = "monospace_font";
 const SYSTEM_ACCENT: &str = "system_accent";
-const CLOSE_TO_TRAY: &str = "close_to_tray";
+const CLOSE_TO_TRAY: &str = "close_to_tray_choice";
 /// Before the name format: on showed "Last, First" names as "First, Last".
 const REVERSE_DISPLAY_NAMES: &str = "reverse_display_names";
 const NAME_FORMAT: &str = "name_format";
@@ -896,7 +901,10 @@ pub fn load_settings(prefs: &Prefs) -> Settings {
         interface_font: prefs.get::<String>(INTERFACE_FONT),
         monospace_font: prefs.get::<String>(MONOSPACE_FONT),
         system_accent: prefs.get::<bool>(SYSTEM_ACCENT).unwrap_or(true),
-        close_to_tray: prefs.get::<bool>(CLOSE_TO_TRAY).unwrap_or(true),
+        // Older releases wrote true on every settings save. Only false proves a choice.
+        close_to_tray: prefs
+            .get::<bool>(CLOSE_TO_TRAY)
+            .or_else(|| prefs.get::<bool>("close_to_tray").filter(|enabled| !enabled)),
         name_format: load_name_format(prefs, &custom_names),
         custom_names,
         show_link_gifs: prefs.get::<bool>(LINK_GIFS).unwrap_or(true),

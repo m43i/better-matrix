@@ -1,12 +1,43 @@
-//! The confirmation dialog for actions that can't be undone.
+//! Confirmation dialogs for quitting and for actions that can't be undone.
 
 use rune::{El, col, text};
 
 use super::components::{ButtonKind, button, check_row, dialog};
 use super::theme::{Palette, font};
 use crate::i18n::{t, tf};
-use crate::state::{Confirm, State};
+use crate::state::{Confirm, ExitPrompt, State};
 use matrix_core::Moderation;
+
+/// Keep the call warning current while the user decides.
+pub fn exit(prompt: ExitPrompt, in_call: bool, p: &Palette) -> El {
+    let mut buttons = vec![
+        button(t!("common.cancel"), ButtonKind::Secondary, true, p)
+            .key("quit-cancel")
+            .autofocus()
+            .on_press(State::cancel_exit),
+    ];
+    let (title, explanation) = match prompt {
+        ExitPrompt::FirstClose { tray_available } => {
+            if tray_available {
+                let label = if cfg!(target_os = "macos") { t!("close.menu_bar") } else { t!("close.tray") };
+                buttons
+                    .push(button(label, ButtonKind::Primary, true, p).key("close-tray").on_press(State::close_to_tray));
+            }
+            (t!("close.title"), Some(if tray_available { t!("close.body") } else { t!("close.unavailable") }))
+        }
+        ExitPrompt::Quit if in_call => (t!("quit.call_title"), None),
+        ExitPrompt::Quit => (t!("quit.title"), Some(t!("quit.body"))),
+    };
+    let body = col().w_full().gap(8.0).children(
+        explanation
+            .into_iter()
+            .chain(in_call.then(|| t!("quit.call_body")))
+            .map(|line| text(line).font(font::BODY).color(p.text_muted).wrap()),
+    );
+    let action = if in_call { t!("quit.leave_and_quit") } else { t!("quit.action") };
+    buttons.push(button(action, ButtonKind::Danger, true, p).key("quit-confirm").on_press(State::confirm_quit));
+    dialog("quit-dialog", title, body, buttons, p)
+}
 
 /// Title, explanation and confirm-button label for each confirmable action.
 fn wording(confirm: &Confirm) -> (String, String, &'static str) {

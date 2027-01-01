@@ -110,6 +110,11 @@ impl State {
         // In this turn: the tray settles at its end, and a lost one mustn't quit a closed window
         // just before it comes back.
         self.shell.bring_forward();
+        #[cfg(target_os = "linux")]
+        if launch::quit_requested(args) {
+            self.shortcut(super::Shortcut::Quit);
+            return;
+        }
         for link in launch::links(args) {
             self.open_permalink(&link);
         }

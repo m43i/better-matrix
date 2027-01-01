@@ -266,9 +266,10 @@ fn general(s: &State, p: &Palette) -> El {
     } else {
         (t!("settings.close_to_tray"), t!("settings.close_to_tray_hint"))
     };
-    let close_to_tray = switch_row(close_label, Some(close_hint), s.settings.close_to_tray, p)
+    let enabled = s.settings.close_to_tray.unwrap_or(true);
+    let close_to_tray = switch_row(close_label, Some(close_hint), enabled, p)
         .key("close-to-tray")
-        .on_press(|s: &mut State| s.set_close_to_tray(!s.settings.close_to_tray));
+        .on_press(move |s: &mut State| s.set_close_to_tray(!enabled));
     // Shown once the system said where it stands, and only where it can.
     let open_at_login = s.open_at_login.shown().map(|on| {
         let hint = if s.open_at_login.needs_approval() {

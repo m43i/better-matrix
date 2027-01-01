@@ -1067,6 +1067,18 @@ fn spec() -> AppSpec<State> {
                 demo::seed(s);
                 s.toggle_room_menu("!dm-grace:example.org", None);
             }),
+            ("demo-close", |s| {
+                demo::seed(s);
+                s.exit_prompt = Some(state::ExitPrompt::FirstClose { tray_available: true });
+            }),
+            ("demo-quit", |s| {
+                demo::seed(s);
+                s.shortcut(state::Shortcut::Quit);
+            }),
+            ("demo-quit-call", |s| {
+                demo::call(s, false);
+                s.shortcut(state::Shortcut::Quit);
+            }),
             ("demo-leave", |s| {
                 demo::seed(s);
                 s.ask_to_leave("!lab:example.org");
@@ -1126,7 +1138,10 @@ fn room_window(key: String, title: String) -> rune::SharedWindowSpec<State> {
 /// The main window uses its top bar as the macOS titlebar. Each window's own state moves into
 /// the shared state for its turns, and out after. The tray settles at the end of every turn.
 fn main_window() -> App<State> {
-    let app = App::new(spec());
+    let app = App::new(spec())
+        .keymap(state::shortcuts::keymap())
+        .on_quit_request_with_reason(|s, reason, _| s.quit_requested(reason))
+        .on_close_request(|s, _| s.close_requested());
     // AppSpec takes static defaults. Apply the saved names once the state exists.
     app.handle().update(|s, tx| {
         if s.settings.interface_font.is_some() || s.settings.monospace_font.is_some() {
@@ -1144,6 +1159,9 @@ fn main_window() -> App<State> {
 /// Window-wide keys the focused element left unhandled: closing one layer, stepping the preview.
 /// The app's shortcuts are the keymap's (`state::shortcuts`).
 fn on_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.exit_prompt.is_some() {
+        return false;
+    }
     match key.key {
         // One press closes one layer: a held Escape's repeats close nothing more, as Rune's own
         // modals ignore them.
@@ -1211,7 +1229,6 @@ fn run_app() {
     // native window made shows the count again.
     let taskbar = platform::Taskbar::default();
     let app = main_window()
-        .keymap(state::shortcuts::keymap())
         .on_focus(|s, focused, _| s.focus_changed(focused))
         .on_visibility(|s, visible, _| s.visibility_changed(visible))
         .on_power(|s, event, _| s.power_changed(event))
@@ -1268,6 +1285,12 @@ fn run_app() {
     if !rune::single_instance(APP_ID) {
         return;
     }
+    // A standalone --quit with no running instance has nothing to do.
+    #[cfg(target_os = "linux")]
+    if platform::launch::quit_requested(&std::env::args_os().skip(1).collect::<Vec<_>>()) {
+        rune::release_instance();
+        return;
+    }
     // This is the app's process: the permalinks it was launched with are its own to open.
     let links = platform::launch::links(std::env::args_os().skip(1));
     // Only the original process can opt in. Never take this from a forwarded launch or permalink.
@@ -1314,10 +1337,6 @@ fn run_app() {
             let stopped = engine.stopped();
             app.keep_running()
                 .on_quit(|s, _| s.quitting())
-                // During a call, quitting asks first: ⌘Q and the Dock's Quit (macOS), and
-                // closing the window when the app doesn't stay in the tray.
-                .on_quit_request(|s, _| s.quit_requested())
-                .on_close_request(|s, _| s.close_requested())
                 .on_close(|s, tx| {
                     if !rune::quitting() {
                         s.close_window(tx);
@@ -2916,7 +2935,7 @@ mod tests {
             s.open_settings();
         });
         press(&mut rt, "close-to-tray");
-        assert!(!rt.state.settings.close_to_tray);
+        assert_eq!(rt.state.settings.close_to_tray, Some(false));
     }
 
     #[test]
@@ -3381,6 +3400,198 @@ mod tests {
             f(window)
         })
         .unwrap_or_else(|| panic!("no room window"))
+    }
+
+    mod quit_shortcut {
+        use super::*;
+        use rune::{Mods, el::Shell};
+
+        fn quit_key(rt: &mut Runtime<State>) {
+            rt.key(KeyEvent {
+                key: Key::Command('q'),
+                mods: Mods { cmd: true, ctrl: !cfg!(target_os = "macos"), ..Mods::default() },
+            });
+            rt.frame(1.0 / 60.0);
+        }
+
+        #[test]
+        fn closing_to_the_tray_should_remember_the_choice_and_only_close_the_window() {
+            let mut rt = windowed(demo::seed);
+            rt.state.stub_tray();
+            assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+            rt.frame(0.0);
+            press(&mut rt, "close-tray");
+            assert_eq!(rt.take_shell_request(), Some(Shell::Close));
+            assert_eq!(rt.state.settings.close_to_tray, Some(true));
+            assert_eq!(rt.request_close(), rune::CloseResponse::Close);
+        }
+
+        #[test]
+        fn a_late_tray_should_be_offered_while_the_first_close_question_is_open() {
+            let mut rt = windowed(demo::seed);
+            assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+            rt.frame(0.0);
+            assert!(rt.find("close-tray").is_none());
+            rt.state.stub_tray();
+            rt.frame(1.0 / 60.0);
+            assert!(rt.find("close-tray").is_some());
+        }
+
+        #[test]
+        fn choosing_quit_on_first_close_should_save_and_quit() {
+            let mut rt = windowed(demo::seed);
+            assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+            rt.frame(0.0);
+            assert!(rt.find("close-tray").is_none());
+            press(&mut rt, "quit-confirm");
+            assert_eq!(rt.state.settings.close_to_tray, Some(false));
+            assert_eq!(rt.take_shell_request(), Some(Shell::Quit));
+        }
+
+        #[test]
+        fn cancelling_first_close_should_leave_the_choice_open() {
+            let mut rt = windowed(demo::seed);
+            assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+            rt.frame(0.0);
+            press(&mut rt, "quit-cancel");
+            assert_eq!(rt.take_shell_request(), None);
+            assert_eq!(rt.state.settings.close_to_tray, None);
+            assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+        }
+
+        #[test]
+        fn the_quit_key_should_ask_over_settings_and_return_to_them() {
+            let mut rt = windowed(demo::seed);
+            rt.update(|s, _| s.open_settings());
+            rt.frame(0.0);
+            let settings = rt.state.modal.clone();
+            quit_key(&mut rt);
+            press(&mut rt, "quit-cancel");
+            assert_eq!(rt.state.modal, settings);
+            assert_eq!(rt.take_shell_request(), None);
+        }
+
+        #[test]
+        fn escape_from_quit_should_leave_the_preview_open() {
+            let mut rt = windowed(demo::preview_batch);
+            quit_key(&mut rt);
+            assert!(rt.find("quit-dialog").is_some());
+            rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+            rt.frame(1.0 / 60.0);
+            assert!(rt.state.exit_prompt.is_none());
+            assert!(rt.state.preview_here().is_some());
+        }
+
+        #[test]
+        fn losing_the_tray_before_choosing_it_should_keep_the_window_open() {
+            let mut rt = windowed(|s| {
+                demo::seed(s);
+                s.exit_prompt = Some(state::ExitPrompt::FirstClose { tray_available: true });
+            });
+            press(&mut rt, "close-tray");
+            assert_eq!(rt.state.exit_prompt, Some(state::ExitPrompt::FirstClose { tray_available: false }));
+            assert_eq!(rt.state.settings.close_to_tray, None);
+            assert_eq!(rt.take_shell_request(), None);
+        }
+
+        #[test]
+        fn native_quit_should_always_ask_even_with_quit_on_close() {
+            let mut rt = windowed(demo::seed);
+            rt.state.settings.close_to_tray = Some(false);
+            for _ in 0..2 {
+                assert_eq!(rt.request_quit(rune::QuitReason::User), rune::QuitResponse::Defer);
+                rt.frame(0.0);
+                assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+                press(&mut rt, "quit-cancel");
+                assert_eq!(rt.take_shell_request(), None);
+            }
+            assert_eq!(rt.request_close(), rune::CloseResponse::Close);
+        }
+
+        #[cfg(target_os = "linux")]
+        #[test]
+        fn a_compositor_quit_should_ask_without_setting_the_close_preference() {
+            let mut rt = windowed(demo::seed);
+            rt.update(|s, _| s.launched_again(&["--quit".into()]));
+            rt.frame(0.0);
+            assert_eq!(rt.take_shell_request(), None);
+            press(&mut rt, "quit-confirm");
+            assert_eq!(rt.take_shell_request(), Some(Shell::Quit));
+            assert_eq!(rt.state.settings.close_to_tray, None);
+        }
+
+        #[test]
+        fn quitting_from_the_first_close_question_should_not_save_a_default() {
+            let mut rt = windowed(demo::seed);
+            rt.state.stub_tray();
+            assert_eq!(rt.request_close(), rune::CloseResponse::Defer);
+            rt.frame(0.0);
+            quit_key(&mut rt);
+            assert!(rt.find("close-tray").is_none());
+            press(&mut rt, "quit-confirm");
+            assert_eq!(rt.take_shell_request(), Some(Shell::Quit));
+            assert_eq!(rt.state.settings.close_to_tray, None);
+        }
+
+        #[test]
+        fn an_accidental_quit_key_should_offer_cancel_and_keep_the_draft() {
+            let mut rt = windowed(|s| demo::typing(s, "half written"));
+            rt.click("composer");
+            quit_key(&mut rt);
+            assert!(rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some("quit-cancel")));
+            quit_key(&mut rt);
+            press(&mut rt, "quit-cancel");
+            assert!(rt.state.exit_prompt.is_none());
+            assert_eq!(rt.state.composer.edit.text, "half written");
+            assert_eq!(rt.take_shell_request(), None);
+        }
+
+        #[test]
+        fn escape_should_cancel_and_the_next_quit_key_should_ask_again() {
+            let mut rt = windowed(demo::seed);
+            quit_key(&mut rt);
+            rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+            rt.frame(1.0 / 60.0);
+            assert!(rt.state.exit_prompt.is_none());
+            quit_key(&mut rt);
+            assert_eq!(rt.take_shell_request(), None);
+            press(&mut rt, "quit-confirm");
+            assert_eq!(rt.take_shell_request(), Some(Shell::Quit));
+        }
+
+        #[test]
+        fn quit_key_should_work_while_waiting_for_the_keychain() {
+            let mut rt = windowed(|s| s.secret_storage = state::SecretStorage::Checking);
+            quit_key(&mut rt);
+            press(&mut rt, "quit-cancel");
+            assert!(rt.find("restoring").is_some());
+            assert_eq!(rt.take_shell_request(), None);
+        }
+
+        #[test]
+        fn quit_key_during_a_call_should_warn_once() {
+            let mut rt = windowed(|s| demo::call(s, false));
+            quit_key(&mut rt);
+            assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some("Leave call and quit")));
+            assert_eq!(rt.take_shell_request(), None);
+            press(&mut rt, "quit-confirm");
+            assert_eq!(rt.take_shell_request(), Some(Shell::Quit));
+        }
+
+        #[test]
+        fn quit_key_in_a_room_window_should_ask_there() {
+            let mut rt = windowed(demo::seed);
+            rt.state.open_room_window(LAB);
+            rt.frame(0.0);
+            in_room_window(&mut rt, |window| {
+                quit_key(window);
+                assert!(window.find("quit-dialog").is_some());
+                assert_eq!(window.take_shell_request(), None);
+                press(window, "quit-confirm");
+                assert_eq!(window.take_shell_request(), Some(Shell::Quit));
+            });
+            assert!(rt.state.exit_prompt.is_none());
+        }
     }
 
     fn open_from_sidebar(rt: &mut Runtime<State>, room: &str) {

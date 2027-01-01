@@ -9,6 +9,12 @@ use rune::TextEdit;
 use super::*;
 use crate::platform::{ToastAction, ToastKind, ToastTarget};
 
+impl State {
+    pub(crate) fn stub_tray(&mut self) {
+        self.shell.stub_tray();
+    }
+}
+
 fn state() -> (State, DetachedCommands) {
     let (engine, commands) = EngineHandle::detached();
     (State::new(engine, Shell::headless(), Settings::fixed_english()), commands)
@@ -5531,7 +5537,7 @@ fn quitting_during_a_call_should_ask_first() {
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
     apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
     s.quit(&mut rune::Tx::default());
-    assert_eq!(s.quit_requested(), rune::QuitResponse::Defer);
+    assert_eq!(s.quit_requested(rune::QuitReason::SessionEnd), rune::QuitResponse::Defer);
     assert_eq!(s.shell.quit_asked(), 2);
 }
 
@@ -5539,7 +5545,7 @@ fn quitting_during_a_call_should_ask_first() {
 fn quitting_without_a_call_should_not_ask() {
     let (mut s, _commands) = state();
     s.quit(&mut rune::Tx::default());
-    assert_eq!((s.quit_requested(), s.shell.quit_asked()), (rune::QuitResponse::Quit, 0));
+    assert_eq!((s.quit_requested(rune::QuitReason::SessionEnd), s.shell.quit_asked()), (rune::QuitResponse::Quit, 0));
 }
 
 #[test]
@@ -5547,13 +5553,14 @@ fn closing_the_window_during_a_call_should_ask_when_closing_quits() {
     let (mut s, _commands) = state();
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
     apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
-    s.settings.close_to_tray = false;
+    s.settings.close_to_tray = Some(false);
     assert_eq!((s.close_requested(), s.shell.quit_asked()), (rune::CloseResponse::Defer, 1));
 }
 
 #[test]
 fn closing_the_window_to_the_tray_during_a_call_should_not_ask() {
     let (mut s, _commands) = state();
+    s.settings.close_to_tray = Some(true);
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
     apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
     s.shell.stub_tray();
@@ -5563,6 +5570,7 @@ fn closing_the_window_to_the_tray_during_a_call_should_not_ask() {
 #[test]
 fn closing_the_window_during_a_call_should_ask_when_no_tray_shows_to_close_to() {
     let (mut s, _commands) = state();
+    s.settings.close_to_tray = Some(true);
     let id = signed_in_with(&mut s, matrix_core::SignInMethod::Password);
     apply(&mut s, Event::CallUpdated(Box::new(call_info(&id, "!one:x", None))));
     assert_eq!((s.close_requested(), s.shell.quit_asked()), (rune::CloseResponse::Defer, 1));

@@ -39,8 +39,20 @@ fn older_settings_should_have_no_last_used_account() {
 }
 
 #[test]
-fn older_settings_should_close_to_the_tray_by_default() {
-    assert!(load_settings(&Prefs::memory()).close_to_tray);
+fn an_old_default_should_still_ask_on_first_close() {
+    let mut prefs = Prefs::memory();
+    prefs.set("close_to_tray", &true).unwrap();
+    assert_eq!(load_settings(&prefs).close_to_tray, None);
+}
+
+#[test]
+fn an_explicit_quit_preference_should_survive_an_upgrade() {
+    let mut prefs = Prefs::memory();
+    prefs.set("close_to_tray", &false).unwrap();
+    assert_eq!(load_settings(&prefs).close_to_tray, Some(false));
+    let settings = Settings { close_to_tray: Some(true), ..Settings::default() };
+    write_settings(&mut prefs, &settings).unwrap();
+    assert_eq!(load_settings(&prefs).close_to_tray, Some(true));
 }
 
 #[test]
@@ -94,10 +106,10 @@ fn quitting_during_a_settings_save_should_preserve_the_latest_close_preference()
         std::thread::sleep(std::time::Duration::from_millis(50));
     });
     waiting.recv().unwrap();
-    shell.save_settings(Settings { close_to_tray: false, ..Settings::default() });
+    shell.save_settings(Settings { close_to_tray: Some(false), ..Settings::default() });
     drop(shell);
 
-    assert!(!load_settings(&Prefs::at(file)).close_to_tray);
+    assert_eq!(load_settings(&Prefs::at(file)).close_to_tray, Some(false));
     other_writer.join().unwrap();
 }
 

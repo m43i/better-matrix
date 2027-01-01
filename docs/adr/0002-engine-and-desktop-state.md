@@ -151,7 +151,9 @@ Date: 2026-11-14
     first, a held Escape closes one layer, and the expiry choices of a status message close
     before the account menu around them. The window's `on_key` keeps only the preview, the
     saved messages' filters (which close on any Escape, modifiers held) and dialogs.
-  - One `Modal` slot holds every dialog over a dimmed backdrop; settings fill 90% of the window.
+  - One `Modal` slot holds the shared dialog over a dimmed backdrop. Settings fill 90% of the window.
+    The [exit prompt](0005-navigation-and-settings.md) belongs to its own window and sits above
+    the shared dialog or preview so cancelling a close or quit preserves work in progress.
     A dialog (`components::dialog`) stays inside the window: its title takes two lines at most,
     and in a short window its content scrolls and its buttons stay in view. Long text a dialog
     is about (a poll's question) goes in the content, not the title.

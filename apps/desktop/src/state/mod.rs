@@ -564,6 +564,13 @@ impl std::ops::Deref for Notice {
     }
 }
 
+/// Window-local, above any open form or preview so cancelling leaves it intact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExitPrompt {
+    FirstClose { tray_available: bool },
+    Quit,
+}
+
 /// A dialog over the whole window, with the rest dimmed. At most one is open; new kinds are new
 /// variants.
 #[derive(Clone, Debug, PartialEq)]
@@ -1313,6 +1320,7 @@ pub struct State {
     /// The code block whose copy button just copied it, by its key, while the button says so.
     copied_code: Option<(String, rune_kit::CopyButtonState)>,
     pub modal: Option<Modal>,
+    pub exit_prompt: Option<ExitPrompt>,
     /// Running widgets' questions, oldest first, until answered or their run ends; the oldest
     /// shows whenever no other dialog does.
     widget_prompts: Vec<WidgetPrompt>,
@@ -1492,6 +1500,7 @@ impl State {
             room_filter: RoomFilter::All,
             copied_code: None,
             modal: None,
+            exit_prompt: None,
             widget_prompts: Vec::new(),
             widget_contexts: HashMap::new(),
             widget_launches: HashMap::new(),
@@ -3089,6 +3098,33 @@ impl State {
         }
     }
 
+    pub fn cancel_exit(&mut self) {
+        self.exit_prompt = None;
+    }
+
+    pub fn close_to_tray(&mut self, tx: &mut Tx) {
+        if self.exit_prompt != Some(ExitPrompt::FirstClose { tray_available: true }) {
+            return;
+        }
+        // A panel can disappear while the question is open. Never silently quit instead.
+        if !self.shell.tray_ready() {
+            self.exit_prompt = Some(ExitPrompt::FirstClose { tray_available: false });
+            return;
+        }
+        self.cancel_exit();
+        self.set_close_to_tray(true);
+        tx.close_window();
+    }
+
+    /// The prompt already warns about the call. Only a first close sets a preference.
+    pub fn confirm_quit(&mut self, tx: &mut Tx) {
+        let Some(prompt) = self.exit_prompt.take() else { return };
+        if matches!(prompt, ExitPrompt::FirstClose { .. }) {
+            self.set_close_to_tray(false);
+        }
+        tx.quit();
+    }
+
     /// Quits the app (the tray's Quit), asking first while a call runs: quitting leaves it.
     pub fn quit(&mut self, tx: &mut rune::Tx) {
         if self.call.is_none() || self.shell.confirm_quit() {
@@ -3096,9 +3132,13 @@ impl State {
         }
     }
 
-    /// The system asks to quit the app (macOS: ⌘Q, the Dock's Quit): during a call, only once
-    /// the user agreed.
-    pub fn quit_requested(&mut self) -> rune::QuitResponse {
+    /// Native Quit (including macOS ⌘Q and Dock Quit) may arrive with the window hidden.
+    pub fn quit_requested(&mut self, reason: rune::QuitReason) -> rune::QuitResponse {
+        if reason == rune::QuitReason::User {
+            self.shell.bring_forward();
+            self.shortcut(Shortcut::Quit);
+            return rune::QuitResponse::Defer;
+        }
         if self.call.is_none() || self.shell.confirm_quit() {
             rune::QuitResponse::Quit
         } else {
@@ -3106,11 +3146,16 @@ impl State {
         }
     }
 
-    /// The user closes the window. Closing quits when the app doesn't stay in the tray: during
-    /// a call, only once the user agreed.
+    /// Only the main window asks for a default. Repeated closes cannot bypass a question.
     pub fn close_requested(&mut self) -> rune::CloseResponse {
-        // Closed to a tray that shows, the app (and its call) goes on.
-        let stays = self.settings.close_to_tray && self.shell.tray_ready();
+        if self.exit_prompt.is_some() {
+            return rune::CloseResponse::Defer;
+        }
+        let Some(to_tray) = self.settings.close_to_tray else {
+            self.exit_prompt = Some(ExitPrompt::FirstClose { tray_available: self.shell.tray_ready() });
+            return rune::CloseResponse::Defer;
+        };
+        let stays = to_tray && self.shell.tray_ready();
         if stays || self.call.is_none() || self.shell.confirm_quit() {
             rune::CloseResponse::Close
         } else {
@@ -3123,7 +3168,7 @@ impl State {
             self.focus_changed(false);
         }
         self.closed_window = true;
-        self.shell.close_window(self.settings.close_to_tray, tx);
+        self.shell.close_window(self.settings.close_to_tray == Some(true), tx);
     }
 
     /// Gives the senders the open timelines of a room show as bare IDs the name and picture the
@@ -3220,6 +3265,11 @@ impl State {
     /// scrolled near its top. True when it changed state.
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
         let mut changed = self.expire_notice(tx);
+        // The tray watcher can first see a host after a quick close at startup.
+        if self.exit_prompt == Some(ExitPrompt::FirstClose { tray_available: false }) && self.shell.tray_shown() {
+            self.exit_prompt = Some(ExitPrompt::FirstClose { tray_available: true });
+            changed = true;
+        }
         self.post_overdue_toasts(std::time::Instant::now(), tx);
         changed |= self.expire_locations(tx.unix_ms().max(0) as u64);
         changed |= self.lift_status_emoji();
@@ -6051,7 +6101,7 @@ impl State {
     }
 
     pub fn set_close_to_tray(&mut self, enabled: bool) {
-        self.settings.close_to_tray = enabled;
+        self.settings.close_to_tray = Some(enabled);
         self.shell.save_settings(self.settings.clone());
     }
 

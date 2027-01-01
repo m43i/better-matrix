@@ -13,6 +13,13 @@ use std::path::{Path, PathBuf};
 
 use matrix_core::Permalink;
 
+/// A compositor binding can request application quit explicitly. A Wayland close event
+/// carries no information about the key or button that caused it.
+#[cfg(target_os = "linux")]
+pub fn quit_requested(args: &[std::ffi::OsString]) -> bool {
+    matches!(args, [arg] if arg == "--quit")
+}
+
 /// The macOS app bundle containing `executable`, if it was launched from one.
 pub fn app_bundle(executable: &Path) -> Option<PathBuf> {
     let macos = executable.parent()?;

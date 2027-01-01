@@ -72,8 +72,9 @@ the room's main alias, else its ID), or showing the link as a QR code (`Shared`,
 words or its file go to another app (`State::share_message`). Not the share menu.
 
 **Shortcut**
-: A window-wide command bound to keys (`Shortcut`: Ctrl+K search, Ctrl+F search in the chat),
-one table read by Rune's keymap and by hints showing the keys. See [ADR 0005](adr/0005-navigation-and-settings.md).
+: A window-wide command bound to keys (`Shortcut`): Ctrl+K for search, Ctrl+F to search in
+the chat, Ctrl+Q (⌘Q on macOS) to ask before quitting. Rune's keymap and the hints
+showing the keys read one table. See [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Space**
 : A Matrix room that groups other rooms and subspaces. Its scope lists its rooms (subspaces
@@ -105,10 +106,15 @@ Available for installed macOS and Windows release builds.
 system keeps it, not the app's settings (`OpenAtLogin`). See
 [ADR 0005](adr/0005-navigation-and-settings.md).
 
+**Exit prompt**
+: The question shown above the current desktop window on first close or explicit quit
+(`ExitPrompt`). Only the first close offers to remember a choice. See
+[ADR 0005](adr/0005-navigation-and-settings.md).
+
 **Close to tray**
 : Closing the desktop window while Better Matrix keeps running. The system tray icon (menu bar on
-macOS) is there the whole time the app runs and offers Open and Quit. General settings can make closing quit, and closing quits whenever
-the tray is unavailable. See [ADR 0005](adr/0005-navigation-and-settings.md).
+macOS) offers Open and Quit. The first close asks which behaviour to remember. General settings
+can change it. Closing quits when the tray is unavailable. See [ADR 0005](adr/0005-navigation-and-settings.md).
 
 **Update command**
 : On Linux, where the package manager owns the install, the update icon's panel instead shows

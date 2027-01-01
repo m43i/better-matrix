@@ -403,8 +403,11 @@ Date: 2026-11-22
   changed (`NewIcon`); macOS and Windows set the new icon (all through `rune::Tray::set_icon`). A
   language change relabels its menu in place (`Tray::set_menu`). It shows from `State::settle_tray`, the end of each turn,
   once the window is visible: `App::on_visibility` reports only changes after the first frame.
-  By default, closing the main window leaves the engine and app state running with the icon;
-  a tray lost while the window shows (a panel started late, or restarting) is let go and
+  The first main window close asks whether to keep running in the tray or quit, and
+  applies the choice immediately. Cancel leaves it undecided. General can set or change it.
+  Older versions saved the tray default along with unrelated changes, so only an old explicit
+  opt-out skips the question. Offer the tray only when a host has shown it, and check again
+  before closing. A tray lost while the window shows (a panel started late, or restarting) is let go and
   tried again every 30 seconds and on closing (`platform::tray_step`). Closing counts as losing focus
   (drafts are written, GIFs hold, new messages stay unread), and the window coming back on screen
   (`App::on_visibility`) counts as regaining it: Rune reports only changes of focus, and a window
@@ -422,8 +425,8 @@ Date: 2026-11-22
   The tray is Rune's on every platform (`rune::Tray`: StatusNotifierItem and dbusmenu on Linux,
   `NSStatusItem` on macOS, `Shell_NotifyIcon` on Windows, re-registered after Explorer's
   restart broadcast). Its `host_shown`/`HostChanged` decide on Windows; a watcher thread
-  (`tray::Watch`) turns them into a verdict and wakes the app only once the tray is lost, so an
-  idle app isn't woken. On Linux Rune trusts the watcher's `IsStatusNotifierHostRegistered`,
+  (`tray::Watch`) wakes the app when the tray first shows, to offer it in a pending close
+  prompt, and when it is lost. Routine checks leave the app asleep. On Linux Rune trusts the watcher's `IsStatusNotifierHostRegistered`,
   which stays true where nothing shows the icon, so the app also checks over D-Bus
   (`tray/linux.rs`): Plasma's watcher and host can outlive the tray widget, so it checks for the
   widget on a screen when Plasma owns the host. KDE's watcher in KDED can report a host with
@@ -617,12 +620,21 @@ Date: 2026-11-22
     controls in the bar's zoomed height. Empty space there drags the window, including on
     the sign-in and restoring screens.
 - **Shortcuts** (`state::shortcuts`): one table, `Shortcut`, of window-wide commands, each with
-  a command ID and its keys (Ctrl+K search, Ctrl+F search in the open chat; Command on macOS).
-  Rune's `Keymap` (`App::keymap`) matches them before the focused field edits, so they work
-  from the composer; the view's root handles each ID (`El::on_action_id`) and runs it only on
-  the chat screen with an account and no dialog or preview open, else the keys go on to the
-  focused element. Hints beside what a shortcut opens take its label from the keymap. Closing
-  one layer with Escape and stepping the preview stay in `on_key`, after the focused element.
+  a command ID and its keys. Rune's `Keymap` matches them from the composer too. The view's
+  root handles each ID (`El::on_action_id`). Only Quit crosses dialog and preview boundaries
+  (`ActionScope::WindowFallback`). Closing one layer with Escape and stepping the preview
+  stay in `on_key`, after the focused element.
+  - Ctrl+K searches and Ctrl+F searches in the open chat (Command on macOS). Both need an
+    account and the main window's chat screen. Hints take their labels from the keymap.
+  - Ctrl+Q (Windows and Linux, including GNOME and KDE) and ⌘Q (macOS) always ask to quit
+    the app, even from a room window. Native user quit requests, including Dock Quit, bring
+    the main window forward for the same question. A window's own `ExitPrompt` keeps a form
+    or preview underneath intact. Cancel starts focused. Confirming quits without changing
+    the close preference. A running call gets a warning in the same dialog ([0009](0009-calls.md)).
+  - Alt+F4 and compositor close requests follow the window preference. Wayland gives no
+    trigger with a close event, so a custom quit binding can run `better-matrix --quit`.
+    Rune forwards that single argument to the running Linux instance. With none, it exits
+    before starting the engine.
 - **Dev runs:** `turbo.json` passes the desktop session through (`globalPassThroughEnv`:
   display, `XDG_*`, D-Bus, locale, cursor, `HYPRLAND_INSTANCE_SIGNATURE`) so the app runs as a
   native Wayland client and can ask Hyprland to focus a window on another workspace.

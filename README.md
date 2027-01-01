@@ -28,6 +28,21 @@
   [Rune](https://github.com/anomalyco/rune), in one process with a small memory footprint that sits
   idle when you do. In English, German and French.
 
+## Closing and quitting
+
+The first time you close the main window, choose whether to keep receiving notifications in
+the system tray (menu bar on macOS) or quit. You can change this in **Settings → General**.
+After that, closing quits whenever no tray is available. Ctrl+Q (⌘Q on macOS) always asks
+before quitting.
+
+On Wayland, a compositor’s close command works like the window’s close button. For a separate
+quit shortcut, bind `better-matrix --quit`. It asks the running app to quit and does nothing
+if the app is closed. For example, in Sway you can use the following binding.
+
+```sway
+bindsym $mod+Shift+b exec better-matrix --quit
+```
+
 ## Install
 
 Everything comes from the latest release on

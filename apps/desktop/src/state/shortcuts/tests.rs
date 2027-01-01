@@ -47,10 +47,10 @@ fn the_find_shortcut_should_limit_the_search_to_the_open_chat() {
 }
 
 #[test]
-fn a_shortcut_should_leave_its_keys_alone_behind_a_dialog() {
+fn search_shortcuts_should_leave_their_keys_alone_behind_a_dialog() {
     let mut s = chat();
     s.open_settings();
-    for shortcut in Shortcut::ALL {
+    for shortcut in [Shortcut::Search, Shortcut::FindInChat] {
         assert!(!s.shortcut(shortcut), "{shortcut:?}");
     }
     assert_eq!(s.popover, None);
