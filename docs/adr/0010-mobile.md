@@ -715,9 +715,10 @@ Date: 2026-11-16
     cameras when both are available. Only the front preview is mirrored. The camera that
     started determines the direction even when the preview keeps its video ID.
   - _Outgoing calls and sounds:_ a one-to-one invitation shows the person's picture and
-    name, “Calling…” and the local camera preview. Direct calls report `Calling`. For
-    MatrixRTC the app tracks a start in an empty direct chat until someone joins or the
-    30-second invitation expires. Connecting to the server alone is not an answer.
+    name, “Calling…” and the local camera preview. A start in an empty direct chat
+    coalesces repeated taps while discovery runs. The first matching call update confirms
+    the transport. Direct calls report `Calling`. For MatrixRTC the app tracks the
+    invitation until someone joins or it expires after 30 seconds. Connecting to the server alone is not an answer.
     The local calling tone repeats every four seconds. A short upward sweep marks the
     first connection with another person and a downward sweep ends the call. Other devices
     signed into the same account do not count as an answer. Reconnecting or changing cameras

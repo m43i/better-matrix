@@ -901,16 +901,24 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
       const { account, room_id, via, phase, call } = event.data;
       let { dialing } = state.call;
 
-      if (dialing && (!same || dialing.call === call)) {
-        const waiting =
-          via === 'Rtc' &&
-          dialing.account === account &&
-          dialing.roomId === room_id &&
-          (dialing.call === null || dialing.call === call) &&
-          !otherCaller(event.data) &&
-          phase !== 'Reconnecting';
+      if (
+        dialing?.call === null &&
+        !same &&
+        dialing.account === account &&
+        dialing.roomId === room_id
+      ) {
+        dialing = { ...dialing, call };
+      }
 
-        dialing = waiting ? { ...dialing, call } : null;
+      if (
+        dialing &&
+        dialing.call !== null &&
+        (dialing.call !== call ||
+          via !== 'Rtc' ||
+          otherCaller(event.data) ||
+          phase === 'Reconnecting')
+      ) {
+        dialing = null;
       }
 
       return {
@@ -923,13 +931,22 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
       const { account, room_id: roomId, call, reason } = event.data;
       const current = state.call.current?.call === call ? null : state.call.current;
       const view = current ? state.call.view : initialCallView();
+      const { dialing } = state.call;
+
+      // Discovery can fail before the first CallUpdated. An older call leaving
+      // the same room must not cancel the invitation that replaces it.
+      const endedBeforeUpdate =
+        dialing?.call === null &&
+        dialing.account === account &&
+        dialing.roomId === roomId &&
+        state.call.current?.call !== call;
 
       return {
         ...state,
         call: {
           ...state.call,
           current,
-          dialing: state.call.dialing?.call === call ? null : state.call.dialing,
+          dialing: dialing?.call === call || endedBeforeUpdate ? null : dialing,
           levels: current ? state.call.levels : {},
           view,
           aspects: current ? state.call.aspects : {},

@@ -119,7 +119,13 @@ export function startCall(
     store,
     video,
     async (withVideo) => {
-      const chat = room(store.getState(), account, roomId);
+      const state = store.getState();
+      const pending = state.call.dialing;
+
+      // StartCall replaces the previous call, even before it reports its first update.
+      if (pending?.account === account && pending.roomId === roomId) return;
+
+      const chat = room(state, account, roomId);
 
       // Discovery can finish after the room summary. CallUpdated confirms the transport.
       const dialing =

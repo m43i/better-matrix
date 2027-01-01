@@ -142,6 +142,59 @@ describe('outgoing calls', () => {
     }
   });
 
+  it('two taps during discovery should start one invitation and keep its calling tone', async () => {
+    const { store, engine, sent, finish } = chat([], 'Direct');
+    const play = jest.fn();
+    const stop = installCallAudio(store, jest.fn(), play);
+
+    try {
+      const first = startCall(store, ADA, '!r', true, access);
+      finish(sent[0]!.request);
+      await first;
+      void startCall(store, ADA, '!r', true, access);
+      expect(sent).toHaveLength(1);
+      engine.emit({ type: 'CallUpdated', data: call({ phase: 'Connecting' }) });
+      await flush();
+      engine.emit({ type: 'CallUpdated', data: call() });
+      await flush();
+      expect(isCalling(store.getState().call)).toBe(true);
+      expect(play.mock.calls).toEqual([['calling']]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('a call ending before its first update should allow an immediate retry', () => {
+    const { store, engine, sent } = chat();
+    void startCall(store, ADA, '!r', true, access);
+    engine.emit({
+      type: 'CallEnded',
+      data: {
+        account: ADA,
+        room_id: '!r',
+        call: 1,
+        reason: { type: 'Failed', data: 'unavailable' },
+      },
+    });
+    expect(store.getState().call.dialing).toBeNull();
+    void startCall(store, ADA, '!r', true, access);
+    expect(sent).toHaveLength(2);
+    engine.emit({ type: 'CallUpdated', data: call({ call: 2, phase: 'Connecting' }) });
+    expect(isCalling(store.getState().call)).toBe(true);
+  });
+
+  it('a previous call ending in another room should leave a pending invitation intact', () => {
+    const { store, engine } = chat();
+    void startCall(store, ADA, '!r', true, access);
+    engine.emit({ type: 'CallUpdated', data: call({ room_id: '!previous', phase: 'Connecting' }) });
+    engine.emit({
+      type: 'CallEnded',
+      data: { account: ADA, room_id: '!previous', call: 1, reason: { type: 'HungUp' } },
+    });
+    engine.emit({ type: 'CallUpdated', data: call({ call: 2, phase: 'Connecting' }) });
+    expect(isCalling(store.getState().call)).toBe(true);
+  });
+
   it('joining an existing call should not start a new outgoing ring', () => {
     const { store, engine } = chat([GRACE]);
     void startCall(store, ADA, '!r', true, access);
