@@ -205,14 +205,30 @@ describe('call sounds', () => {
     stop();
   });
 
-  it('should finish the hangup sound before releasing the call route', () => {
+  it('should hand hangup and release to the phone without a background JavaScript timer', () => {
     const { update, play, set, end, stop } = listen();
     update({ phase: 'Calling' });
     end();
     expect(play).toHaveBeenLastCalledWith('hangup');
-    expect(set).toHaveBeenLastCalledWith(true, false);
-    jest.advanceTimersByTime(500);
+    expect(play.mock.invocationCallOrder.at(-1)).toBeLessThan(set.mock.invocationCallOrder.at(-1)!);
     expect(set).toHaveBeenLastCalledWith(false, false);
+    expect(jest.getTimerCount()).toBe(0);
+    stop();
+  });
+
+  it('another device on this account should not answer an outgoing call', () => {
+    const { store, update, play, stop } = listen();
+    store.update((s) => ({
+      ...s,
+      call: { ...s.call, dialing: { call: null, account: ADA, roomId: '!r' } },
+    }));
+    update({ phase: 'Connecting' });
+    const ownDevice = { ...grace, key: 'other-device', person: { ...grace.person, id: ADA } };
+    update({ participants: [ownDevice] });
+    expect(store.getState().call.dialing?.call).toBe(1);
+    expect(play.mock.calls).toEqual([['calling']]);
+    update({ participants: [ownDevice, grace] });
+    expect(play.mock.calls).toEqual([['calling'], [null], ['pickup']]);
     expect(jest.getTimerCount()).toBe(0);
     stop();
   });

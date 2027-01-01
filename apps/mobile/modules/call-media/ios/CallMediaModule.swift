@@ -5,8 +5,22 @@ import ExpoModulesCore
 /// session itself; this routes it and runs the camera.
 public class CallMediaModule: Module {
   private let camera = CallCamera()
+  private let audioLock = NSLock()
   private var cue: AVAudioPlayer?
+  private var ending = false
   private var routeObserver: NSObjectProtocol?
+
+  // The native timer runs even when React Native suspends JavaScript. Only the player
+  // that started it can release the route, so another call can take over immediately.
+  private func stopCue() {
+    cue?.stop()
+    cue = nil
+    if ending {
+      ending = false
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      CallAudioRoutes.forget()
+    }
+  }
 
   public func definition() -> ModuleDefinition {
     Name("CallMedia")
@@ -29,14 +43,21 @@ public class CallMediaModule: Module {
     }
 
     OnDestroy {
-      self.cue?.stop()
-      self.cue = nil
+      self.audioLock.withLock { self.stopCue() }
     }
 
     Function("playCallCue") { (wave: Data?) in
-      self.cue?.stop()
-      self.cue = wave.flatMap { try? AVAudioPlayer(data: $0) }
-      self.cue?.play()
+      self.audioLock.withLock {
+        self.stopCue()
+        guard let wave, let player = try? AVAudioPlayer(data: wave), player.play() else { return }
+        self.cue = player
+        DispatchQueue.main.asyncAfter(deadline: .now() + player.duration + 0.08) { [weak self, weak player] in
+          guard let self, let player else { return }
+          self.audioLock.withLock {
+            if self.cue === player { self.stopCue() }
+          }
+        }
+      }
     }
 
     Function("prepare") { () -> Bool in
@@ -56,13 +77,16 @@ public class CallMediaModule: Module {
     }
 
     Function("setAudioActive") { (active: Bool) in
-      let session = AVAudioSession.sharedInstance()
-      if active {
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .allowBluetoothA2DP])
-        try? session.setActive(true)
-      } else {
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        CallAudioRoutes.forget()
+      self.audioLock.withLock {
+        self.ending = !active
+        if active {
+          self.stopCue()
+          let session = AVAudioSession.sharedInstance()
+          try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .allowBluetoothA2DP])
+          try? session.setActive(true)
+        } else if self.cue == nil {
+          self.stopCue()
+        }
       }
     }
 

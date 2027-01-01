@@ -6,8 +6,6 @@ const RATE = 16_000;
 
 const duration = { calling: 960, pickup: 205, hangup: 275 };
 
-export const HANGUP_MS = duration.hangup;
-
 const waves = new Map<CallCue, Uint8Array>();
 
 /** One pulse or sweep, 16-bit mono PCM. iOS reads the WAV, Android plays the samples directly. */

@@ -14,7 +14,7 @@ import type {
 import { t } from '../../i18n';
 import type { CallPlan, CallTile } from '../../state/callLayout';
 import { fillsStage } from '../../state/phoneCallPlan';
-import { callVideo, participantOf, videoOf } from '../../state/callView';
+import { callVideo, otherCaller, participantOf, videoOf } from '../../state/callView';
 
 /** What the stage says above the people, while the call isn't simply under way. */
 export function stageStatus(info: CallInfo): string | null {
@@ -26,7 +26,7 @@ export function stageStatus(info: CallInfo): string | null {
     case 'Reconnecting':
       return t('call.reconnecting');
     case 'Connected':
-      return info.participants.length === 0 ? t('call.alone') : null;
+      return otherCaller(info) ? null : t('call.alone');
   }
 }
 
@@ -159,6 +159,13 @@ export function switchableSelf(plan: CallPlan, size: [number, number]) {
       rect[3] >= 48 &&
       !fillsStage(rect, size),
   );
+}
+
+/** A tap on the switchable preview is already reserved for switching cameras. */
+export function canToggleControls(plan: CallPlan, size: [number, number], flip: boolean): boolean {
+  const preview = flip ? switchableSelf(plan, size) : undefined;
+
+  return plan.tiles.some((tile) => tile !== preview);
 }
 
 /** Flip between front and rear even when Android lists several lenses per side. */

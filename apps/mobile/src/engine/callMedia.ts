@@ -6,8 +6,8 @@ import { useSyncExternalStore } from 'react';
 
 import type { EventSubscription } from 'expo';
 import { type AudioRoute, CallMedia } from '../../modules/call-media';
-import { type CallCue, callWave, HANGUP_MS } from './callSounds';
-import { callVideo, isCalling } from '../state/callView';
+import { type CallCue, callWave } from './callSounds';
+import { callVideo, isCalling, otherCaller } from '../state/callView';
 import type { Store } from '../state/store';
 
 /** What the user allowed for a call. */
@@ -166,19 +166,12 @@ export function installCallAudio(
   let answered = false;
   let pulse: ReturnType<typeof setInterval> | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
-  let release: ReturnType<typeof setTimeout> | undefined;
 
   const stopCalling = () => {
     if (pulse === undefined) return;
     clearInterval(pulse);
     pulse = undefined;
     play?.(null);
-  };
-
-  const close = () => {
-    release = undefined;
-    play?.(null);
-    set(false, false);
   };
 
   const follow = () => {
@@ -193,22 +186,13 @@ export function installCallAudio(
       clearTimeout(expiry);
       expiry = undefined;
 
-      if (release !== undefined) {
-        clearTimeout(release);
-        release = undefined;
-        play?.(null);
-      }
-
       call = id;
       answered = false;
 
-      if (ending && sound) {
-        sound('hangup');
-        // Keep the call output until the last samples have played.
-        release = setTimeout(close, HANGUP_MS + 80);
-      } else {
-        set(current !== null, current !== null && callVideo(current));
-      }
+      // Hand off both operations now. The phone finishes the cue and releases its
+      // route even when React Native suspends JavaScript timers in the background.
+      if (ending) sound?.('hangup');
+      set(current !== null, current !== null && callVideo(current));
     }
 
     if (!current) return;
@@ -242,7 +226,7 @@ export function installCallAudio(
     stopCalling();
 
     // Joining a MatrixRTC server alone isn't a pickup. Reconnecting isn't another one.
-    if (!answered && current.phase === 'Connected' && current.participants.length > 0) {
+    if (!answered && current.phase === 'Connected' && otherCaller(current)) {
       answered = true;
       sound?.('pickup');
     }
@@ -255,9 +239,8 @@ export function installCallAudio(
     unsubscribe();
     clearTimeout(expiry);
     stopCalling();
-    clearTimeout(release);
 
-    if (call != null || release !== undefined) close();
+    if (call != null) set(false, false);
   };
 }
 

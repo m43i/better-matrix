@@ -32,6 +32,11 @@ import {
 
 import type { CallState } from './types';
 
+/** MatrixRTC lists every other device, including ones signed into this account. */
+export function otherCaller(info: CallInfo): CallParticipant | undefined {
+  return info.participants.find((p) => p.person.id !== info.account);
+}
+
 /** Direct calls have their own calling phase. MatrixRTC reports its connection to the server. */
 export function isCalling({ current, dialing }: CallState): boolean {
   return current !== null && (current.phase === 'Calling' || dialing?.call === current.call);

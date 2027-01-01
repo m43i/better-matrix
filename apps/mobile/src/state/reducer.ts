@@ -16,7 +16,7 @@ import type {
 } from '@better-matrix/matrix-native/types';
 
 import { t } from '../i18n';
-import { initialCallView, keptAspects, reconcileView } from './callView';
+import { initialCallView, keptAspects, otherCaller, reconcileView } from './callView';
 import { draftsListed } from './drafts';
 import { keepUnchanged } from './json';
 import { DEFAULT_SAFETY, hiddenEntry, withChange } from './safety';
@@ -898,7 +898,7 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
 
       // MatrixRTC can be connected to the server while the other person is still ringing.
       // Bind the start request to the first matching call, never to its replacement.
-      const { account, room_id, via, participants, phase, call } = event.data;
+      const { account, room_id, via, phase, call } = event.data;
       let { dialing } = state.call;
 
       if (dialing && (!same || dialing.call === call)) {
@@ -907,7 +907,7 @@ export function apply(state: State, event: EngineEvent, now: number = Date.now()
           dialing.account === account &&
           dialing.roomId === room_id &&
           (dialing.call === null || dialing.call === call) &&
-          participants.length === 0 &&
+          !otherCaller(event.data) &&
           phase !== 'Reconnecting';
 
         dialing = waiting ? { ...dialing, call } : null;

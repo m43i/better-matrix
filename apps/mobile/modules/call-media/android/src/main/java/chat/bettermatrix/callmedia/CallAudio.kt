@@ -1,6 +1,14 @@
 package chat.bettermatrix.callmedia
 
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -11,13 +19,74 @@ import android.os.Looper
 /**
  * The phone's audio during a call: communication mode (the platform's echo cancellation and the
  * call volume), and where the call plays: the earpiece, the loudspeaker or a headset. libwebrtc's audio
- * device module plays and records; this only routes.
+ * device module plays and records; local cues use the same output.
  */
 class CallAudio(private val context: Context) {
   private val manager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
   private var active = false
+  private var scoRequested = false
 
+  private val handler = Handler(Looper.getMainLooper())
+  private var cue: AudioTrack? = null
+  private var ending = false
+
+  // JS timers pause in the background. Let the native audio owner release the route.
+  @Synchronized
   fun setActive(on: Boolean) {
+    ending = !on && cue != null
+    if (ending) return
+    if (on) playCue(null)
+    changeMode(on)
+  }
+
+  @Synchronized
+  fun close() {
+    playCue(null)
+    changeMode(false)
+  }
+
+  @Synchronized
+  private fun finishCue(track: AudioTrack) {
+    if (cue !== track) return
+    playCue(null)
+  }
+
+  @Synchronized
+  fun playCue(wave: ByteArray?) {
+    cue?.release()
+    cue = null
+    if (ending) {
+      ending = false
+      changeMode(false)
+    }
+    if (wave != null) {
+      // callSounds.ts writes a canonical PCM WAV header before the samples.
+      val offset = 44
+      val size = wave.size - offset
+      runCatching {
+        val track = AudioTrack.Builder()
+          .setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+          .setAudioFormat(AudioFormat.Builder().setSampleRate(16000)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+          .setTransferMode(AudioTrack.MODE_STATIC)
+          .setBufferSizeInBytes(size)
+          .build()
+        cue = track
+        check(track.write(wave, offset, size) == size)
+        track.play()
+        // Allow for output latency. A replacement cue or call invalidates this callback.
+        handler.postDelayed({ finishCue(track) }, size * 1000L / (16000 * 2) + 80)
+      }.onFailure {
+        cue?.release()
+        cue = null
+      }
+    }
+  }
+
+  private fun changeMode(on: Boolean) {
     if (on == active) return
     active = on
     if (on) {
@@ -26,6 +95,7 @@ class CallAudio(private val context: Context) {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         manager.clearCommunicationDevice()
       } else {
+        stopBluetooth()
         @Suppress("DEPRECATION")
         manager.isSpeakerphoneOn = false
       }
@@ -43,7 +113,9 @@ class CallAudio(private val context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       val wired = wiredHeadset()
       val first = if (wired != null) route(WIRED, "headset", wired.productName.toString()) else route(PHONE, "phone", null)
-      return listOf(first, route(SPEAKER, "speaker", null))
+      val routes = mutableListOf(first, route(SPEAKER, "speaker", null))
+      if (hasBluetooth()) routes.add(route(BLUETOOTH, "headset", null))
+      return routes
     }
     return manager.availableCommunicationDevices.map { device ->
       when (device.type) {
@@ -58,7 +130,12 @@ class CallAudio(private val context: Context) {
   fun current(): String? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       @Suppress("DEPRECATION")
-      return if (manager.isSpeakerphoneOn) SPEAKER else if (wiredHeadset() != null) WIRED else PHONE
+      return when {
+        manager.isBluetoothScoOn -> BLUETOOTH
+        manager.isSpeakerphoneOn -> SPEAKER
+        wiredHeadset() != null -> WIRED
+        else -> PHONE
+      }
     }
     val device = manager.communicationDevice ?: return null
     return when (device.type) {
@@ -70,8 +147,7 @@ class CallAudio(private val context: Context) {
 
   fun choose(id: String) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      @Suppress("DEPRECATION")
-      manager.isSpeakerphoneOn = id == SPEAKER
+      chooseLegacy(id)
       return
     }
     val device = manager.availableCommunicationDevices.firstOrNull {
@@ -84,6 +160,45 @@ class CallAudio(private val context: Context) {
     if (device != null) manager.setCommunicationDevice(device) else manager.clearCommunicationDevice()
   }
 
+  // Android 8–11: the hands-free profile can be connected before an SCO audio
+  // device appears in getDevices(). No scanning or pairing is needed.
+  @Suppress("DEPRECATION", "MissingPermission")
+  private fun hasBluetooth(): Boolean {
+    val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return false
+    return manager.isBluetoothScoAvailableOffCall &&
+      adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED
+  }
+
+  @Suppress("DEPRECATION")
+  @Synchronized
+  private fun chooseLegacy(id: String) {
+    if (id != BLUETOOTH) stopBluetooth()
+    manager.isSpeakerphoneOn = id == SPEAKER
+    if (id == BLUETOOTH && !scoRequested && hasBluetooth()) {
+      scoRequested = true
+      manager.startBluetoothSco()
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  @Synchronized
+  private fun stopBluetooth() {
+    if (!scoRequested) return
+    scoRequested = false
+    manager.isBluetoothScoOn = false
+    manager.stopBluetoothSco()
+  }
+
+  @Suppress("DEPRECATION")
+  @Synchronized
+  private fun bluetoothChanged(state: Int) {
+    if (!scoRequested) return
+    when (state) {
+      AudioManager.SCO_AUDIO_STATE_CONNECTED -> manager.isBluetoothScoOn = true
+      AudioManager.SCO_AUDIO_STATE_DISCONNECTED, AudioManager.SCO_AUDIO_STATE_ERROR -> stopBluetooth()
+    }
+  }
+
   /** Calls `changed` whenever a route comes, goes or is chosen, until the returned stop runs. */
   fun watch(changed: () -> Unit): () -> Unit {
     val devices = object : AudioDeviceCallback() {
@@ -93,7 +208,21 @@ class CallAudio(private val context: Context) {
     }
     manager.registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-      return { manager.unregisterAudioDeviceCallback(devices) }
+      val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+          if (intent.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED && !isInitialStickyBroadcast) {
+            bluetoothChanged(intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR))
+          }
+          changed()
+        }
+      }
+      val filter = IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+      filter.addAction(android.bluetooth.BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+      context.registerReceiver(receiver, filter)
+      return {
+        context.unregisterReceiver(receiver)
+        manager.unregisterAudioDeviceCallback(devices)
+      }
     }
     val chosen = AudioManager.OnCommunicationDeviceChangedListener { changed() }
     manager.addOnCommunicationDeviceChangedListener(context.mainExecutor, chosen)
@@ -113,6 +242,7 @@ class CallAudio(private val context: Context) {
     const val PHONE = "phone"
     const val SPEAKER = "speaker"
     const val WIRED = "wired"
+    const val BLUETOOTH = "bluetooth"
 
     val WIRED_TYPES = setOf(
       AudioDeviceInfo.TYPE_WIRED_HEADSET,

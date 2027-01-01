@@ -1,8 +1,11 @@
 import type { CallInfo, CallParticipant, IncomingCall } from '@better-matrix/matrix-native/types';
 
+import { camera } from '../../../state/callLayout';
+import { phoneGrid } from '../../../state/phoneCallPlan';
 import { callTiles, initialCallView } from '../../../state/callView';
 import { roomSummary } from '../../../test/fixtures';
 import {
+  canToggleControls,
   controls,
   describeTile,
   endedNotice,
@@ -238,4 +241,17 @@ describe('nextCamera', () => {
   it('should have nothing to switch to without cameras', () => {
     expect(nextCamera([], null)).toBeNull();
   });
+});
+
+it('a grid page with only the switchable preview should keep the toolbar reachable', () => {
+  const cameras = ['a', 'b', 'c', 'd', 'e', 'f', ''].map((key) => ({
+    key: camera(key),
+    aspect: null,
+  }));
+
+  const size: [number, number] = [390, 760];
+  const last = phoneGrid(cameras, [0, 0, ...size], 1);
+  expect(canToggleControls(last, size, true)).toBe(false);
+  expect(canToggleControls(last, size, false)).toBe(true);
+  expect(canToggleControls(phoneGrid(cameras, [0, 0, ...size], 0), size, true)).toBe(true);
 });

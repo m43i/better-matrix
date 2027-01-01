@@ -661,7 +661,7 @@ Date: 2026-11-16
     in the grid. Tiled layouts end above the controls and grow when they hide; a stage that pages
     keeps room above the controls for the paging row as well while they show, decided without that room (only
     the controls are measured), so the row showing never undoes the paging that brought it. The
-    controls stay while no tile is left to tap (everyone else gone, self-view hidden); only the
+    controls stay when a page is empty or only the switchable self-view remains. Only the
     one-to-one video goes under them. Cameras fill their tiles (the user toggles Full video);
     screens show whole. A face lies under every video, so a camera whose first frame hasn't
     come shows who it is. The strip has no divider on a phone.
@@ -719,17 +719,21 @@ Date: 2026-11-16
     MatrixRTC the app tracks a start in an empty direct chat until someone joins or the
     30-second invitation expires. Connecting to the server alone is not an answer.
     The local calling tone repeats every four seconds. A short upward sweep marks the
-    first connection with another person and a downward sweep ends the call. Reconnecting
-    or changing cameras never replays pickup. The ring sound setting silences all three.
+    first connection with another person and a downward sweep ends the call. Other devices
+    signed into the same account do not count as an answer. Reconnecting or changing cameras
+    never replays pickup. The call sounds setting silences all three.
     `engine/callSounds` generates mono PCM locally. The module plays it through the current
     call output (AudioTrack on Android, AVAudioPlayer on iOS) and keeps that output until
-    the hangup sound finishes, unless another call takes over.
+    the hangup sound finishes, unless another call takes over. The native player releases
+    the route even if backgrounding the app suspends JavaScript timers.
   - _Audio route:_ communication mode while a call runs (`AudioManager` on Android, the
     `voiceChat` session on iOS). A call starts on a connected headset, else the earpiece for
     voice and the loudspeaker for video. The app picks once per call number. Upgrading
     voice to video keeps the current output. The module lists the routes (earpiece, loudspeaker,
     each headset; on Android every device the platform offers for calls, a hearing aid too, and
-    before 12 the earpiece, or a wired headset in its place, and the loudspeaker; on iOS headphones without a microphone take the earpiece's
+    before 12 the earpiece or wired headset, loudspeaker and connected Bluetooth hands-free
+    profile via SCO, with the legacy Bluetooth permission limited to API 30. On iOS
+    headphones without a microphone take the earpiece's
     place, as iOS won't play there while they are in, and stay listed under the loudspeaker) and reports changes; the stage's audio
     button switches between two and asks in the platform's chooser once a headset makes more
     (`ui/call/audioRoutes`), as the phone's own call screen does. The store's call sets it (`installCallAudio`, from `boot`),

@@ -26,7 +26,7 @@ import {
   toggleCallSelf,
 } from '../state/actions/calls';
 import type { CallLayout, CallTile } from '../state/callLayout';
-import { type CallView, isCalling, showsFullVideo, videoOf } from '../state/callView';
+import { type CallView, isCalling, otherCaller, showsFullVideo, videoOf } from '../state/callView';
 import { fillsStage, isPhoneStage, type Reserve } from '../state/phoneCallPlan';
 import { useAppStore, useStore } from '../state/react';
 import { callStageTitle, room } from '../state/selectors';
@@ -34,7 +34,7 @@ import { Avatar } from '../ui/Avatar';
 import { font } from '../theme/palette';
 import { CallControls } from '../ui/call/CallControls';
 import { CallTiles, Paging, useCallPlan } from '../ui/call/CallTiles';
-import { switchableSelf, showsVideo, stageStatus } from '../ui/call/stage';
+import { canToggleControls, switchableSelf, showsVideo, stageStatus } from '../ui/call/stage';
 import { useCallAudio } from '../ui/call/useCallAudio';
 import { GLASS_HEADERS, useHeaderInset } from '../ui/shell/header';
 import { useToolbarIcon } from '../ui/shell/toolbarIcon';
@@ -92,7 +92,7 @@ function OutgoingCall({ info, height }: { info: CallInfo; height: number }) {
   const palette = usePalette();
   const name = useStore(callStageTitle);
   const chat = useStore((s) => room(s, info.account, info.room_id));
-  const person = info.participants[0]?.person;
+  const person = otherCaller(info)?.person;
 
   return (
     <View
@@ -199,8 +199,11 @@ function PhoneVideoStage({ info, view, flip }: StageProps) {
 
   const status = stageStatus(info);
   const chat = useShowChat(info);
-  // With no tile to tap (everyone else left, self-view hidden), the controls stay.
-  const controls = shown || planned.tiles.length === 0;
+  // A page may lose its last remote tile while the toolbar is hidden. Restore
+  // both the buttons and the reserved space when no tap can bring them back.
+  const controls = shown || !canToggleControls(planned, size, flip);
+
+  if (controls && !shown) setChrome(true);
   // A full-bleed camera extends behind the header. Its fit action belongs in the header menu.
   const main = planned.tiles[0];
 

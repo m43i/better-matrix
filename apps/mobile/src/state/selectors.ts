@@ -194,7 +194,11 @@ export function callStageTitle(state: State): string {
 
   if (!call) return '';
 
-  return callTitle(room(state, call.account, call.room_id), call, state.settings.nameFormat);
+  const chat = room(state, call.account, call.room_id);
+  // While dialing MatrixRTC only our own devices can be present. Name the contact.
+  const title = state.call.dialing?.call === call.call ? { ...call, participants: [] } : call;
+
+  return callTitle(chat, title, state.settings.nameFormat);
 }
 
 /**
